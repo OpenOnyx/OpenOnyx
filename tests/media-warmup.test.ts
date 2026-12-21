@@ -10,7 +10,9 @@ afterEach(() => {
 
 it('cancels offscreen decoding when the user switches away before idle work starts', () => {
   vi.useFakeTimers();
-  const imageConstructor = vi.fn(() => ({ src: '', decoding: '', complete: false, decode: vi.fn() }));
+  const imageConstructor = vi.fn(function () {
+    return { src: '', decoding: '', complete: false, decode: vi.fn() };
+  });
   vi.stubGlobal('Image', imageConstructor);
 
   const cancel = warmNoteImages(['attachments/old-note.png']);
@@ -23,7 +25,9 @@ it('cancels offscreen decoding when the user switches away before idle work star
 it('starts decoding the next image on the first idle turn without a fixed delay', async () => {
   vi.useFakeTimers();
   const decode = vi.fn().mockResolvedValue(undefined);
-  const imageConstructor = vi.fn(() => ({ src: '', decoding: '', complete: false, decode }));
+  const imageConstructor = vi.fn(function () {
+    return { src: '', decoding: '', complete: false, decode };
+  });
   vi.stubGlobal('Image', imageConstructor);
 
   const cancel = warmNoteImages(['attachments/next.png']);
@@ -79,7 +83,9 @@ it('decodes an offscreen image that has loaded but has not been painted yet', ()
 
 it('does not decode an image that is already visible in the preview', () => {
   vi.useFakeTimers();
-  const imageConstructor = vi.fn(() => ({ src: '', decoding: '', complete: false, decode: vi.fn() }));
+  const imageConstructor = vi.fn(function () {
+    return { src: '', decoding: '', complete: false, decode: vi.fn() };
+  });
   vi.stubGlobal('Image', imageConstructor);
   const visible = document.createElement('img');
   visible.src = 'attachments/visible.png';

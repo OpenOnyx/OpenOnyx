@@ -203,7 +203,8 @@ export function OutlinePane({
   if (compact) {
     if (headings.length === 0) return null;
     const baseLevel = Math.min(...headings.map(heading => heading.level));
-    const currentLine = headings.filter(heading => heading.line <= activeLine).at(-1)?.line ?? headings[0].line;
+    const precedingHeadings = headings.filter(heading => heading.line <= activeLine);
+    const currentLine = (precedingHeadings[precedingHeadings.length - 1] ?? headings[0]).line;
     return <nav className="studio-outline" aria-label="Document outline">{headings.map(heading => {
       const isCurrent = heading.line === currentLine;
       return <button

@@ -33,7 +33,8 @@ function commonDirectoryDepth(paths: string[]): number {
 }
 
 function noteNameTerms(path: string): Set<string> {
-  const filename = pathParts(path).at(-1)?.replace(/\.md$/i, "") || path;
+  const parts = pathParts(path);
+  const filename = parts[parts.length - 1]?.replace(/\.md$/i, "") || path;
   return new Set(
     filename
       .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
