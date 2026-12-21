@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "uiFont": true,
+    "comfortableLineBox": false,
+    "glyphClearance": false,
+    "verticallyCentered": true,
+    "ellipsisPreserved": true,
+    "descendersMeasured": true
+  },
+  "metrics": {
+    "title": "Typography gypqj \u00c5\u00c9",
+    "fontFamily": "Inter, system-ui, sans-serif",
+    "fontSize": "14px",
+    "fontWeight": "400",
+    "lineHeight": "14px",
+    "labelHeight": 14,
+    "glyphHeight": 18,
+    "glyphDescent": 3,
+    "spaceAbove": 11,
+    "spaceBelow": 11,
+    "textOverflow": "ellipsis"
+  },
+  "viewport": {
+    "width": 1519,
+    "height": 600,
+    "dpr": 1
+  }
+}

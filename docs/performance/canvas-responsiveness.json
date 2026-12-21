@@ -1,0 +1,81 @@
+{
+  "fixture": {
+    "notes": 1,
+    "canvasNodes": 600,
+    "canvasEdges": 0,
+    "columns": 20,
+    "rows": 30,
+    "markdownParagraphsPerCard": 15,
+    "sha256": "b70659fe1987dcffa39a87739b48acb68e6135d630116a62dc2ab953460b5cae"
+  },
+  "before": {
+    "canvasVisible": true,
+    "tab": "Canvas fixture",
+    "ticks": 16,
+    "maxGap": 1282,
+    "errors": [],
+    "canvasRect": {
+      "width": 1518,
+      "height": 560
+    }
+  },
+  "afterPreviewFix": {
+    "canvasVisible": true,
+    "tab": "Canvas fixture",
+    "ticks": 32,
+    "maxGap": 229,
+    "errors": [],
+    "canvasRect": {
+      "width": 1518,
+      "height": 560
+    },
+    "screenshotBounds": {
+      "x": 201,
+      "y": 257,
+      "width": 1518,
+      "height": 600
+    }
+  },
+  "final": {
+    "canvasVisible": true,
+    "mode": "existing",
+    "ticks": 31,
+    "maxGap": 362,
+    "errors": [],
+    "nodes": 600,
+    "summaries": 600,
+    "richPreviews": 0,
+    "canvasRect": {
+      "width": 1519,
+      "height": 560
+    },
+    "screenshotBounds": {
+      "x": 201,
+      "y": 257,
+      "width": 1519,
+      "height": 600
+    }
+  },
+  "workflow": {
+    "newCanvas": true,
+    "editSavedToDisk": true,
+    "reopenedWithFullText": true,
+    "textLength": 1096
+  },
+  "binarySha256": "4e3e692f4404026dfac660f0f33f7fd6e7b2b33627a28968f42149c853301fa6",
+  "verification": {
+    "focused": "14 passed",
+    "selectedSuite": "799 passed, 4 skipped; existing real-plugin/personal-retrieval exclusions",
+    "typeCheck": "passed",
+    "canvasCompatibility": "passed",
+    "tauriReleaseAndLinuxDebianBundle": "passed"
+  },
+  "limitations": [
+    "Exploratory single runs on Linux; software 50ms heartbeat intervals, not display FPS or startup timing",
+    "The intermediate preview-only build differed from the final build; both results are retained",
+    "Final canvas width was 1519px versus 1518px before, due to compositor rounding; canvas height was 560px in both",
+    "The baseline executable hash was not recorded at the time of measurement",
+    "The specific user canvas has not been supplied/verified; synthetic fixtures were used",
+    "No Windows test or new RAM measurement"
+  ]
+}

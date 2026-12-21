@@ -1,0 +1,121 @@
+{
+  "viewport": {
+    "width": 950,
+    "height": 700
+  },
+  "monitors": [
+    {
+      "name": "eDP-1",
+      "width": 1920,
+      "height": 1080,
+      "refreshRate": 144.028,
+      "scale": 1
+    }
+  ],
+  "system-app": {
+    "exitCode": 0,
+    "loadedGdk": [
+      "/usr/lib/libgdk-3.so.0.2420.32"
+    ],
+    "measurement": {
+      "visibility": "visible",
+      "focusedThroughoutFrames": true,
+      "devicePixelRatio": 1,
+      "frameIntervals": {
+        "count": 240,
+        "medianMs": 17,
+        "p95Ms": 21,
+        "maxMs": 25
+      },
+      "callbackRateHz": 60.621369032583985,
+      "clickToContentAndFrame": {
+        "count": 0
+      },
+      "warmSwitches": {
+        "count": 0
+      },
+      "handlerTimes": {
+        "count": 0
+      },
+      "selectionTimes": {
+        "count": 0
+      },
+      "newEditors": 0,
+      "waylandSurfaceCommits": {
+        "wl_surface#32": {
+          "count": 238,
+          "approxHz": 59.941500130821666
+        }
+      },
+      "waylandBufferCommits": {
+        "wl_surface#32": {
+          "count": 238,
+          "approxHz": 59.941500130821666
+        }
+      }
+    }
+  },
+  "private-app": {
+    "exitCode": 0,
+    "loadedGdk": [
+      "<repo>/src-tauri/target/release/native/linux/libgdk-3.so.0"
+    ],
+    "measurement": {
+      "visibility": "visible",
+      "focusedThroughoutFrames": false,
+      "devicePixelRatio": 1,
+      "frameIntervals": {
+        "count": 240,
+        "medianMs": 7,
+        "p95Ms": 12,
+        "maxMs": 14
+      },
+      "callbackRateHz": 131.14754098360655,
+      "clickToContentAndFrame": {
+        "count": 0
+      },
+      "warmSwitches": {
+        "count": 0
+      },
+      "handlerTimes": {
+        "count": 0
+      },
+      "selectionTimes": {
+        "count": 0
+      },
+      "newEditors": 0,
+      "waylandSurfaceCommits": {
+        "wl_surface#32": {
+          "count": 238,
+          "approxHz": 129.87717564773155
+        }
+      },
+      "waylandBufferCommits": {
+        "wl_surface#32": {
+          "count": 238,
+          "approxHz": 129.87717564773155
+        }
+      }
+    }
+  },
+  "measurementKind": "Animation callbacks and Wayland buffer submissions, not physical presentation feedback",
+  "platform": "Arch Linux, Hyprland 0.57.1 Wayland, WebKitGTK 2.54.2, GTK 3.24.52",
+  "nativePatchSha256": "c3719e3e37a984ef20471508aa043bec77f20b1e07471015d2e1820ec0ce98ba",
+  "date": "2026-11-10",
+  "vault": "5 synthetic Markdown notes, 80 paragraphs each; isolated fresh profile; 20 second settle",
+  "build": "Production renderer and optimized Tauri binary with opt-in render-profiling feature; same binary in both runs",
+  "system-probe": {
+    "exitCode": 1,
+    "loadedGdk": [
+      "/usr/lib/libgdk-3.so.0.2420.32"
+    ],
+    "output": "{\"animationCallbackHz\":60.544904137235115,\"medianMs\":17,\"p95Ms\":18}\nDisplay: 144.027 Hz; GTK refresh interval: 16667 us\nNear-60 preference after load: 0\n"
+  },
+  "private-probe": {
+    "exitCode": 0,
+    "loadedGdk": [
+      "<repo>/.tauri-native/gtk3/libgdk-3.so.0"
+    ],
+    "output": "{\"animationCallbackHz\":143.88489208633092,\"medianMs\":7,\"p95Ms\":7}\nDisplay: 144.027 Hz; GTK refresh interval: 6943 us\nNear-60 preference after load: 0\n"
+  }
+}

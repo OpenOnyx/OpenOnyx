@@ -1,0 +1,70 @@
+{
+  "dateUtc": "2026-11-17T18:56:27.451524+00:00",
+  "binarySha256": "34316d51ef953b400ab4ef3f2dfb207a9d07f4d759609cb24e7b9a5fb6e227f4",
+  "fixture": "Three synthetic notes in a fresh, disposable profile",
+  "dark": {
+    "checks": {
+      "thirdTabSelected": true,
+      "compactStrip": true,
+      "selectedShape": true,
+      "lowerCurves": true,
+      "visibleCloseButtons": true,
+      "singleDivider": true,
+      "surfaceMatchesEditor": true,
+      "inactiveSeparator": true
+    },
+    "viewport": {
+      "width": 1519,
+      "height": 600,
+      "dpr": 1
+    },
+    "tabWidths": [
+      240,
+      240,
+      240
+    ],
+    "theme": "dark",
+    "screenshot": "docs/performance/tauri-reference-tabs-dark.png",
+    "screenshotBounds": {
+      "x": 201,
+      "y": 257,
+      "width": 1519,
+      "height": 600
+    }
+  },
+  "light": {
+    "checks": {
+      "thirdTabSelected": true,
+      "compactStrip": true,
+      "selectedShape": true,
+      "lowerCurves": true,
+      "visibleCloseButtons": true,
+      "singleDivider": true,
+      "surfaceMatchesEditor": true,
+      "inactiveSeparator": true
+    },
+    "viewport": {
+      "width": 1519,
+      "height": 600,
+      "dpr": 1
+    },
+    "tabWidths": [
+      240,
+      240,
+      240
+    ],
+    "theme": "light",
+    "screenshotUnavailable": "Test window was not fully on-screen and focused"
+  },
+  "verification": {
+    "fullSuite": "783 passed, 4 skipped; excludes real plugin bundles and personal retrieval evaluation",
+    "finalCssTargeted": "16 passed after the opaque corner-paint correction",
+    "types": "npm run lint passed",
+    "package": "Tauri release and Linux Debian bundle built successfully"
+  },
+  "limitations": [
+    "Windows not run for this styling change",
+    "Light-theme screenshot unavailable because the capture focus/visibility guard declined capture; DOM layout checks passed",
+    "Source colors follow application theme tokens; no claim of pixel-identical browser fonts or website favicons"
+  ]
+}

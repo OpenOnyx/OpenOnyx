@@ -1,0 +1,5 @@
+{
+  "status": "stopped-at-user-request",
+  "matchedComparisonCompleted": false,
+  "notes": "Electron produced real MiniLM vectors during a partial indexing run. The user stopped the benchmark before that run completed and before the Tauri indexing run. No comparable indexing peak or savings are reported."
+}

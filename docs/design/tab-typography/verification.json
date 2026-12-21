@@ -1,0 +1,42 @@
+{
+  "checks": {
+    "uiFont": true,
+    "comfortableLineBox": true,
+    "glyphClearance": true,
+    "verticallyCentered": true,
+    "ellipsisPreserved": true,
+    "descendersMeasured": true
+  },
+  "metrics": {
+    "title": "Typography gypqj \u00c5\u00c9",
+    "fontFamily": "Inter, system-ui, sans-serif",
+    "fontSize": "13px",
+    "fontWeight": "400",
+    "lineHeight": "22px",
+    "labelHeight": 22,
+    "glyphHeight": 17,
+    "glyphDescent": 3,
+    "spaceAbove": 7,
+    "spaceBelow": 7,
+    "textOverflow": "ellipsis"
+  },
+  "viewport": {
+    "width": 1518,
+    "height": 600,
+    "dpr": 1
+  },
+  "screenshot": "docs/design/tab-typography/preview.png",
+  "screenshotBounds": {
+    "x": 201,
+    "y": 257,
+    "width": 1518,
+    "height": 600
+  },
+  "binarySha256": "b187f817346489aa6d89bdacda39ae10cdd20f01fce7f613f0acf674d1461136",
+  "verification": {
+    "focusedTests": "18 passed",
+    "selectedSuite": "788 passed, 4 skipped; existing real-plugin/personal-retrieval exclusions",
+    "types": "passed",
+    "tauriReleaseAndLinuxDebianBundle": "passed"
+  }
+}

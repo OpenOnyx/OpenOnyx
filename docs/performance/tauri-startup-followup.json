@@ -1,0 +1,1190 @@
+{
+  "recordedAt": "2026-11-14T20:05:22.341452+00:00",
+  "platform": "Linux-7.2.14-arch1-1-x86_64-with-glibc2.44",
+  "display": [
+    {
+      "name": "eDP-1",
+      "width": 1920,
+      "height": 1080,
+      "refreshRate": 144.028,
+      "scale": 1
+    }
+  ],
+  "previousReport": "tauri-startup.json",
+  "binaries": {
+    "beforeSHA256": "7dbe00a3bfed961d73d3f8908ce0bfcbfb7a9c587f2c5c47210c09f56520346e",
+    "afterSHA256": "b0a4dbf54844e03d5b16a8b16e7d04cd2e1a3cce4f9d9a1ecf2ad73370ee161a",
+    "linuxDebSHA256": "e28867e076e192438a3256c7329901886cc97a3831324926e28c9d78fb25c09c",
+    "privateGdkSHA256": "30e7574c4b2e6a970906cef1fda4c9f35ac4ffee91518b4890b36940cb81f9e6"
+  },
+  "method": "Five interleaved pairs per fixture, same desktop, visible 956x1043 viewport at DPR 1. Each launch uses a fresh process/XDG profile and disposable generated vault. Normal optimized custom-protocol binaries, same private GDK. No builds/tests during sampling; normal desktop background load and OS caches uncontrolled. First edit is a CodeMirror transaction after two animation callbacks, followed by native disk readback after the normal autosave debounce.",
+  "fixtures": [
+    {
+      "markdownNotes": 5,
+      "paragraphsPerNote": 80,
+      "restoredTabs": 5,
+      "conditions": {
+        "before": {
+          "samples": [
+            {
+              "stages": {
+                "documentStartMs": 11,
+                "domContentLoadedMs": 191,
+                "shellMs": 527,
+                "noteDOMMs": 1028,
+                "editAcceptedMs": 1295,
+                "saveReadbackMs": 3360
+              },
+              "launchToEditableMs": 1767.728271484375,
+              "launchToDocumentMs": 483.728271484375,
+              "editDispatchMs": 9,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 9,
+                "domContentLoadedMs": 125,
+                "shellMs": 401,
+                "noteDOMMs": 802,
+                "editAcceptedMs": 1069,
+                "saveReadbackMs": 3135
+              },
+              "launchToEditableMs": 1524.26611328125,
+              "launchToDocumentMs": 464.26611328125,
+              "editDispatchMs": 12,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 7,
+                "domContentLoadedMs": 144,
+                "shellMs": 455,
+                "noteDOMMs": 858,
+                "editAcceptedMs": 1115,
+                "saveReadbackMs": 3229
+              },
+              "launchToEditableMs": 1610.14453125,
+              "launchToDocumentMs": 502.14453125,
+              "editDispatchMs": 10,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 5,
+                "domContentLoadedMs": 133,
+                "shellMs": 388,
+                "noteDOMMs": 786,
+                "editAcceptedMs": 1073,
+                "saveReadbackMs": 3161
+              },
+              "launchToEditableMs": 1535.446533203125,
+              "launchToDocumentMs": 467.446533203125,
+              "editDispatchMs": 14,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 17,
+                "domContentLoadedMs": 149,
+                "shellMs": 431,
+                "noteDOMMs": 839,
+                "editAcceptedMs": 1085,
+                "saveReadbackMs": 3184
+              },
+              "launchToEditableMs": 1510.8837890625,
+              "launchToDocumentMs": 442.8837890625,
+              "editDispatchMs": 12,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            }
+          ],
+          "medianLaunchToEditableMs": 1535.446533203125,
+          "medianDocumentToEditMs": 1068,
+          "medianLaunchToNoteDOMMs": 1264.8837890625
+        },
+        "after": {
+          "samples": [
+            {
+              "stages": {
+                "documentStartMs": 8,
+                "domContentLoadedMs": 117,
+                "shellMs": 384,
+                "noteDOMMs": 739,
+                "editAcceptedMs": 1007,
+                "saveReadbackMs": 3079
+              },
+              "launchToEditableMs": 1469.533203125,
+              "launchToDocumentMs": 470.533203125,
+              "editDispatchMs": 15,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 13,
+                "domContentLoadedMs": 118,
+                "shellMs": 387,
+                "noteDOMMs": 710,
+                "editAcceptedMs": 942,
+                "saveReadbackMs": 3017
+              },
+              "launchToEditableMs": 1395.528076171875,
+              "launchToDocumentMs": 466.528076171875,
+              "editDispatchMs": 22,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 6,
+                "domContentLoadedMs": 126,
+                "shellMs": 394,
+                "noteDOMMs": 738,
+                "editAcceptedMs": 1011,
+                "saveReadbackMs": 3091
+              },
+              "launchToEditableMs": 1477.253173828125,
+              "launchToDocumentMs": 472.253173828125,
+              "editDispatchMs": 6,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 6,
+                "domContentLoadedMs": 134,
+                "shellMs": 400,
+                "noteDOMMs": 741,
+                "editAcceptedMs": 945,
+                "saveReadbackMs": 3021
+              },
+              "launchToEditableMs": 1395.23828125,
+              "launchToDocumentMs": 456.23828125,
+              "editDispatchMs": 14,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 14,
+                "domContentLoadedMs": 131,
+                "shellMs": 399,
+                "noteDOMMs": 719,
+                "editAcceptedMs": 918,
+                "saveReadbackMs": 2997
+              },
+              "launchToEditableMs": 1357.27099609375,
+              "launchToDocumentMs": 453.27099609375,
+              "editDispatchMs": 8,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            }
+          ],
+          "medianLaunchToEditableMs": 1395.528076171875,
+          "medianDocumentToEditMs": 939,
+          "medianLaunchToNoteDOMMs": 1191.23828125
+        }
+      },
+      "medianReductionPercent": 9.112558073862942
+    },
+    {
+      "markdownNotes": 582,
+      "paragraphsPerNote": 80,
+      "restoredTabs": 5,
+      "conditions": {
+        "before": {
+          "samples": [
+            {
+              "stages": {
+                "documentStartMs": 9,
+                "domContentLoadedMs": 165,
+                "shellMs": 444,
+                "noteDOMMs": 993,
+                "editAcceptedMs": 1214,
+                "saveReadbackMs": 3306
+              },
+              "launchToEditableMs": 1629.29296875,
+              "launchToDocumentMs": 424.29296875,
+              "editDispatchMs": 10,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 10,
+                "domContentLoadedMs": 164,
+                "shellMs": 445,
+                "noteDOMMs": 948,
+                "editAcceptedMs": 1207,
+                "saveReadbackMs": 3242
+              },
+              "launchToEditableMs": 1659.733642578125,
+              "launchToDocumentMs": 462.733642578125,
+              "editDispatchMs": 12,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 7,
+                "domContentLoadedMs": 153,
+                "shellMs": 434,
+                "noteDOMMs": 914,
+                "editAcceptedMs": 1194,
+                "saveReadbackMs": 3288
+              },
+              "launchToEditableMs": 1633.89111328125,
+              "launchToDocumentMs": 446.89111328125,
+              "editDispatchMs": 14,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 11,
+                "domContentLoadedMs": 169,
+                "shellMs": 422,
+                "noteDOMMs": 860,
+                "editAcceptedMs": 1087,
+                "saveReadbackMs": 3192
+              },
+              "launchToEditableMs": 1528.69287109375,
+              "launchToDocumentMs": 452.69287109375,
+              "editDispatchMs": 21,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 5,
+                "domContentLoadedMs": 122,
+                "shellMs": 403,
+                "noteDOMMs": 851,
+                "editAcceptedMs": 1136,
+                "saveReadbackMs": 3165
+              },
+              "launchToEditableMs": 1628.9462890625,
+              "launchToDocumentMs": 497.9462890625,
+              "editDispatchMs": 35,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            }
+          ],
+          "medianLaunchToEditableMs": 1629.29296875,
+          "medianDocumentToEditMs": 1187,
+          "medianLaunchToNoteDOMMs": 1353.89111328125
+        },
+        "after": {
+          "samples": [
+            {
+              "stages": {
+                "documentStartMs": 17,
+                "domContentLoadedMs": 150,
+                "shellMs": 401,
+                "noteDOMMs": 805,
+                "editAcceptedMs": 1006,
+                "saveReadbackMs": 3013
+              },
+              "launchToEditableMs": 1454.041015625,
+              "launchToDocumentMs": 465.041015625,
+              "editDispatchMs": 8,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 24,
+                "domContentLoadedMs": 147,
+                "shellMs": 428,
+                "noteDOMMs": 799,
+                "editAcceptedMs": 1027,
+                "saveReadbackMs": 3112
+              },
+              "launchToEditableMs": 1490.42333984375,
+              "launchToDocumentMs": 487.42333984375,
+              "editDispatchMs": 11,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 8,
+                "domContentLoadedMs": 135,
+                "shellMs": 414,
+                "noteDOMMs": 779,
+                "editAcceptedMs": 1003,
+                "saveReadbackMs": 3136
+              },
+              "launchToEditableMs": 1436.544921875,
+              "launchToDocumentMs": 441.544921875,
+              "editDispatchMs": 11,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 7,
+                "domContentLoadedMs": 139,
+                "shellMs": 407,
+                "noteDOMMs": 725,
+                "editAcceptedMs": 942,
+                "saveReadbackMs": 3038
+              },
+              "launchToEditableMs": 1403.24365234375,
+              "launchToDocumentMs": 468.24365234375,
+              "editDispatchMs": 9,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            },
+            {
+              "stages": {
+                "documentStartMs": 6,
+                "domContentLoadedMs": 202,
+                "shellMs": 504,
+                "noteDOMMs": 883,
+                "editAcceptedMs": 1098,
+                "saveReadbackMs": 3204
+              },
+              "launchToEditableMs": 1508.8095703125,
+              "launchToDocumentMs": 416.8095703125,
+              "editDispatchMs": 9,
+              "saved": true,
+              "viewport": {
+                "width": 956,
+                "height": 1043,
+                "dpr": 1,
+                "visibility": "visible"
+              },
+              "resources": []
+            }
+          ],
+          "medianLaunchToEditableMs": 1454.041015625,
+          "medianDocumentToEditMs": 995,
+          "medianLaunchToNoteDOMMs": 1253.041015625
+        }
+      },
+      "medianReductionPercent": 10.756319243153305
+    }
+  ],
+  "startupGraph": {
+    "beforeEntryBytes": 294346,
+    "afterEntryBytes": 85222,
+    "entryBytesRemoved": 209124,
+    "totalMinifiedJsBytes": 3150244,
+    "chunks": [
+      {
+        "file": "assets/App-Dwh0PDu0.js",
+        "bytes": 2065138
+      },
+      {
+        "file": "assets/index-BjaNdCi0.js",
+        "bytes": 85222
+      },
+      {
+        "file": "assets/vendor-codemirror-Crrm00Z2.js",
+        "bytes": 613775
+      },
+      {
+        "file": "assets/vendor-react-DgYdbi8c.js",
+        "bytes": 254765
+      },
+      {
+        "file": "assets/vendor-runtime-H1N_o3d7.js",
+        "bytes": 1493
+      },
+      {
+        "file": "assets/vendor-shared-C6ys5cNP.js",
+        "bytes": 29822
+      },
+      {
+        "file": "assets/vendor-yjs-ojm7Cvqs.js",
+        "bytes": 100029
+      }
+    ]
+  },
+  "intermediateExperiments": {
+    "layoutAndBundleOnly": {
+      "before": {
+        "samples": [
+          {
+            "stages": {
+              "documentStartMs": 4,
+              "domContentLoadedMs": 148,
+              "shellMs": 434,
+              "noteDOMMs": 917,
+              "editAcceptedMs": 1214,
+              "saveReadbackMs": 3322
+            },
+            "launchToEditableMs": 1597.55615234375,
+            "launchToDocumentMs": 387.55615234375,
+            "editDispatchMs": 19,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 14,
+              "domContentLoadedMs": 141,
+              "shellMs": 405,
+              "noteDOMMs": 773,
+              "editAcceptedMs": 998,
+              "saveReadbackMs": 3068
+            },
+            "launchToEditableMs": 1430.41259765625,
+            "launchToDocumentMs": 446.41259765625,
+            "editDispatchMs": 6,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 17,
+              "domContentLoadedMs": 106,
+              "shellMs": 355,
+              "noteDOMMs": 765,
+              "editAcceptedMs": 992,
+              "saveReadbackMs": 3086
+            },
+            "launchToEditableMs": 1463.063720703125,
+            "launchToDocumentMs": 488.063720703125,
+            "editDispatchMs": 8,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 9,
+              "domContentLoadedMs": 139,
+              "shellMs": 420,
+              "noteDOMMs": 822,
+              "editAcceptedMs": 1039,
+              "saveReadbackMs": 3071
+            },
+            "launchToEditableMs": 1471.828125,
+            "launchToDocumentMs": 441.828125,
+            "editDispatchMs": 9,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 6,
+              "domContentLoadedMs": 142,
+              "shellMs": 430,
+              "noteDOMMs": 840,
+              "editAcceptedMs": 1056,
+              "saveReadbackMs": 3078
+            },
+            "launchToEditableMs": 1468.49267578125,
+            "launchToDocumentMs": 418.49267578125,
+            "editDispatchMs": 8,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          }
+        ],
+        "medianLaunchToEditableMs": 1468.49267578125,
+        "medianDocumentToEditMs": 1030,
+        "medianLaunchToNoteDOMMs": 1252.49267578125
+      },
+      "after": {
+        "samples": [
+          {
+            "stages": {
+              "documentStartMs": 10,
+              "domContentLoadedMs": 175,
+              "shellMs": 466,
+              "noteDOMMs": 829,
+              "editAcceptedMs": 1042,
+              "saveReadbackMs": 3121
+            },
+            "launchToEditableMs": 1432.201904296875,
+            "launchToDocumentMs": 400.201904296875,
+            "editDispatchMs": 14,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 6,
+              "domContentLoadedMs": 145,
+              "shellMs": 412,
+              "noteDOMMs": 767,
+              "editAcceptedMs": 960,
+              "saveReadbackMs": 2977
+            },
+            "launchToEditableMs": 1397.850341796875,
+            "launchToDocumentMs": 443.850341796875,
+            "editDispatchMs": 10,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 8,
+              "domContentLoadedMs": 131,
+              "shellMs": 423,
+              "noteDOMMs": 803,
+              "editAcceptedMs": 1027,
+              "saveReadbackMs": 3093
+            },
+            "launchToEditableMs": 1516.4541015625,
+            "launchToDocumentMs": 497.4541015625,
+            "editDispatchMs": 10,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 11,
+              "domContentLoadedMs": 127,
+              "shellMs": 405,
+              "noteDOMMs": 821,
+              "editAcceptedMs": 1050,
+              "saveReadbackMs": 3135
+            },
+            "launchToEditableMs": 1471.443603515625,
+            "launchToDocumentMs": 432.443603515625,
+            "editDispatchMs": 11,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 7,
+              "domContentLoadedMs": 126,
+              "shellMs": 417,
+              "noteDOMMs": 878,
+              "editAcceptedMs": 1083,
+              "saveReadbackMs": 3190
+            },
+            "launchToEditableMs": 1512.1962890625,
+            "launchToDocumentMs": 436.1962890625,
+            "editDispatchMs": 8,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          }
+        ],
+        "medianLaunchToEditableMs": 1471.443603515625,
+        "medianDocumentToEditMs": 1032,
+        "medianLaunchToNoteDOMMs": 1242.443603515625
+      }
+    },
+    "restorationGateBeforeCacheMetadataCorrection": {
+      "before": {
+        "samples": [
+          {
+            "stages": {
+              "documentStartMs": 41,
+              "domContentLoadedMs": 205,
+              "shellMs": 560,
+              "noteDOMMs": 1116,
+              "editAcceptedMs": 1352,
+              "saveReadbackMs": 3419
+            },
+            "launchToEditableMs": 2312.60009765625,
+            "launchToDocumentMs": 1001.60009765625,
+            "editDispatchMs": 9,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 8,
+              "domContentLoadedMs": 143,
+              "shellMs": 444,
+              "noteDOMMs": 875,
+              "editAcceptedMs": 1080,
+              "saveReadbackMs": 3113
+            },
+            "launchToEditableMs": 1492.442626953125,
+            "launchToDocumentMs": 420.442626953125,
+            "editDispatchMs": 10,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 18,
+              "domContentLoadedMs": 147,
+              "shellMs": 430,
+              "noteDOMMs": 919,
+              "editAcceptedMs": 1314,
+              "saveReadbackMs": 3426
+            },
+            "launchToEditableMs": 1824.33349609375,
+            "launchToDocumentMs": 528.33349609375,
+            "editDispatchMs": 11,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 7,
+              "domContentLoadedMs": 136,
+              "shellMs": 438,
+              "noteDOMMs": 873,
+              "editAcceptedMs": 1102,
+              "saveReadbackMs": 3190
+            },
+            "launchToEditableMs": 1497.54150390625,
+            "launchToDocumentMs": 402.54150390625,
+            "editDispatchMs": 8,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 8,
+              "domContentLoadedMs": 137,
+              "shellMs": 396,
+              "noteDOMMs": 809,
+              "editAcceptedMs": 1033,
+              "saveReadbackMs": 3120
+            },
+            "launchToEditableMs": 1420.13671875,
+            "launchToDocumentMs": 395.13671875,
+            "editDispatchMs": 10,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          }
+        ],
+        "medianLaunchToEditableMs": 1497.54150390625,
+        "medianDocumentToEditMs": 1095,
+        "medianLaunchToNoteDOMMs": 1287.442626953125
+      },
+      "after": {
+        "samples": [
+          {
+            "stages": {
+              "documentStartMs": 4,
+              "domContentLoadedMs": 131,
+              "shellMs": 413,
+              "noteDOMMs": 752,
+              "editAcceptedMs": 1018,
+              "saveReadbackMs": 3043
+            },
+            "launchToEditableMs": 1433.6982421875,
+            "launchToDocumentMs": 419.6982421875,
+            "editDispatchMs": 14,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 6,
+              "domContentLoadedMs": 124,
+              "shellMs": 401,
+              "noteDOMMs": 747,
+              "editAcceptedMs": 933,
+              "saveReadbackMs": 3009
+            },
+            "launchToEditableMs": 1321.9814453125,
+            "launchToDocumentMs": 394.9814453125,
+            "editDispatchMs": 9,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 7,
+              "domContentLoadedMs": 133,
+              "shellMs": 401,
+              "noteDOMMs": 743,
+              "editAcceptedMs": 975,
+              "saveReadbackMs": 3063
+            },
+            "launchToEditableMs": 1362.000732421875,
+            "launchToDocumentMs": 394.000732421875,
+            "editDispatchMs": 16,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 7,
+              "domContentLoadedMs": 106,
+              "shellMs": 370,
+              "noteDOMMs": 722,
+              "editAcceptedMs": 903,
+              "saveReadbackMs": 2993
+            },
+            "launchToEditableMs": 1289.48583984375,
+            "launchToDocumentMs": 393.48583984375,
+            "editDispatchMs": 8,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          },
+          {
+            "stages": {
+              "documentStartMs": 8,
+              "domContentLoadedMs": 146,
+              "shellMs": 437,
+              "noteDOMMs": 793,
+              "editAcceptedMs": 983,
+              "saveReadbackMs": 3172
+            },
+            "launchToEditableMs": 1389.3642578125,
+            "launchToDocumentMs": 414.3642578125,
+            "editDispatchMs": 12,
+            "saved": true,
+            "viewport": {
+              "width": 956,
+              "height": 1043,
+              "dpr": 1,
+              "visibility": "visible"
+            },
+            "resources": []
+          }
+        ],
+        "medianLaunchToEditableMs": 1362.000732421875,
+        "medianDocumentToEditMs": 968,
+        "medianLaunchToNoteDOMMs": 1135.9814453125
+      }
+    },
+    "note": "Retained to show that bundle/layout optimization alone did not establish a first-edit speedup; final results also include restoring the note before the full scan and publishing prefetched content for Save/outline/word count."
+  },
+  "geometryBefore": {
+    "passed": true,
+    "samples": [
+      {
+        "requestedTop": 0,
+        "scrollTop": 0,
+        "count": 29,
+        "maxTopError": 0.5,
+        "maxHeightError": 0,
+        "columnCenterOffsetPx": 0,
+        "first": [
+          {
+            "line": 1,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 3,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 5,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 7,
+            "topError": 0.5,
+            "heightError": 0
+          }
+        ]
+      },
+      {
+        "requestedTop": 5000,
+        "scrollTop": 4848,
+        "count": 49,
+        "maxTopError": 0.5,
+        "maxHeightError": 0,
+        "columnCenterOffsetPx": 0,
+        "first": [
+          {
+            "line": 1,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 177,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 179,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 181,
+            "topError": 0.5,
+            "heightError": 0
+          }
+        ]
+      }
+    ]
+  },
+  "geometryAfter": {
+    "passed": true,
+    "samples": [
+      {
+        "requestedTop": 0,
+        "scrollTop": 0,
+        "count": 29,
+        "maxTopError": 0.5,
+        "maxHeightError": 0,
+        "columnCenterOffsetPx": 0,
+        "first": [
+          {
+            "line": 1,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 3,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 5,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 7,
+            "topError": 0.5,
+            "heightError": 0
+          }
+        ]
+      },
+      {
+        "requestedTop": 5000,
+        "scrollTop": 4848,
+        "count": 49,
+        "maxTopError": 0.5,
+        "maxHeightError": 0,
+        "columnCenterOffsetPx": 0,
+        "first": [
+          {
+            "line": 1,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 177,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 179,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 181,
+            "topError": 0.5,
+            "heightError": 0
+          }
+        ]
+      }
+    ]
+  },
+  "cssComparison": {
+    "allExistingRulesIdentical": true,
+    "changedRules": [],
+    "addedRules": [
+      "@layer utilities|.place-items-center"
+    ],
+    "before": {
+      "App-B21ssUMq.css": "8f62c07527a8ffaef93fa2f909103041b982543d2d55718b820571ec07901228",
+      "index-DunSMSI4.css": "f16070586adaa7e8b192456e4a416d87ecc0bcdfa98bcaa3fc486c339c03d040",
+      "katex-DLVrwanO.css": "9b8eb0b05728591a84e3bcee4f6a8b4368f94bd5f141c202695af9e6121e7d59"
+    },
+    "after": {
+      "App-B21ssUMq.css": "8f62c07527a8ffaef93fa2f909103041b982543d2d55718b820571ec07901228",
+      "index-DcdxQfKl.css": "6dfdb4b8a1f273fc2a72a9b962ad0c2ccd8efb5c289a03bb0269adf9619e6821",
+      "katex-DLVrwanO.css": "9b8eb0b05728591a84e3bcee4f6a8b4368f94bd5f141c202695af9e6121e7d59"
+    }
+  },
+  "verification": {
+    "vitestPassed": 747,
+    "vitestSkipped": 4,
+    "excludedSuite": "Personal-vault retrieval evaluation explicitly excluded; default script excludes real-plugin bundles.",
+    "rendererTypeCheck": "passed",
+    "buildToolTypeCheck": "passed",
+    "tauriRelease": "passed",
+    "linuxDebBuild": "passed",
+    "electronBuild": "passed"
+  },
+  "limitations": [
+    "Small sample count and uncontrolled desktop load; not a statistical guarantee.",
+    "Synthetic fixtures, not the real benchmark vault or user profile.",
+    "Fresh-profile startup does not measure configured cold semantic indexing or RAM.",
+    "Programmatic edit/animation callbacks are not physical input or presentation time.",
+    "Geometry guard covers synthetic paragraphs/headings only; no new physical frame-rate measurement.",
+    "Windows/WebView2 and system installer behavior are unverified.",
+    "Startup remains visible; no claim of instant startup or a completely lag-free app."
+  ],
+  "packagedChecks": {
+    "initialSaveAndFirstEdit": {
+      "initialSaveIssued": true,
+      "initialDiskMatches": true,
+      "stages": {
+        "documentStartMs": 6,
+        "domContentLoadedMs": 127,
+        "shellMs": 384,
+        "noteDOMMs": 745,
+        "editAcceptedMs": 1051,
+        "saveReadbackMs": 3129
+      },
+      "launchToEditableMs": 1529.691650390625,
+      "launchToDocumentMs": 484.691650390625,
+      "editDispatchMs": 10,
+      "saved": true,
+      "viewport": {
+        "width": 956,
+        "height": 1043,
+        "dpr": 1,
+        "visibility": "visible"
+      },
+      "resources": []
+    },
+    "normalLaunch": {
+      "binary": "scratch/startup-followup/debian/root/usr/bin/app",
+      "sha256": "ac38d646bcaee818ec5233edaee70d28a446916ca99c7c5d2d45571bff71a7c7",
+      "durationSeconds": 16,
+      "focusResult": "ok",
+      "focusExitCode": 0,
+      "loadedGdk": [
+        "$PROJECT/scratch/startup-followup/debian/root/usr/lib/OpenOnyx/native/linux/libgdk-3.so.0"
+      ],
+      "alive": true,
+      "mapped": true,
+      "focusedAtCapture": true,
+      "viewport": {
+        "width": 950,
+        "height": 700
+      },
+      "screenshotExit": 0
+    },
+    "bundleMetadataByteDifferences": 3,
+    "method": "Extracted Debian package on Arch, fresh profiles and disposable notes. Ctrl+S before typing produced a successful native save and identical disk content; a subsequent edit also reached disk. Separate 16-second normal launch with no injection; own window focused at capture. Private GDK verified via process maps even with LD_LIBRARY_PATH=/usr/lib. Not a system installer/uninstaller test.",
+    "screenshot": "tauri-startup-followup.png"
+  }
+}

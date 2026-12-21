@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "firstTabSelected": true,
+    "firstTabInset": true,
+    "curveInsideScroller": true,
+    "singleDivider": true,
+    "sameBackground": true
+  },
+  "firstTab": {
+    "left": 16,
+    "top": 3,
+    "width": 240,
+    "height": 36
+  },
+  "viewport": {
+    "width": 1518,
+    "height": 600,
+    "dpr": 1
+  },
+  "screenshot": "docs/design/tab-inset/preview.png",
+  "screenshotBounds": {
+    "x": 201,
+    "y": 257,
+    "width": 1518,
+    "height": 600
+  },
+  "binarySha256": "891d12334c167ade5c25c99b3bca47ac192061c35349196387ba1fa153feed9e",
+  "verification": {
+    "selectedSuite": "787 passed, 4 skipped (existing plugin and personal retrieval exclusions)",
+    "finalTargeted": "17 passed",
+    "tauriReleaseAndLinuxDebianBundle": "passed"
+  }
+}

@@ -1,0 +1,4388 @@
+{
+  "dateUtc": "2026-11-15T19:45:54Z",
+  "platform": "Linux 7.2.14-arch1-1 x86_64 GNU/Linux",
+  "mode": "idle",
+  "settings": {
+    "theme": "dark",
+    "fontFamily": "Inter",
+    "fontSize": 15,
+    "editorFontSize": 15,
+    "previewFontSize": 15,
+    "lineHeight": 1.6,
+    "readingViewWidth": 800,
+    "defaultView": "editor",
+    "defaultFileToOpen": "last-opened",
+    "autoUpdates": false,
+    "spellcheck": false,
+    "vimMode": false,
+    "backlinksOpenByDefault": false
+  },
+  "settleSeconds": 30.0,
+  "sampleSeconds": 15.0,
+  "electronNoSandbox": false,
+  "binaries": {
+    "electron": {
+      "sha256": "09f76150ca151b0d8eec9d984ef290393ae73583bf6508655799a61a351086d2",
+      "bytes": 207289560
+    },
+    "tauri": {
+      "sha256": "ac38d646bcaee818ec5233edaee70d28a446916ca99c7c5d2d45571bff71a7c7",
+      "bytes": 33520504
+    }
+  },
+  "runs": [
+    {
+      "build": "electron",
+      "run": 1,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "launchToProbeReadySeconds": 3.4113739129999203,
+      "samples": [
+        {
+          "pssMiB": 532.283203125,
+          "rssMiB": 947.01953125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.951171875,
+              "rssMiB": 266.90234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.216796875,
+              "rssMiB": 89.7734375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 199.1953125,
+              "rssMiB": 279.171875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.266
+        },
+        {
+          "pssMiB": 532.326171875,
+          "rssMiB": 947.08203125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.951171875,
+              "rssMiB": 266.90234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.20703125,
+              "rssMiB": 89.7734375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 199.248046875,
+              "rssMiB": 279.234375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 31.354
+        },
+        {
+          "pssMiB": 532.341796875,
+          "rssMiB": 947.09765625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.958984375,
+              "rssMiB": 266.91015625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.20703125,
+              "rssMiB": 89.7734375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 199.255859375,
+              "rssMiB": 279.2421875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.426
+        },
+        {
+          "pssMiB": 532.341796875,
+          "rssMiB": 947.09765625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.958984375,
+              "rssMiB": 266.91015625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.20703125,
+              "rssMiB": 89.7734375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 199.255859375,
+              "rssMiB": 279.2421875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 33.496
+        },
+        {
+          "pssMiB": 532.365234375,
+          "rssMiB": 947.12109375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.970703125,
+              "rssMiB": 266.921875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.20703125,
+              "rssMiB": 89.7734375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 199.267578125,
+              "rssMiB": 279.25390625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.563
+        },
+        {
+          "pssMiB": 532.3603515625,
+          "rssMiB": 947.12109375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.9697265625,
+              "rssMiB": 266.921875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.271484375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.7841796875,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.2060546875,
+              "rssMiB": 89.7734375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 199.2666015625,
+              "rssMiB": 279.25390625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 35.64
+        },
+        {
+          "pssMiB": 530.318359375,
+          "rssMiB": 945.07421875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.978515625,
+              "rssMiB": 266.9296875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21484375,
+              "rssMiB": 89.78125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.205078125,
+              "rssMiB": 277.19140625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.72
+        },
+        {
+          "pssMiB": 530.318359375,
+          "rssMiB": 945.07421875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.978515625,
+              "rssMiB": 266.9296875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 108.5,
+              "rssMiB": 176.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21484375,
+              "rssMiB": 89.78125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.205078125,
+              "rssMiB": 277.19140625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.794
+        },
+        {
+          "pssMiB": 528.6357421875,
+          "rssMiB": 943.2734375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.990234375,
+              "rssMiB": 266.94140625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 106.7822265625,
+              "rssMiB": 174.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21484375,
+              "rssMiB": 89.78125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.228515625,
+              "rssMiB": 277.21484375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.861
+        },
+        {
+          "pssMiB": 528.6357421875,
+          "rssMiB": 943.2734375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.990234375,
+              "rssMiB": 266.94140625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 106.7822265625,
+              "rssMiB": 174.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21484375,
+              "rssMiB": 89.78125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.228515625,
+              "rssMiB": 277.21484375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.932
+        },
+        {
+          "pssMiB": 528.6318359375,
+          "rssMiB": 943.26953125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.966796875,
+              "rssMiB": 266.91796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 106.7822265625,
+              "rssMiB": 174.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21484375,
+              "rssMiB": 89.78125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.248046875,
+              "rssMiB": 277.234375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.004
+        },
+        {
+          "pssMiB": 528.6708984375,
+          "rssMiB": 943.30859375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.978515625,
+              "rssMiB": 266.9296875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 106.7822265625,
+              "rssMiB": 174.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21875,
+              "rssMiB": 89.78515625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.271484375,
+              "rssMiB": 277.2578125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.073
+        },
+        {
+          "pssMiB": 528.6708984375,
+          "rssMiB": 943.30859375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 162.978515625,
+              "rssMiB": 266.9296875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 106.7822265625,
+              "rssMiB": 174.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21875,
+              "rssMiB": 89.78515625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.271484375,
+              "rssMiB": 277.2578125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.147
+        },
+        {
+          "pssMiB": 528.9169921875,
+          "rssMiB": 943.5546875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 26320,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 163.021484375,
+              "rssMiB": 266.97265625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26331,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.2724609375,
+              "rssMiB": 61.5859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26333,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.78515625,
+              "rssMiB": 61.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26335,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3623046875,
+              "rssMiB": 12.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26376,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 106.7509765625,
+              "rssMiB": 174.296875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26380,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.21875,
+              "rssMiB": 89.78515625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 26391,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.505859375,
+              "rssMiB": 277.4921875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.217
+        }
+      ],
+      "medianPssMiB": 530.318359375,
+      "medianRssMiB": 945.07421875,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 532.365234375
+    },
+    {
+      "build": "tauri",
+      "run": 1,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "launchToProbeReadySeconds": 2.612583050000012,
+      "samples": [
+        {
+          "pssMiB": 456.435546875,
+          "rssMiB": 669.27734375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 123.2802734375,
+              "rssMiB": 211.7421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6806640625,
+              "rssMiB": 71.3984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 296.474609375,
+              "rssMiB": 386.13671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.816
+        },
+        {
+          "pssMiB": 457.4580078125,
+          "rssMiB": 669.4921875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.919921875,
+              "rssMiB": 210.95703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.669921875,
+              "rssMiB": 71.3984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 297.8681640625,
+              "rssMiB": 387.13671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 31.878
+        },
+        {
+          "pssMiB": 457.6455078125,
+          "rssMiB": 669.6796875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.919921875,
+              "rssMiB": 210.95703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.697265625,
+              "rssMiB": 71.42578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 298.0283203125,
+              "rssMiB": 387.296875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.936
+        },
+        {
+          "pssMiB": 460.3212890625,
+          "rssMiB": 672.35546875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.919921875,
+              "rssMiB": 210.95703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.697265625,
+              "rssMiB": 71.42578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 300.7041015625,
+              "rssMiB": 389.97265625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.0
+        },
+        {
+          "pssMiB": 467.970703125,
+          "rssMiB": 680.0,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.875,
+              "rssMiB": 210.91015625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5341796875,
+              "rssMiB": 71.26171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 308.5615234375,
+              "rssMiB": 397.828125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 35.062
+        },
+        {
+          "pssMiB": 468.076171875,
+          "rssMiB": 680.10546875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.8515625,
+              "rssMiB": 210.88671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5537109375,
+              "rssMiB": 71.28125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 308.6708984375,
+              "rssMiB": 397.9375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.12
+        },
+        {
+          "pssMiB": 468.099609375,
+          "rssMiB": 680.12890625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.90234375,
+              "rssMiB": 210.9375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5341796875,
+              "rssMiB": 71.26171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 308.6630859375,
+              "rssMiB": 397.9296875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.174
+        },
+        {
+          "pssMiB": 460.478515625,
+          "rssMiB": 672.5078125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.8046875,
+              "rssMiB": 210.83984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5419921875,
+              "rssMiB": 71.26953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 301.1318359375,
+              "rssMiB": 390.3984375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.231
+        },
+        {
+          "pssMiB": 460.474609375,
+          "rssMiB": 672.50390625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.90234375,
+              "rssMiB": 210.9375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.4716796875,
+              "rssMiB": 71.19921875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 301.1005859375,
+              "rssMiB": 390.3671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.283
+        },
+        {
+          "pssMiB": 462.841796875,
+          "rssMiB": 674.87109375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.90625,
+              "rssMiB": 210.94140625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5107421875,
+              "rssMiB": 71.23828125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 303.4248046875,
+              "rssMiB": 392.69140625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 40.345
+        },
+        {
+          "pssMiB": 465.6669921875,
+          "rssMiB": 677.69140625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.830078125,
+              "rssMiB": 210.86328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.50390625,
+              "rssMiB": 71.23046875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 306.3330078125,
+              "rssMiB": 395.59765625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.4
+        },
+        {
+          "pssMiB": 466.052734375,
+          "rssMiB": 678.07421875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.8427734375,
+              "rssMiB": 210.875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5166015625,
+              "rssMiB": 71.2421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 306.693359375,
+              "rssMiB": 395.95703125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.462
+        },
+        {
+          "pssMiB": 465.767578125,
+          "rssMiB": 677.7890625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.8349609375,
+              "rssMiB": 210.8671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5166015625,
+              "rssMiB": 71.2421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 306.416015625,
+              "rssMiB": 395.6796875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.525
+        },
+        {
+          "pssMiB": 467.880859375,
+          "rssMiB": 679.90234375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 27417,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 122.8037109375,
+              "rssMiB": 210.8359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27432,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.5283203125,
+              "rssMiB": 71.25390625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 27471,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 308.548828125,
+              "rssMiB": 397.8125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.584
+        }
+      ],
+      "medianPssMiB": 464.25439453125,
+      "medianRssMiB": 676.28125,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 468.099609375
+    },
+    {
+      "build": "tauri",
+      "run": 2,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "launchToProbeReadySeconds": 2.499765097999898,
+      "samples": [
+        {
+          "pssMiB": 445.21875,
+          "rssMiB": 657.1640625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.9130859375,
+              "rssMiB": 215.87890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.63671875,
+              "rssMiB": 71.3515625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.6689453125,
+              "rssMiB": 369.93359375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.99
+        },
+        {
+          "pssMiB": 445.234375,
+          "rssMiB": 657.1796875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.9130859375,
+              "rssMiB": 215.87890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.63671875,
+              "rssMiB": 71.3515625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.6845703125,
+              "rssMiB": 369.94921875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.042
+        },
+        {
+          "pssMiB": 445.25390625,
+          "rssMiB": 657.19921875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.9130859375,
+              "rssMiB": 215.87890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6640625,
+              "rssMiB": 71.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.6767578125,
+              "rssMiB": 369.94140625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 33.092
+        },
+        {
+          "pssMiB": 444.580078125,
+          "rssMiB": 655.3203125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.67578125,
+              "rssMiB": 71.390625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.341796875,
+              "rssMiB": 369.00390625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.144
+        },
+        {
+          "pssMiB": 444.572265625,
+          "rssMiB": 655.3125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.67578125,
+              "rssMiB": 71.390625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.333984375,
+              "rssMiB": 368.99609375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 35.199
+        },
+        {
+          "pssMiB": 444.599609375,
+          "rssMiB": 655.33984375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6875,
+              "rssMiB": 71.40234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.349609375,
+              "rssMiB": 369.01171875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.252
+        },
+        {
+          "pssMiB": 444.591796875,
+          "rssMiB": 655.33203125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6875,
+              "rssMiB": 71.40234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.341796875,
+              "rssMiB": 369.00390625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.311
+        },
+        {
+          "pssMiB": 444.599609375,
+          "rssMiB": 655.33984375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.68359375,
+              "rssMiB": 71.3984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 280.353515625,
+              "rssMiB": 369.015625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.366
+        },
+        {
+          "pssMiB": 440.611328125,
+          "rssMiB": 651.3515625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.64453125,
+              "rssMiB": 71.359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 276.404296875,
+              "rssMiB": 365.06640625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.418
+        },
+        {
+          "pssMiB": 440.650390625,
+          "rssMiB": 651.390625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.67578125,
+              "rssMiB": 71.390625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 276.412109375,
+              "rssMiB": 365.07421875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 40.472
+        },
+        {
+          "pssMiB": 440.650390625,
+          "rssMiB": 651.390625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.67578125,
+              "rssMiB": 71.390625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 276.412109375,
+              "rssMiB": 365.07421875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.529
+        },
+        {
+          "pssMiB": 440.666015625,
+          "rssMiB": 651.40625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6875,
+              "rssMiB": 71.40234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 276.416015625,
+              "rssMiB": 365.078125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.583
+        },
+        {
+          "pssMiB": 440.666015625,
+          "rssMiB": 651.40625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.5625,
+              "rssMiB": 214.92578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6875,
+              "rssMiB": 71.40234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 276.416015625,
+              "rssMiB": 365.078125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.636
+        },
+        {
+          "pssMiB": 440.2353515625,
+          "rssMiB": 650.46875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 28662,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 127.32421875,
+              "rssMiB": 214.43359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28676,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.69921875,
+              "rssMiB": 71.4140625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 28696,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 276.2119140625,
+              "rssMiB": 364.62109375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.692
+        }
+      ],
+      "medianPssMiB": 444.576171875,
+      "medianRssMiB": 655.31640625,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 445.25390625
+    },
+    {
+      "build": "electron",
+      "run": 2,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "launchToProbeReadySeconds": 3.1450593930001105,
+      "samples": [
+        {
+          "pssMiB": 551.2890625,
+          "rssMiB": 960.5078125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 165.9326171875,
+              "rssMiB": 269.82421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0224609375,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.7890625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.4140625,
+              "rssMiB": 191.46875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.4013671875,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.353515625,
+              "rssMiB": 276.96875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.035
+        },
+        {
+          "pssMiB": 551.32421875,
+          "rssMiB": 960.5703125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 165.9345703125,
+              "rssMiB": 269.82421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.416015625,
+              "rssMiB": 191.46875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.3984375,
+              "rssMiB": 277.03125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 31.099
+        },
+        {
+          "pssMiB": 551.33984375,
+          "rssMiB": 960.5859375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 165.9345703125,
+              "rssMiB": 269.82421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.416015625,
+              "rssMiB": 191.46875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.4140625,
+              "rssMiB": 277.046875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.161
+        },
+        {
+          "pssMiB": 551.33984375,
+          "rssMiB": 960.5859375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 165.9345703125,
+              "rssMiB": 269.82421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.416015625,
+              "rssMiB": 191.46875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.4140625,
+              "rssMiB": 277.046875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 33.222
+        },
+        {
+          "pssMiB": 551.34765625,
+          "rssMiB": 960.59375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 165.9345703125,
+              "rssMiB": 269.82421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.416015625,
+              "rssMiB": 191.46875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.421875,
+              "rssMiB": 277.0546875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.288
+        },
+        {
+          "pssMiB": 551.34765625,
+          "rssMiB": 960.59375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 165.9345703125,
+              "rssMiB": 269.82421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.416015625,
+              "rssMiB": 191.46875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.421875,
+              "rssMiB": 277.0546875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 35.345
+        },
+        {
+          "pssMiB": 549.5322265625,
+          "rssMiB": 958.71484375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.1962890625,
+              "rssMiB": 268.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.3271484375,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 197.43359375,
+              "rssMiB": 277.06640625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.411
+        },
+        {
+          "pssMiB": 548.9501953125,
+          "rssMiB": 958.1328125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.1962890625,
+              "rssMiB": 268.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.3271484375,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.8515625,
+              "rssMiB": 276.484375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.493
+        },
+        {
+          "pssMiB": 548.9931640625,
+          "rssMiB": 958.17578125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.2119140625,
+              "rssMiB": 268.08984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.3271484375,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.87890625,
+              "rssMiB": 276.51171875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.558
+        },
+        {
+          "pssMiB": 548.9931640625,
+          "rssMiB": 958.17578125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.2119140625,
+              "rssMiB": 268.08984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.3271484375,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.87890625,
+              "rssMiB": 276.51171875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.618
+        },
+        {
+          "pssMiB": 549.0244140625,
+          "rssMiB": 958.20703125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.2236328125,
+              "rssMiB": 268.1015625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.3271484375,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.8984375,
+              "rssMiB": 276.53125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 40.684
+        },
+        {
+          "pssMiB": 549.0244140625,
+          "rssMiB": 958.20703125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.2236328125,
+              "rssMiB": 268.1015625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0244140625,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.791015625,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.3271484375,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.3837890625,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.8984375,
+              "rssMiB": 276.53125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.75
+        },
+        {
+          "pssMiB": 549.0732421875,
+          "rssMiB": 958.23046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.236328125,
+              "rssMiB": 268.109375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0283203125,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.794921875,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.330078125,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.388671875,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.9189453125,
+              "rssMiB": 276.546875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.809
+        },
+        {
+          "pssMiB": 549.0732421875,
+          "rssMiB": 958.23046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.236328125,
+              "rssMiB": 268.109375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0283203125,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.794921875,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.330078125,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.388671875,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.9189453125,
+              "rssMiB": 276.546875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.871
+        },
+        {
+          "pssMiB": 549.1083984375,
+          "rssMiB": 958.265625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 29791,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 164.251953125,
+              "rssMiB": 268.125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29803,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 13.0283203125,
+              "rssMiB": 60.01953125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29804,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.794921875,
+              "rssMiB": 59.9453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29806,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.3759765625,
+              "rssMiB": 12.38671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29846,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 126.330078125,
+              "rssMiB": 191.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29850,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.388671875,
+              "rssMiB": 89.89453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 29866,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.9384765625,
+              "rssMiB": 276.56640625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.929
+        }
+      ],
+      "medianPssMiB": 549.1083984375,
+      "medianRssMiB": 958.265625,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 551.34765625
+    },
+    {
+      "build": "electron",
+      "run": 3,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "launchToProbeReadySeconds": 3.174642585999891,
+      "samples": [
+        {
+          "pssMiB": 555.1943359375,
+          "rssMiB": 969.421875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.708984375,
+              "rssMiB": 274.09765625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.83203125,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.802734375,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 131.3017578125,
+              "rssMiB": 198.703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0439453125,
+              "rssMiB": 89.58984375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.1494140625,
+              "rssMiB": 276.62109375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.98
+        },
+        {
+          "pssMiB": 555.2099609375,
+          "rssMiB": 969.4375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.716796875,
+              "rssMiB": 274.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.83203125,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.802734375,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 131.3017578125,
+              "rssMiB": 198.703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0478515625,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.1533203125,
+              "rssMiB": 276.625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.05
+        },
+        {
+          "pssMiB": 555.2099609375,
+          "rssMiB": 969.4375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.716796875,
+              "rssMiB": 274.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.83203125,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.802734375,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 131.3017578125,
+              "rssMiB": 198.703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0478515625,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.1533203125,
+              "rssMiB": 276.625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 33.11
+        },
+        {
+          "pssMiB": 555.2294921875,
+          "rssMiB": 969.45703125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.724609375,
+              "rssMiB": 274.11328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.83203125,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.802734375,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 131.3017578125,
+              "rssMiB": 198.703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0478515625,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.1650390625,
+              "rssMiB": 276.63671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.171
+        },
+        {
+          "pssMiB": 555.2294921875,
+          "rssMiB": 969.45703125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.724609375,
+              "rssMiB": 274.11328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.83203125,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.802734375,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 131.3017578125,
+              "rssMiB": 198.703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0478515625,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.1650390625,
+              "rssMiB": 276.63671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 35.242
+        },
+        {
+          "pssMiB": 555.26171875,
+          "rssMiB": 969.4765625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.73828125,
+              "rssMiB": 274.125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 131.3037109375,
+              "rssMiB": 198.703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 196.1748046875,
+              "rssMiB": 276.64453125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.307
+        },
+        {
+          "pssMiB": 552.8369140625,
+          "rssMiB": 966.19921875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.73828125,
+              "rssMiB": 274.125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2216796875,
+              "rssMiB": 274.69140625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.367
+        },
+        {
+          "pssMiB": 552.8681640625,
+          "rssMiB": 966.23046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.74609375,
+              "rssMiB": 274.1328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2451171875,
+              "rssMiB": 274.71484375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.434
+        },
+        {
+          "pssMiB": 552.8681640625,
+          "rssMiB": 966.23046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.74609375,
+              "rssMiB": 274.1328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2451171875,
+              "rssMiB": 274.71484375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.493
+        },
+        {
+          "pssMiB": 552.9033203125,
+          "rssMiB": 966.265625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.7578125,
+              "rssMiB": 274.14453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2685546875,
+              "rssMiB": 274.73828125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 40.557
+        },
+        {
+          "pssMiB": 552.90234375,
+          "rssMiB": 966.265625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.7578125,
+              "rssMiB": 274.14453125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8046875,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2685546875,
+              "rssMiB": 274.73828125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.621
+        },
+        {
+          "pssMiB": 552.8916015625,
+          "rssMiB": 966.25390625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.73046875,
+              "rssMiB": 274.1171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2841796875,
+              "rssMiB": 274.75390625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.683
+        },
+        {
+          "pssMiB": 552.8916015625,
+          "rssMiB": 966.25390625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.73046875,
+              "rssMiB": 274.1171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2841796875,
+              "rssMiB": 274.75390625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.755
+        },
+        {
+          "pssMiB": 552.9189453125,
+          "rssMiB": 966.28125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 30962,
+              "name": "openonyx",
+              "role": "main",
+              "pssMiB": 166.7421875,
+              "rssMiB": 274.12890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30973,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.833984375,
+              "rssMiB": 59.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30974,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 12.8056640625,
+              "rssMiB": 59.0078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 30996,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 5.35546875,
+              "rssMiB": 12.234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31058,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 130.83203125,
+              "rssMiB": 197.37890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31062,
+              "name": "openonyx",
+              "role": "helper",
+              "pssMiB": 30.0498046875,
+              "rssMiB": 89.59375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 31079,
+              "name": "openonyx",
+              "role": "renderer/webview",
+              "pssMiB": 194.2998046875,
+              "rssMiB": 274.76953125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.811
+        }
+      ],
+      "medianPssMiB": 552.9111328125,
+      "medianRssMiB": 966.2734375,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 555.26171875
+    },
+    {
+      "build": "tauri",
+      "run": 3,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "launchToProbeReadySeconds": 2.413381217000051,
+      "samples": [
+        {
+          "pssMiB": 483.873046875,
+          "rssMiB": 721.515625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 136.99609375,
+              "rssMiB": 238.06640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6494140625,
+              "rssMiB": 71.12890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 310.2275390625,
+              "rssMiB": 412.3203125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.727
+        },
+        {
+          "pssMiB": 483.748046875,
+          "rssMiB": 721.390625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 136.99609375,
+              "rssMiB": 238.06640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6494140625,
+              "rssMiB": 71.12890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 310.1025390625,
+              "rssMiB": 412.1953125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 31.784
+        },
+        {
+          "pssMiB": 483.302734375,
+          "rssMiB": 720.9453125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.00390625,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6728515625,
+              "rssMiB": 71.15234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 309.6259765625,
+              "rssMiB": 411.71875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.838
+        },
+        {
+          "pssMiB": 483.3125,
+          "rssMiB": 720.9453125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6748046875,
+              "rssMiB": 71.15234375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 309.6298828125,
+              "rssMiB": 411.71875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 33.891
+        },
+        {
+          "pssMiB": 483.26953125,
+          "rssMiB": 720.90234375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6865234375,
+              "rssMiB": 71.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 309.5751953125,
+              "rssMiB": 411.6640625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.946
+        },
+        {
+          "pssMiB": 483.203125,
+          "rssMiB": 720.8359375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6865234375,
+              "rssMiB": 71.1640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 309.5087890625,
+              "rssMiB": 411.59765625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.001
+        },
+        {
+          "pssMiB": 483.21875,
+          "rssMiB": 720.8515625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6982421875,
+              "rssMiB": 71.17578125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 309.5126953125,
+              "rssMiB": 411.6015625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.059
+        },
+        {
+          "pssMiB": 483.2275390625,
+          "rssMiB": 720.86328125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0048828125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6943359375,
+              "rssMiB": 71.171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 309.5283203125,
+              "rssMiB": 411.6171875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.109
+        },
+        {
+          "pssMiB": 479.2353515625,
+          "rssMiB": 716.87109375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0048828125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6591796875,
+              "rssMiB": 71.13671875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 305.5712890625,
+              "rssMiB": 407.66015625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.162
+        },
+        {
+          "pssMiB": 479.28125,
+          "rssMiB": 716.9140625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6904296875,
+              "rssMiB": 71.16796875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 305.5830078125,
+              "rssMiB": 407.671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 40.213
+        },
+        {
+          "pssMiB": 479.265625,
+          "rssMiB": 716.8984375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6826171875,
+              "rssMiB": 71.16015625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 305.5751953125,
+              "rssMiB": 407.6640625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.265
+        },
+        {
+          "pssMiB": 479.29296875,
+          "rssMiB": 716.92578125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6943359375,
+              "rssMiB": 71.171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 305.5908203125,
+              "rssMiB": 407.6796875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.322
+        },
+        {
+          "pssMiB": 479.28515625,
+          "rssMiB": 716.91796875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.6943359375,
+              "rssMiB": 71.171875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 305.5830078125,
+              "rssMiB": 407.671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.376
+        },
+        {
+          "pssMiB": 479.30859375,
+          "rssMiB": 716.94140625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 32039,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 137.0078125,
+              "rssMiB": 238.07421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32053,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 36.7060546875,
+              "rssMiB": 71.18359375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 32074,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 305.5947265625,
+              "rssMiB": 407.68359375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.427
+        }
+      ],
+      "medianPssMiB": 483.2109375,
+      "medianRssMiB": 720.84375,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 483.873046875
+    }
+  ],
+  "fixture": {
+    "noteCount": 582,
+    "markdownBytes": 13521452,
+    "largestNoteBytes": 5681942,
+    "corpusSha256": "85faa89b6eb93e2390bc69a9ea2292734a564b06ad394eb9e31f67a50a25fe54",
+    "activeUtf16Length": 2695,
+    "activeFnv1a": 650583099
+  },
+  "summary": {
+    "electron": {
+      "medianPssMiB": 549.1083984375,
+      "medianRssMiB": 958.265625,
+      "medianSwapPssMiB": 0.0
+    },
+    "tauri": {
+      "medianPssMiB": 464.25439453125,
+      "medianRssMiB": 676.28125,
+      "medianSwapPssMiB": 0.0
+    },
+    "residentSavingsMiB": 84.85400390625,
+    "residentSavingsPercent": 15.453051555522357
+  }
+}

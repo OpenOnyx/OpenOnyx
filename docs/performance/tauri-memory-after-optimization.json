@@ -1,0 +1,559 @@
+{
+  "dateUtc": "2026-11-17T09:14:30Z",
+  "platform": "Linux 7.2.14-arch1-1 x86_64 GNU/Linux",
+  "hardware": {
+    "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+    "memoryKiB": "7520752",
+    "monitors": [
+      {
+        "name": "eDP-1",
+        "width": 1920,
+        "height": 1080,
+        "scale": 1,
+        "refreshRate": 144.028
+      }
+    ]
+  },
+  "fixture": {
+    "noteCount": 582,
+    "markdownBytes": 13521452,
+    "largestNoteBytes": 5681942,
+    "corpusSha256": "85faa89b6eb93e2390bc69a9ea2292734a564b06ad394eb9e31f67a50a25fe54",
+    "activeUtf16Length": 2695,
+    "activeFnv1a": 650583099
+  },
+  "settings": {
+    "theme": "dark",
+    "fontFamily": "Inter",
+    "fontSize": 15,
+    "editorFontSize": 15,
+    "previewFontSize": 15,
+    "lineHeight": 1.6,
+    "readingViewWidth": 800,
+    "defaultView": "editor",
+    "defaultFileToOpen": "last-opened",
+    "autoUpdates": false,
+    "spellcheck": false,
+    "vimMode": false,
+    "backlinksOpenByDefault": false
+  },
+  "binaries": {
+    "electron": {
+      "sha256": "09f76150ca151b0d8eec9d984ef290393ae73583bf6508655799a61a351086d2",
+      "bytes": 207289560,
+      "appAsarSha256": "c0ac86a16e4f5cf1b8baeda24022e9c021482070149ad4d3c245c619ed082e5c"
+    },
+    "tauri": {
+      "sha256": "c6117e43a77362c2aa45ee2fc621fbbc0eda803a4806d3fa306e04786fd94a5f",
+      "bytes": 33555032
+    },
+    "tauri-before": {
+      "sha256": "ac38d646bcaee818ec5233edaee70d28a446916ca99c7c5d2d45571bff71a7c7",
+      "bytes": 33520504
+    }
+  },
+  "settleSeconds": 30.0,
+  "sampleSeconds": 15.0,
+  "status": "approximate-idle-snapshot",
+  "limitation": "The viewport was 950x700 at scale 1, but the test window was subsequently observed partly off-screen. Full visibility during these samples was not verified. Later guarded attempts were discarded; no validated visible before/after comparison was completed.",
+  "runs": [
+    {
+      "build": "tauri",
+      "run": 1,
+      "probe": {
+        "ready": true,
+        "matches": true,
+        "online": false,
+        "workers": 0,
+        "modelRequests": 0,
+        "workerResults": 0,
+        "workerErrors": 0,
+        "chunks": 0,
+        "workerState": null,
+        "viewport": [
+          950,
+          700
+        ],
+        "dpr": 1,
+        "visibility": "visible",
+        "status": null
+      },
+      "geometryResets": 0,
+      "launchToProbeReadySeconds": 2.818778585000473,
+      "samples": [
+        {
+          "pssMiB": 399.541015625,
+          "rssMiB": 609.7109375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8017578125,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.056640625,
+              "rssMiB": 60.30078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.6826171875,
+              "rssMiB": 341.3046875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 30.809
+        },
+        {
+          "pssMiB": 399.541015625,
+          "rssMiB": 609.7109375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8017578125,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.056640625,
+              "rssMiB": 60.30078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.6826171875,
+              "rssMiB": 341.3046875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 31.873
+        },
+        {
+          "pssMiB": 399.5654296875,
+          "rssMiB": 609.73046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8037109375,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0732421875,
+              "rssMiB": 60.31640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.6884765625,
+              "rssMiB": 341.30859375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 32.932
+        },
+        {
+          "pssMiB": 399.5654296875,
+          "rssMiB": 609.73046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8037109375,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0732421875,
+              "rssMiB": 60.31640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.6884765625,
+              "rssMiB": 341.30859375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 34.003
+        },
+        {
+          "pssMiB": 399.5810546875,
+          "rssMiB": 609.74609375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8037109375,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0810546875,
+              "rssMiB": 60.32421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.6962890625,
+              "rssMiB": 341.31640625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 35.058
+        },
+        {
+          "pssMiB": 399.6005859375,
+          "rssMiB": 609.765625,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8037109375,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0849609375,
+              "rssMiB": 60.328125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.7119140625,
+              "rssMiB": 341.33203125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 36.114
+        },
+        {
+          "pssMiB": 399.5537109375,
+          "rssMiB": 609.71875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.8037109375,
+              "rssMiB": 208.10546875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0458984375,
+              "rssMiB": 60.2890625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.7041015625,
+              "rssMiB": 341.32421875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 37.172
+        },
+        {
+          "pssMiB": 399.5771484375,
+          "rssMiB": 609.7421875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.7841796875,
+              "rssMiB": 208.0859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0732421875,
+              "rssMiB": 60.31640625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 251.7197265625,
+              "rssMiB": 341.33984375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 38.229
+        },
+        {
+          "pssMiB": 395.6083984375,
+          "rssMiB": 605.7734375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.7763671875,
+              "rssMiB": 208.078125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0654296875,
+              "rssMiB": 60.30859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 247.7666015625,
+              "rssMiB": 337.38671875,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 39.285
+        },
+        {
+          "pssMiB": 395.6474609375,
+          "rssMiB": 605.8125,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.7841796875,
+              "rssMiB": 208.0859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0810546875,
+              "rssMiB": 60.32421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 247.7822265625,
+              "rssMiB": 337.40234375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 40.373
+        },
+        {
+          "pssMiB": 395.6396484375,
+          "rssMiB": 605.8046875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.7841796875,
+              "rssMiB": 208.0859375,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0810546875,
+              "rssMiB": 60.32421875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 247.7744140625,
+              "rssMiB": 337.39453125,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 41.433
+        },
+        {
+          "pssMiB": 395.6357421875,
+          "rssMiB": 605.79296875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.763671875,
+              "rssMiB": 208.0625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0908203125,
+              "rssMiB": 60.33203125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 247.78125,
+              "rssMiB": 337.3984375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 42.493
+        },
+        {
+          "pssMiB": 395.6357421875,
+          "rssMiB": 605.79296875,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.763671875,
+              "rssMiB": 208.0625,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0908203125,
+              "rssMiB": 60.33203125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 247.78125,
+              "rssMiB": 337.3984375,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 43.555
+        },
+        {
+          "pssMiB": 395.5888671875,
+          "rssMiB": 605.74609375,
+          "swapPssMiB": 0.0,
+          "processes": [
+            {
+              "pid": 105544,
+              "name": "app",
+              "role": "main",
+              "pssMiB": 120.771484375,
+              "rssMiB": 208.0703125,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105578,
+              "name": "WebKitNetworkPr",
+              "role": "network",
+              "pssMiB": 27.0556640625,
+              "rssMiB": 60.296875,
+              "swapPssMiB": 0.0
+            },
+            {
+              "pid": 105599,
+              "name": "WebKitWebProces",
+              "role": "renderer/webview",
+              "pssMiB": 247.76171875,
+              "rssMiB": 337.37890625,
+              "swapPssMiB": 0.0
+            }
+          ],
+          "inaccessiblePids": [],
+          "secondsAfterReady": 44.615
+        }
+      ],
+      "medianPssMiB": 399.541015625,
+      "medianRssMiB": 609.7109375,
+      "medianSwapPssMiB": 0.0,
+      "peakPssMiB": 399.6005859375
+    }
+  ],
+  "summary": {
+    "medianPssMiB": 399.541015625,
+    "medianRssMiB": 609.7109375,
+    "medianSwapPssMiB": 0.0,
+    "peakPssMiB": 399.6005859375
+  }
+}

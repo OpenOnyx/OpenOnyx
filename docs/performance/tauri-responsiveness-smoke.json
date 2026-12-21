@@ -1,0 +1,38 @@
+{
+  "checks": {
+    "flatTitlebar": true,
+    "immediateSave": true,
+    "tabReopenPreservesEdit": true,
+    "readingMode": true,
+    "editingMode": true
+  },
+  "styles": {
+    "titlebarBackground": "rgb(255, 255, 255)",
+    "editorBackground": "rgb(255, 255, 255)",
+    "titlebarHeight": "44px",
+    "borderBottom": "0px",
+    "dividerHeight": "1px",
+    "dividerBottom": "0px"
+  },
+  "saveReadbackMs": 93,
+  "viewport": {
+    "width": 956,
+    "height": 1043,
+    "dpr": 1,
+    "visibility": "visible"
+  },
+  "screenshot": "docs/performance/tauri-flat-titlebar.png",
+  "dateUtc": "2026-11-17T13:09:44Z",
+  "fixture": {
+    "notes": 5,
+    "paragraphsPerNote": 40,
+    "personalVaultOpened": false
+  },
+  "binary": "src-tauri/target/release/app",
+  "binarySha256": "dd5b4264b119af3132073c62ce91298363c19a6cbc9c1b1d9df65601f8e75b11",
+  "limitations": [
+    "Synthetic DOM keyboard events, not physical device input",
+    "Functional checks only; no sustained frame-rate or RAM comparison",
+    "Linux/WebKitGTK only; Windows/WebView2 not tested"
+  ]
+}

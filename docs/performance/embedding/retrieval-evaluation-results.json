@@ -1,0 +1,29 @@
+{
+  "vault": "/home/varshith/VOLT/Engineers",
+  "totalVaultNotes": 586,
+  "datasetItems": 30,
+  "titleRetrieval": {
+    "recallAtAdaptive": 1,
+    "hitAt1": 0.9,
+    "hitAt3": 0.9666666666666667,
+    "hitAt5": 1,
+    "mrr": 0.9344444444444444,
+    "latencyMs": {
+      "median": 867.4255880000001,
+      "p95": 1230.3237880000015,
+      "mean": 885.2133142333333
+    }
+  },
+  "bodyRetrieval": {
+    "recallAtAdaptive": 0.8666666666666667,
+    "hitAt1": 0.7333333333333333,
+    "hitAt3": 0.8333333333333334,
+    "hitAt5": 0.8666666666666667,
+    "mrr": 0.7861111111111111,
+    "latencyMs": {
+      "median": 868.1965710000004,
+      "p95": 1256.4931520000027,
+      "mean": 925.8148596666662
+    }
+  }
+}

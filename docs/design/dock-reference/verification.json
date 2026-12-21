@@ -1,0 +1,88 @@
+{
+  "dateUtc": "2026-11-17T19:12:55.785883+00:00",
+  "binarySha256": "c919042ce5db0a9f9cdd0012fef3b81bec57f811134482b43a2006f198078e60",
+  "light": {
+    "checks": {
+      "iconOnly": true,
+      "iconSize": true,
+      "equalTargets": true,
+      "roundedSurface": true,
+      "opaqueSurface": true,
+      "noSeparators": true,
+      "toolPicker": true,
+      "keyboardTooltip": true,
+      "hoverTooltip": true
+    },
+    "theme": "light",
+    "labels": [
+      "Library",
+      "Search",
+      "Graph",
+      "Canvas",
+      "Ask Onyx",
+      "More tools"
+    ],
+    "dock": {
+      "x": 608,
+      "y": 530,
+      "width": 302,
+      "height": 62
+    },
+    "viewport": {
+      "width": 1518,
+      "height": 600,
+      "dpr": 1
+    },
+    "screenshot": "docs/design/dock-reference/light.png",
+    "screenshotBounds": {
+      "x": 201,
+      "y": 257,
+      "width": 1518,
+      "height": 600
+    }
+  },
+  "dark": {
+    "checks": {
+      "iconOnly": true,
+      "equalTargets": true,
+      "roundedSurface": true,
+      "opaqueSurface": true,
+      "darkTheme": true
+    },
+    "mode": "appearance only; interactions tested separately in light theme",
+    "theme": "dark",
+    "dock": {
+      "x": 608,
+      "y": 530,
+      "width": 302,
+      "height": 62
+    },
+    "viewport": {
+      "width": 1518,
+      "height": 600,
+      "dpr": 1
+    },
+    "screenshot": "docs/design/dock-reference/dark.png",
+    "screenshotBounds": {
+      "x": 201,
+      "y": 257,
+      "width": 1518,
+      "height": 600
+    }
+  },
+  "automated": {
+    "testsPassed": 786,
+    "testsSkipped": 4,
+    "exclusions": [
+      "tests/real-plugin-bundles.test.ts",
+      "tests/e2e/retrieval-evaluation-suite.test.ts"
+    ],
+    "typeCheck": "passed",
+    "tauriReleaseAndDebianBundle": "passed"
+  },
+  "limitations": [
+    "Windows was not run for this dock change",
+    "Native pointer events were dispatched through the existing handlers; physical pointer input was not replayed",
+    "Two prior native interaction attempts timed out while sharing the desktop; one recorded focus in the tool picker rather than the intended button. The successful light run checks both hover and focus. Dark run checks appearance only."
+  ]
+}

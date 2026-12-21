@@ -1,0 +1,2626 @@
+{
+  "measuredAt": "2026-11-12T00:41:32.805737+05:30",
+  "comparison": "Tauri before and after note-scrolling fixes, with the private GTK frame-clock fix active in both. This is not an Electron/Tauri memory comparison.",
+  "environment": {
+    "os": "Arch Linux",
+    "session": "Wayland / Hyprland",
+    "webkitGTK": "2.54.2",
+    "gtk": "3.24.52",
+    "monitors": [
+      {
+        "name": "eDP-1",
+        "width": 1920,
+        "height": 1080,
+        "refreshRate": 144.028,
+        "scale": 1
+      }
+    ],
+    "privateGdkSha256": "30e7574c4b2e6a970906cef1fda4c9f35ac4ffee91518b4890b36940cb81f9e6"
+  },
+  "fixture": {
+    "notes": 5,
+    "paragraphsPerNote": 800,
+    "freshDisposableProfiles": true,
+    "settleMs": 20000,
+    "sampleDurationMs": 3000,
+    "requestedViewport": {
+      "width": 950,
+      "height": 700
+    },
+    "scriptSha256": "ddc5928a41b4a77f3c0683ed6eac7303604affe17471e12bbf7d406b2c6f641e",
+    "programmaticSpeedCSSPixelsPerSecond": 2000
+  },
+  "limitations": [
+    "Single paired run on a desktop in normal use. A previous updated-build run is included to show variation; these are not across-run medians.",
+    "Callbacks and new-buffer submissions are different metrics. Neither proves physical presentation. The asynchronous compositor can continue while the editor JavaScript thread is busy.",
+    "GTK input is simulated in the test instance only. Smooth-axis input may use a mouse source if GTK does not expose a touchpad. Physical mouse/touchpad input still needs validation.",
+    "No build or test processes ran during these timing samples. Wayland tracing itself can add overhead.",
+    "No phase reached the bottom or received unexpected trusted wheel input during its programmatic phase.",
+    "The 582-note vault, cold semantic indexing, RAM savings, Windows/WebView2 and other displays were not measured by these probes.",
+    "This paragraph/heading fixture does not validate margin geometry in lists, code blocks, tables, images or callouts. Some of those existing editor styles still use vertical margins.",
+    "Timing windows were pinned and mapped during normal desktop use; focus and occlusion were not held exclusively. The normal packaged UI screenshot was captured after explicitly focusing its test window."
+  ],
+  "before": {
+    "binary": "scratch/gtk-frame-pacing/profiling-build/app",
+    "sha256": "0addc3e16c2b01fb8f0ac1e6e2526963541d78812deb77b4329ec4d18a6ab2ab",
+    "loadedGdk": [
+      "$PROJECT/scratch/gtk-frame-pacing/profiling-build/native/linux/libgdk-3.so.0"
+    ],
+    "measurement": {
+      "samples": [
+        {
+          "phase": "editor-wheel",
+          "callbackHz": 95.63478840386537,
+          "frameIntervals": {
+            "count": 287,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 214
+          },
+          "changedPositions": 233,
+          "positionChangeHz": 87.87878787878788,
+          "positionIntervals": {
+            "count": 232,
+            "medianMs": 7,
+            "p95Ms": 12,
+            "maxMs": 214
+          },
+          "wheelEvents": 60,
+          "trustedWheelEvents": 60,
+          "scrollEvents": 233,
+          "layoutReads": 2238,
+          "top": 4425,
+          "maxScroll": 21002,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 244,
+              "totalMs": 830,
+              "maxMs": 98
+            },
+            "view.measure": {
+              "count": 234,
+              "totalMs": 1011,
+              "maxMs": 143
+            },
+            "viewState.updateForViewport": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin1.update": {
+              "count": 11,
+              "totalMs": 6,
+              "maxMs": 2
+            },
+            "plugin3.update": {
+              "count": 11,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin4.update": {
+              "count": 11,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin6.update": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 11,
+              "totalMs": 13,
+              "maxMs": 2
+            },
+            "plugin11.buildDecorations": {
+              "count": 9,
+              "totalMs": 9,
+              "maxMs": 2
+            },
+            "plugin11.update": {
+              "count": 11,
+              "totalMs": 9,
+              "maxMs": 2
+            },
+            "plugin12.buildDecorations": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin12.update": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.buildDecorations": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 11,
+              "totalMs": 31,
+              "maxMs": 5
+            },
+            "docView.update": {
+              "count": 11,
+              "totalMs": 118,
+              "maxMs": 25
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 23,
+              "totalMs": 1,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "editor-smooth-axis-slow",
+          "callbackHz": 94.6515397082658,
+          "frameIntervals": {
+            "count": 292,
+            "medianMs": 7,
+            "p95Ms": 12,
+            "maxMs": 240
+          },
+          "changedPositions": 279,
+          "positionChangeHz": 90.55374592833876,
+          "positionIntervals": {
+            "count": 278,
+            "medianMs": 7,
+            "p95Ms": 14,
+            "maxMs": 240
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 279,
+          "layoutReads": 2471,
+          "top": 4259,
+          "maxScroll": 21002,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 290,
+              "totalMs": 823,
+              "maxMs": 98
+            },
+            "view.measure": {
+              "count": 280,
+              "totalMs": 957,
+              "maxMs": 128
+            },
+            "viewState.updateForViewport": {
+              "count": 10,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 12,
+              "totalMs": 5,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 12,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin6.update": {
+              "count": 12,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin8.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 12,
+              "totalMs": 16,
+              "maxMs": 2
+            },
+            "plugin11.buildDecorations": {
+              "count": 9,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 12,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin12.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.buildDecorations": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 12,
+              "totalMs": 29,
+              "maxMs": 4
+            },
+            "docView.update": {
+              "count": 12,
+              "totalMs": 82,
+              "maxMs": 13
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 23,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.update": {
+              "count": 1,
+              "totalMs": 5,
+              "maxMs": 5
+            },
+            "view.dispatchTransactions": {
+              "count": 1,
+              "totalMs": 5,
+              "maxMs": 5
+            }
+          }
+        },
+        {
+          "phase": "editor-smooth-axis-fast",
+          "callbackHz": 23.26354270521768,
+          "frameIntervals": {
+            "count": 70,
+            "medianMs": 9,
+            "p95Ms": 120,
+            "maxMs": 335
+          },
+          "changedPositions": 70,
+          "positionChangeHz": 23.00766922307436,
+          "positionIntervals": {
+            "count": 69,
+            "medianMs": 8,
+            "p95Ms": 120,
+            "maxMs": 335
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 70,
+          "layoutReads": 3450,
+          "top": 13233,
+          "maxScroll": 20988,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {
+            "viewState.measure": {
+              "count": 96,
+              "totalMs": 2090,
+              "maxMs": 123
+            },
+            "view.measure": {
+              "count": 71,
+              "totalMs": 2381,
+              "maxMs": 274
+            },
+            "viewState.updateForViewport": {
+              "count": 24,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin1.update": {
+              "count": 26,
+              "totalMs": 10,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 26,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin4.update": {
+              "count": 26,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin6.update": {
+              "count": 26,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 26,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 26,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 26,
+              "totalMs": 22,
+              "maxMs": 1
+            },
+            "plugin11.buildDecorations": {
+              "count": 24,
+              "totalMs": 7,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 26,
+              "totalMs": 7,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 24,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin12.update": {
+              "count": 26,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin13.buildDecorations": {
+              "count": 24,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.update": {
+              "count": 26,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin17.update": {
+              "count": 26,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "view.updatePlugins": {
+              "count": 26,
+              "totalMs": 48,
+              "maxMs": 3
+            },
+            "docView.update": {
+              "count": 26,
+              "totalMs": 216,
+              "maxMs": 19
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 68,
+              "totalMs": 6,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "editor-programmatic",
+          "callbackHz": 89.21438082556591,
+          "frameIntervals": {
+            "count": 268,
+            "medianMs": 7,
+            "p95Ms": 9,
+            "maxMs": 148
+          },
+          "changedPositions": 268,
+          "positionChangeHz": 89.08908908908909,
+          "positionIntervals": {
+            "count": 267,
+            "medianMs": 7,
+            "p95Ms": 9,
+            "maxMs": 148
+          },
+          "wheelEvents": 12,
+          "trustedWheelEvents": 0,
+          "scrollEvents": 267,
+          "layoutReads": 2823,
+          "top": 6008,
+          "maxScroll": 20988,
+          "reachedBottom": false,
+          "programmaticPixelsPerSecond": 2000,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {
+            "viewState.measure": {
+              "count": 281,
+              "totalMs": 1004,
+              "maxMs": 96
+            },
+            "view.measure": {
+              "count": 269,
+              "totalMs": 1139,
+              "maxMs": 115
+            },
+            "viewState.updateForViewport": {
+              "count": 11,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 12,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 12,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin6.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 12,
+              "totalMs": 7,
+              "maxMs": 1
+            },
+            "plugin11.buildDecorations": {
+              "count": 11,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 12,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 11,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin12.update": {
+              "count": 12,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.buildDecorations": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 12,
+              "totalMs": 18,
+              "maxMs": 2
+            },
+            "docView.update": {
+              "count": 12,
+              "totalMs": 84,
+              "maxMs": 10
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 31,
+              "totalMs": 3,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "preview-wheel",
+          "callbackHz": 142.9047301798801,
+          "frameIntervals": {
+            "count": 429,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 26
+          },
+          "changedPositions": 377,
+          "positionChangeHz": 142.80288644132168,
+          "positionIntervals": {
+            "count": 376,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 26
+          },
+          "wheelEvents": 60,
+          "trustedWheelEvents": 60,
+          "scrollEvents": 377,
+          "layoutReads": 764,
+          "top": 4680,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {}
+        },
+        {
+          "phase": "preview-smooth-axis-slow",
+          "callbackHz": 143.52314352314352,
+          "frameIntervals": {
+            "count": 431,
+            "medianMs": 7,
+            "p95Ms": 9,
+            "maxMs": 16
+          },
+          "changedPositions": 421,
+          "positionChangeHz": 140.56224899598394,
+          "positionIntervals": {
+            "count": 420,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 16
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 421,
+          "layoutReads": 850,
+          "top": 4472,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {}
+        },
+        {
+          "phase": "preview-smooth-axis-fast",
+          "callbackHz": 143.90406395736176,
+          "frameIntervals": {
+            "count": 432,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 12
+          },
+          "changedPositions": 407,
+          "positionChangeHz": 141.90842362810207,
+          "positionIntervals": {
+            "count": 406,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 14
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 407,
+          "layoutReads": 814,
+          "top": 14040,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {}
+        },
+        {
+          "phase": "preview-programmatic",
+          "callbackHz": 143.76039933444258,
+          "frameIntervals": {
+            "count": 432,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 10
+          },
+          "changedPositions": 432,
+          "positionChangeHz": 143.7625083388926,
+          "positionIntervals": {
+            "count": 431,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 10
+          },
+          "wheelEvents": 12,
+          "trustedWheelEvents": 0,
+          "scrollEvents": 431,
+          "layoutReads": 860,
+          "top": 6010,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "programmaticPixelsPerSecond": 2000,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {}
+        }
+      ],
+      "rootClassLength": 202648,
+      "viewport": {
+        "width": 950,
+        "height": 700,
+        "devicePixelRatio": 1
+      },
+      "waylandSurfaceCommits": {
+        "wl_surface#32": {
+          "count": 6430,
+          "approxHz": 127.9834843375595
+        }
+      },
+      "waylandBufferCommits": {
+        "wl_surface#32": {
+          "count": 6429,
+          "approxHz": 128.4357897477625
+        }
+      },
+      "nativePhases": {
+        "editor-wheel": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 427,
+              "approxHz": 142.01756283822058
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 427,
+              "approxHz": 142.01756283822058
+            }
+          }
+        },
+        "editor-smooth-axis-slow": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 441,
+              "approxHz": 142.6346235820351
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 441,
+              "approxHz": 142.6346235820351
+            }
+          }
+        },
+        "editor-smooth-axis-fast": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 431,
+              "approxHz": 142.95516925941897
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 431,
+              "approxHz": 142.95516925941897
+            }
+          }
+        },
+        "editor-programmatic": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.91892567127138
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.91892567127138
+            }
+          }
+        },
+        "preview-wheel": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.6707373372439
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.6707373372439
+            }
+          }
+        },
+        "preview-smooth-axis-slow": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 424,
+              "approxHz": 140.6125187688946
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 424,
+              "approxHz": 140.6125187688946
+            }
+          }
+        },
+        "preview-smooth-axis-fast": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 430,
+              "approxHz": 142.97250162256287
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 430,
+              "approxHz": 142.97250162256287
+            }
+          }
+        },
+        "preview-programmatic": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.93081725375995
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.93081725375995
+            }
+          }
+        }
+      }
+    }
+  },
+  "after": {
+    "binary": "scratch/scroll-investigation/final-profiling/app",
+    "sha256": "cb1b70330996f359b4fd9fcdd33f6db24c227c815d493921817470de77b99617",
+    "loadedGdk": [
+      "$PROJECT/src-tauri/target/release/native/linux/libgdk-3.so.0"
+    ],
+    "measurement": {
+      "samples": [
+        {
+          "phase": "editor-wheel",
+          "callbackHz": 120.25316455696202,
+          "frameIntervals": {
+            "count": 361,
+            "medianMs": 7,
+            "p95Ms": 13,
+            "maxMs": 139
+          },
+          "changedPositions": 297,
+          "positionChangeHz": 113.584036838066,
+          "positionIntervals": {
+            "count": 296,
+            "medianMs": 7,
+            "p95Ms": 13,
+            "maxMs": 139
+          },
+          "wheelEvents": 60,
+          "trustedWheelEvents": 60,
+          "scrollEvents": 298,
+          "layoutReads": 1753,
+          "top": 4420,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 309,
+              "totalMs": 251,
+              "maxMs": 28
+            },
+            "view.measure": {
+              "count": 299,
+              "totalMs": 372,
+              "maxMs": 45
+            },
+            "viewState.updateForViewport": {
+              "count": 10,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 12,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 12,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin4.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin6.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 12,
+              "totalMs": 14,
+              "maxMs": 2
+            },
+            "plugin11.buildDecorations": {
+              "count": 9,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 12,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 9,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin12.update": {
+              "count": 12,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin13.buildDecorations": {
+              "count": 9,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.update": {
+              "count": 12,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin17.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 12,
+              "totalMs": 25,
+              "maxMs": 4
+            },
+            "docView.update": {
+              "count": 12,
+              "totalMs": 50,
+              "maxMs": 8
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 16,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "view.update": {
+              "count": 1,
+              "totalMs": 4,
+              "maxMs": 4
+            },
+            "view.dispatchTransactions": {
+              "count": 1,
+              "totalMs": 4,
+              "maxMs": 4
+            }
+          }
+        },
+        {
+          "phase": "editor-smooth-axis-slow",
+          "callbackHz": 133.24450366422386,
+          "frameIntervals": {
+            "count": 400,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 79
+          },
+          "changedPositions": 388,
+          "positionChangeHz": 131.3645621181263,
+          "positionIntervals": {
+            "count": 387,
+            "medianMs": 7,
+            "p95Ms": 12,
+            "maxMs": 79
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 388,
+          "layoutReads": 1788,
+          "top": 3990,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 398,
+              "totalMs": 203,
+              "maxMs": 25
+            },
+            "view.measure": {
+              "count": 389,
+              "totalMs": 302,
+              "maxMs": 39
+            },
+            "viewState.updateForViewport": {
+              "count": 8,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 10,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 10,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 10,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin6.update": {
+              "count": 10,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin8.update": {
+              "count": 10,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 10,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 10,
+              "totalMs": 12,
+              "maxMs": 2
+            },
+            "plugin11.buildDecorations": {
+              "count": 8,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 10,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin12.update": {
+              "count": 10,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.buildDecorations": {
+              "count": 8,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.update": {
+              "count": 10,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin17.update": {
+              "count": 10,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 10,
+              "totalMs": 20,
+              "maxMs": 4
+            },
+            "docView.update": {
+              "count": 10,
+              "totalMs": 27,
+              "maxMs": 5
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 14,
+              "totalMs": 1,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "editor-smooth-axis-fast",
+          "callbackHz": 116.92205196535643,
+          "frameIntervals": {
+            "count": 351,
+            "medianMs": 7,
+            "p95Ms": 28,
+            "maxMs": 64
+          },
+          "changedPositions": 330,
+          "positionChangeHz": 112.86449399656946,
+          "positionIntervals": {
+            "count": 329,
+            "medianMs": 7,
+            "p95Ms": 28,
+            "maxMs": 64
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 330,
+          "layoutReads": 3113,
+          "top": 12643,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 357,
+              "totalMs": 447,
+              "maxMs": 24
+            },
+            "view.measure": {
+              "count": 331,
+              "totalMs": 603,
+              "maxMs": 38
+            },
+            "viewState.updateForViewport": {
+              "count": 25,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 27,
+              "totalMs": 8,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 27,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 27,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin6.update": {
+              "count": 27,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin8.update": {
+              "count": 27,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin9.update": {
+              "count": 27,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 27,
+              "totalMs": 20,
+              "maxMs": 1
+            },
+            "plugin11.buildDecorations": {
+              "count": 25,
+              "totalMs": 8,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 27,
+              "totalMs": 8,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 25,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin12.update": {
+              "count": 27,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.buildDecorations": {
+              "count": 25,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 27,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 27,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "view.updatePlugins": {
+              "count": 27,
+              "totalMs": 42,
+              "maxMs": 3
+            },
+            "docView.update": {
+              "count": 27,
+              "totalMs": 73,
+              "maxMs": 9
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 48,
+              "totalMs": 4,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "editor-programmatic",
+          "callbackHz": 129.1181364392679,
+          "frameIntervals": {
+            "count": 388,
+            "medianMs": 7,
+            "p95Ms": 9,
+            "maxMs": 44
+          },
+          "changedPositions": 388,
+          "positionChangeHz": 129.08605737158106,
+          "positionIntervals": {
+            "count": 387,
+            "medianMs": 7,
+            "p95Ms": 9,
+            "maxMs": 44
+          },
+          "wheelEvents": 12,
+          "trustedWheelEvents": 0,
+          "scrollEvents": 387,
+          "layoutReads": 2158,
+          "top": 6010,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "programmaticPixelsPerSecond": 2000,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 408,
+              "totalMs": 270,
+              "maxMs": 24
+            },
+            "view.measure": {
+              "count": 396,
+              "totalMs": 357,
+              "maxMs": 34
+            },
+            "viewState.updateForViewport": {
+              "count": 11,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 12,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin6.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 12,
+              "totalMs": 8,
+              "maxMs": 1
+            },
+            "plugin11.buildDecorations": {
+              "count": 11,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 12,
+              "totalMs": 5,
+              "maxMs": 2
+            },
+            "plugin12.buildDecorations": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin12.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.buildDecorations": {
+              "count": 11,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.update": {
+              "count": 12,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin17.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 12,
+              "totalMs": 17,
+              "maxMs": 3
+            },
+            "docView.update": {
+              "count": 12,
+              "totalMs": 23,
+              "maxMs": 4
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 21,
+              "totalMs": 0,
+              "maxMs": 0
+            }
+          }
+        },
+        {
+          "phase": "preview-wheel",
+          "callbackHz": 143.5709526982012,
+          "frameIntervals": {
+            "count": 431,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 17
+          },
+          "changedPositions": 382,
+          "positionChangeHz": 143.50282485875707,
+          "positionIntervals": {
+            "count": 381,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 17
+          },
+          "wheelEvents": 60,
+          "trustedWheelEvents": 60,
+          "scrollEvents": 382,
+          "layoutReads": 0,
+          "top": 4680,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        },
+        {
+          "phase": "preview-smooth-axis-slow",
+          "callbackHz": 143.76039933444258,
+          "frameIntervals": {
+            "count": 432,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 13
+          },
+          "changedPositions": 429,
+          "positionChangeHz": 143.09595453025744,
+          "positionIntervals": {
+            "count": 428,
+            "medianMs": 7,
+            "p95Ms": 8,
+            "maxMs": 14
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 429,
+          "layoutReads": 0,
+          "top": 4680,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        },
+        {
+          "phase": "preview-smooth-axis-fast",
+          "callbackHz": 143.85614385614386,
+          "frameIntervals": {
+            "count": 432,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 12
+          },
+          "changedPositions": 421,
+          "positionChangeHz": 143.44262295081967,
+          "positionIntervals": {
+            "count": 420,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 14
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 421,
+          "layoutReads": 0,
+          "top": 14040,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        },
+        {
+          "phase": "preview-programmatic",
+          "callbackHz": 143.76039933444258,
+          "frameIntervals": {
+            "count": 432,
+            "medianMs": 7,
+            "p95Ms": 7,
+            "maxMs": 10
+          },
+          "changedPositions": 432,
+          "positionChangeHz": 143.7625083388926,
+          "positionIntervals": {
+            "count": 431,
+            "medianMs": 7,
+            "p95Ms": 7,
+            "maxMs": 10
+          },
+          "wheelEvents": 13,
+          "trustedWheelEvents": 0,
+          "scrollEvents": 431,
+          "layoutReads": 0,
+          "top": 6010,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "programmaticPixelsPerSecond": 2000,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        }
+      ],
+      "rootClassLength": 1325,
+      "viewport": {
+        "width": 950,
+        "height": 700,
+        "devicePixelRatio": 1
+      },
+      "waylandSurfaceCommits": {
+        "wl_surface#32": {
+          "count": 6690,
+          "approxHz": 133.8743841182566
+        }
+      },
+      "waylandBufferCommits": {
+        "wl_surface#32": {
+          "count": 6686,
+          "approxHz": 134.1939087327176
+        }
+      },
+      "nativePhases": {
+        "editor-wheel": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 410,
+              "approxHz": 136.59573373768603
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 410,
+              "approxHz": 136.59573373768603
+            }
+          }
+        },
+        "editor-smooth-axis-slow": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 430,
+              "approxHz": 143.24772306282077
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 430,
+              "approxHz": 143.24772306282077
+            }
+          }
+        },
+        "editor-smooth-axis-fast": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.91818768604696
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.91818768604696
+            }
+          }
+        },
+        "editor-programmatic": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.55545903768652
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.55545903768652
+            }
+          }
+        },
+        "preview-wheel": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.94702749377933
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.94702749377933
+            }
+          }
+        },
+        "preview-smooth-axis-slow": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.29434020594613
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 432,
+              "approxHz": 143.29434020594613
+            }
+          }
+        },
+        "preview-smooth-axis-fast": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.96093859887182
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.96093859887182
+            }
+          }
+        },
+        "preview-programmatic": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.88968457530189
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.88968457530189
+            }
+          }
+        }
+      }
+    }
+  },
+  "previousUpdatedRun": {
+    "date": "2026-11-11",
+    "measurement": {
+      "samples": [
+        {
+          "phase": "editor-wheel",
+          "callbackHz": 136.28790403198934,
+          "frameIntervals": {
+            "count": 409,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 68
+          },
+          "changedPositions": 336,
+          "positionChangeHz": 129.09441233140655,
+          "positionIntervals": {
+            "count": 335,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 68
+          },
+          "wheelEvents": 89,
+          "trustedWheelEvents": 89,
+          "scrollEvents": 336,
+          "layoutReads": 1459,
+          "top": 3450,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": true,
+          "timings": {
+            "viewState.measure": {
+              "count": 344,
+              "totalMs": 156,
+              "maxMs": 23
+            },
+            "view.measure": {
+              "count": 337,
+              "totalMs": 232,
+              "maxMs": 36
+            },
+            "viewState.updateForViewport": {
+              "count": 6,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin1.update": {
+              "count": 8,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin6.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 8,
+              "totalMs": 6,
+              "maxMs": 1
+            },
+            "plugin11.buildDecorations": {
+              "count": 6,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 8,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 6,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin12.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.buildDecorations": {
+              "count": 6,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 8,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 8,
+              "totalMs": 13,
+              "maxMs": 3
+            },
+            "docView.update": {
+              "count": 8,
+              "totalMs": 16,
+              "maxMs": 5
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            }
+          }
+        },
+        {
+          "phase": "editor-smooth-axis-slow",
+          "callbackHz": 130.91272485009992,
+          "frameIntervals": {
+            "count": 393,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 103
+          },
+          "changedPositions": 349,
+          "positionChangeHz": 124.55261274158912,
+          "positionIntervals": {
+            "count": 348,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 103
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 350,
+          "layoutReads": 1585,
+          "top": 3387,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 359,
+              "totalMs": 183,
+              "maxMs": 36
+            },
+            "view.measure": {
+              "count": 351,
+              "totalMs": 252,
+              "maxMs": 46
+            },
+            "viewState.updateForViewport": {
+              "count": 7,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 9,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 9,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin6.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin10.update": {
+              "count": 9,
+              "totalMs": 7,
+              "maxMs": 2
+            },
+            "plugin11.buildDecorations": {
+              "count": 7,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 9,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 7,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin12.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.buildDecorations": {
+              "count": 7,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 9,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 9,
+              "totalMs": 14,
+              "maxMs": 2
+            },
+            "docView.update": {
+              "count": 9,
+              "totalMs": 21,
+              "maxMs": 5
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 12,
+              "totalMs": 1,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "editor-smooth-axis-fast",
+          "callbackHz": 85.62992125984252,
+          "frameIntervals": {
+            "count": 261,
+            "medianMs": 7,
+            "p95Ms": 51,
+            "maxMs": 123
+          },
+          "changedPositions": 249,
+          "positionChangeHz": 81.76722716782064,
+          "positionIntervals": {
+            "count": 248,
+            "medianMs": 7,
+            "p95Ms": 53,
+            "maxMs": 123
+          },
+          "wheelEvents": 556,
+          "trustedWheelEvents": 556,
+          "scrollEvents": 249,
+          "layoutReads": 2524,
+          "top": 11133,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 274,
+              "totalMs": 605,
+              "maxMs": 40
+            },
+            "view.measure": {
+              "count": 252,
+              "totalMs": 878,
+              "maxMs": 77
+            },
+            "viewState.updateForViewport": {
+              "count": 21,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin1.update": {
+              "count": 23,
+              "totalMs": 14,
+              "maxMs": 2
+            },
+            "plugin3.update": {
+              "count": 23,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 23,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin6.update": {
+              "count": 23,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 23,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 23,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin10.update": {
+              "count": 23,
+              "totalMs": 28,
+              "maxMs": 3
+            },
+            "plugin11.buildDecorations": {
+              "count": 21,
+              "totalMs": 21,
+              "maxMs": 2
+            },
+            "plugin11.update": {
+              "count": 23,
+              "totalMs": 21,
+              "maxMs": 2
+            },
+            "plugin12.buildDecorations": {
+              "count": 21,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin12.update": {
+              "count": 23,
+              "totalMs": 3,
+              "maxMs": 1
+            },
+            "plugin13.buildDecorations": {
+              "count": 21,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin13.update": {
+              "count": 23,
+              "totalMs": 1,
+              "maxMs": 1
+            },
+            "plugin17.update": {
+              "count": 23,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "view.updatePlugins": {
+              "count": 23,
+              "totalMs": 74,
+              "maxMs": 6
+            },
+            "docView.update": {
+              "count": 23,
+              "totalMs": 142,
+              "maxMs": 31
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 40,
+              "totalMs": 3,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "editor-programmatic",
+          "callbackHz": 104.42301296973729,
+          "frameIntervals": {
+            "count": 314,
+            "medianMs": 7,
+            "p95Ms": 19,
+            "maxMs": 87
+          },
+          "changedPositions": 315,
+          "positionChangeHz": 104.42301296973729,
+          "positionIntervals": {
+            "count": 314,
+            "medianMs": 7,
+            "p95Ms": 19,
+            "maxMs": 87
+          },
+          "wheelEvents": 12,
+          "trustedWheelEvents": 0,
+          "scrollEvents": 314,
+          "layoutReads": 1931,
+          "top": 6014,
+          "maxScroll": 31277,
+          "reachedBottom": false,
+          "programmaticPixelsPerSecond": 2000,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {
+            "viewState.measure": {
+              "count": 331,
+              "totalMs": 312,
+              "maxMs": 34
+            },
+            "view.measure": {
+              "count": 319,
+              "totalMs": 425,
+              "maxMs": 45
+            },
+            "viewState.updateForViewport": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin1.update": {
+              "count": 12,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin3.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin4.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin6.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin8.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin9.update": {
+              "count": 12,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin10.update": {
+              "count": 12,
+              "totalMs": 7,
+              "maxMs": 1
+            },
+            "plugin11.buildDecorations": {
+              "count": 11,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin11.update": {
+              "count": 12,
+              "totalMs": 4,
+              "maxMs": 1
+            },
+            "plugin12.buildDecorations": {
+              "count": 11,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin12.update": {
+              "count": 12,
+              "totalMs": 2,
+              "maxMs": 1
+            },
+            "plugin13.buildDecorations": {
+              "count": 11,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin13.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "plugin17.update": {
+              "count": 12,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "view.updatePlugins": {
+              "count": 12,
+              "totalMs": 17,
+              "maxMs": 2
+            },
+            "docView.update": {
+              "count": 12,
+              "totalMs": 40,
+              "maxMs": 8
+            },
+            "docView.measureVisibleLineHeights": {
+              "count": 21,
+              "totalMs": 4,
+              "maxMs": 1
+            }
+          }
+        },
+        {
+          "phase": "preview-wheel",
+          "callbackHz": 141.9053964023984,
+          "frameIntervals": {
+            "count": 426,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 18
+          },
+          "changedPositions": 366,
+          "positionChangeHz": 139.36617029400534,
+          "positionIntervals": {
+            "count": 365,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 18
+          },
+          "wheelEvents": 60,
+          "trustedWheelEvents": 60,
+          "scrollEvents": 366,
+          "layoutReads": 0,
+          "top": 4680,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        },
+        {
+          "phase": "preview-smooth-axis-slow",
+          "callbackHz": 142.52414252414252,
+          "frameIntervals": {
+            "count": 428,
+            "medianMs": 7,
+            "p95Ms": 10,
+            "maxMs": 27
+          },
+          "changedPositions": 417,
+          "positionChangeHz": 139.2235609103079,
+          "positionIntervals": {
+            "count": 416,
+            "medianMs": 7,
+            "p95Ms": 11,
+            "maxMs": 27
+          },
+          "wheelEvents": 600,
+          "trustedWheelEvents": 600,
+          "scrollEvents": 417,
+          "layoutReads": 0,
+          "top": 4680,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        },
+        {
+          "phase": "preview-smooth-axis-fast",
+          "callbackHz": 131.86813186813185,
+          "frameIntervals": {
+            "count": 396,
+            "medianMs": 7,
+            "p95Ms": 14,
+            "maxMs": 25
+          },
+          "changedPositions": 380,
+          "positionChangeHz": 126.84069611780455,
+          "positionIntervals": {
+            "count": 379,
+            "medianMs": 7,
+            "p95Ms": 14,
+            "maxMs": 25
+          },
+          "wheelEvents": 573,
+          "trustedWheelEvents": 573,
+          "scrollEvents": 380,
+          "layoutReads": 0,
+          "top": 12101,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        },
+        {
+          "phase": "preview-programmatic",
+          "callbackHz": 133.53313353313354,
+          "frameIntervals": {
+            "count": 401,
+            "medianMs": 7,
+            "p95Ms": 12,
+            "maxMs": 18
+          },
+          "changedPositions": 401,
+          "positionChangeHz": 133.5113484646195,
+          "positionIntervals": {
+            "count": 400,
+            "medianMs": 7,
+            "p95Ms": 12,
+            "maxMs": 18
+          },
+          "wheelEvents": 12,
+          "trustedWheelEvents": 0,
+          "scrollEvents": 400,
+          "layoutReads": 0,
+          "top": 6006,
+          "maxScroll": 31304,
+          "reachedBottom": false,
+          "programmaticPixelsPerSecond": 2000,
+          "unexpectedPhysicalWheel": false,
+          "scrollBehavior": "auto",
+          "focused": false,
+          "timings": {}
+        }
+      ],
+      "rootClassLength": 1325,
+      "viewport": {
+        "width": 950,
+        "height": 700,
+        "devicePixelRatio": 1
+      },
+      "waylandSurfaceCommits": {
+        "wl_surface#32": {
+          "count": 6408,
+          "approxHz": 128.12593945941396
+        }
+      },
+      "waylandBufferCommits": {
+        "wl_surface#32": {
+          "count": 6407,
+          "approxHz": 128.4080655178543
+        }
+      },
+      "nativePhases": {
+        "editor-wheel": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.94467726215203
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 433,
+              "approxHz": 143.94467726215203
+            }
+          }
+        },
+        "editor-smooth-axis-slow": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 423,
+              "approxHz": 140.86791996825522
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 423,
+              "approxHz": 140.86791996825522
+            }
+          }
+        },
+        "editor-smooth-axis-fast": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 319,
+              "approxHz": 104.44392477901867
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 319,
+              "approxHz": 104.44392477901867
+            }
+          }
+        },
+        "editor-programmatic": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 360,
+              "approxHz": 119.61710531267026
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 360,
+              "approxHz": 119.61710531267026
+            }
+          }
+        },
+        "preview-wheel": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 410,
+              "approxHz": 136.37997528490516
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 410,
+              "approxHz": 136.37997528490516
+            }
+          }
+        },
+        "preview-smooth-axis-slow": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 425,
+              "approxHz": 141.30356538225982
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 425,
+              "approxHz": 141.30356538225982
+            }
+          }
+        },
+        "preview-smooth-axis-fast": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 379,
+              "approxHz": 126.12743074735383
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 379,
+              "approxHz": 126.12743074735383
+            }
+          }
+        },
+        "preview-programmatic": {
+          "waylandSurfaceCommits": {
+            "wl_surface#32": {
+              "count": 403,
+              "approxHz": 133.75994548435526
+            }
+          },
+          "waylandBufferCommits": {
+            "wl_surface#32": {
+              "count": 403,
+              "approxHz": 133.75994548435526
+            }
+          }
+        }
+      }
+    }
+  },
+  "geometry": {
+    "beforeStage": "After CSS compaction, before paragraph/heading padding correction",
+    "before": [
+      {
+        "variant": "baseline",
+        "top": 0,
+        "count": 26,
+        "maxTopError": 362.5,
+        "maxHeightError": 0,
+        "first": [
+          {
+            "line": 1,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 3,
+            "topError": 26.5,
+            "heightError": 0
+          },
+          {
+            "line": 5,
+            "topError": 40.5,
+            "heightError": 0
+          },
+          {
+            "line": 7,
+            "topError": 54.5,
+            "heightError": 0
+          }
+        ]
+      },
+      {
+        "variant": "baseline",
+        "top": 5000,
+        "count": 49,
+        "maxTopError": 658.5,
+        "maxHeightError": 0,
+        "first": [
+          {
+            "line": 1,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 189,
+            "topError": 0.5,
+            "heightError": 0
+          },
+          {
+            "line": 191,
+            "topError": 14.5,
+            "heightError": 0
+          },
+          {
+            "line": 193,
+            "topError": 28.5,
+            "heightError": 0
+          }
+        ]
+      }
+    ],
+    "after": {
+      "passed": true,
+      "samples": [
+        {
+          "requestedTop": 0,
+          "scrollTop": 0,
+          "count": 27,
+          "maxTopError": 0.5,
+          "maxHeightError": 0,
+          "first": [
+            {
+              "line": 1,
+              "topError": 0.5,
+              "heightError": 0
+            },
+            {
+              "line": 3,
+              "topError": 0.5,
+              "heightError": 0
+            },
+            {
+              "line": 5,
+              "topError": 0.5,
+              "heightError": 0
+            },
+            {
+              "line": 7,
+              "topError": 0.5,
+              "heightError": 0
+            }
+          ]
+        },
+        {
+          "requestedTop": 5000,
+          "scrollTop": 4949,
+          "count": 44,
+          "maxTopError": 0.5,
+          "maxHeightError": 0,
+          "first": [
+            {
+              "line": 1,
+              "topError": 0.5,
+              "heightError": 0
+            },
+            {
+              "line": 221,
+              "topError": 0.5,
+              "heightError": 0
+            },
+            {
+              "line": 223,
+              "topError": 0.5,
+              "heightError": 0
+            },
+            {
+              "line": 225,
+              "topError": 0.5,
+              "heightError": 0
+            }
+          ]
+        }
+      ],
+      "waylandSurfaceCommits": {
+        "wl_surface#32": {
+          "count": 2879,
+          "approxHz": 127.30520622558998
+        }
+      },
+      "waylandBufferCommits": {
+        "wl_surface#32": {
+          "count": 2878,
+          "approxHz": 128.0397194608578
+        }
+      },
+      "nativePhases": {}
+    }
+  },
+  "styleCompactionVerification": {
+    "stage": "Before the intentional paragraph/heading spacing correction",
+    "themes": [
+      "dark",
+      "light",
+      "openonyx",
+      "dark-plus"
+    ],
+    "rootClassCharactersBefore": 202648,
+    "rootClassCharactersAfter": 1325,
+    "rootVariableComparisons": 2259,
+    "rootVariableDifferences": [],
+    "sampledPropertyDifferences": [
+      [
+        "editor",
+        "dark",
+        ".cm-content",
+        "height",
+        "21581.890625px",
+        "21287.890625px"
+      ],
+      [
+        "editor",
+        "light",
+        ".cm-content",
+        "height",
+        "21581.890625px",
+        "21287.890625px"
+      ],
+      [
+        "editor",
+        "openonyx",
+        ".cm-content",
+        "height",
+        "21581.890625px",
+        "21287.890625px"
+      ],
+      [
+        "editor",
+        "dark-plus",
+        ".cm-content",
+        "height",
+        "21581.890625px",
+        "21287.890625px"
+      ]
+    ],
+    "note": "Only the virtual CM content height differed; sampled typography, colors, reading layout and root variables matched. Virtual total heights are estimates."
+  },
+  "verification": {
+    "vitestPassed": 727,
+    "vitestSkipped": 4,
+    "excludedSuites": [
+      "tests/real-plugin-bundles.test.ts",
+      "tests/e2e/retrieval-evaluation-suite.test.ts"
+    ],
+    "testCommand": "npm test -- --exclude tests/e2e/retrieval-evaluation-suite.test.ts --maxWorkers=2",
+    "frontendProductionBuild": true,
+    "typeScript": true,
+    "nodeBuildConfigurationTypes": true,
+    "electronProductionBuild": true,
+    "normalTauriReleaseBuild": true,
+    "normalProfilingHookAbsent": true,
+    "normalBinarySha256": "420ac43ef28daac61071affb12cca867ee4c0ebb21c460fec7e69a9a423d9208",
+    "debianPackage": "src-tauri/target/release/bundle/deb/OpenOnyx_1.0.5_amd64.deb",
+    "debianPackageBytes": 35828992,
+    "debianPackageSha256": "06ee77323bb014f337822692dbe7945ab287fcb27cfd5f5c355e80aff5c2001a",
+    "packagedStartupSmoke": {
+      "binary": "scratch/scroll-investigation/debian-final/root/usr/bin/app",
+      "sha256": "f4c2f28ec71a5f0725747968fdcb25987511429c2a4492f75619b272f3e3fcc3",
+      "durationSeconds": 16,
+      "focusResult": "ok",
+      "focusExitCode": 0,
+      "loadedGdk": [
+        "$PROJECT/scratch/scroll-investigation/debian-final/root/usr/lib/OpenOnyx/native/linux/libgdk-3.so.0"
+      ],
+      "alive": true,
+      "mapped": true,
+      "viewport": {
+        "width": 950,
+        "height": 700
+      },
+      "screenshotExit": 0
+    },
+    "bundleMetadataNote": "Tauri patches the packaged binary with bundle-type metadata; the unpackaged and packaged SHA256 values differ."
+  }
+}
