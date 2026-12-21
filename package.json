@@ -2,20 +2,18 @@
   "name": "openonyx",
   "version": "1.0.5",
   "description": "A local-first knowledge management tool with graph-based note linking",
-  "main": "dist-electron/main.js",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs && concurrently \"vite\" \"wait-on http://localhost:5173 && node scripts/dev/start-electron.cjs\"",
-    "build": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs",
-    "build:electron": "tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs",
-    "package": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs --require-google && electron-builder --publish never",
-    "package:linux": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs --require-google && electron-builder --linux dir AppImage --x64 --publish never && node scripts/linux/package-linux.cjs",
-    "package:pacman": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs --require-google && electron-builder --linux dir --x64 --publish never && node scripts/linux/package-linux.cjs",
-    "package:win": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs --require-google && electron-builder --win nsis portable --x64 --publish never",
-    "package:mac": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs --require-google && electron-builder --mac dmg zip --x64 --arm64 --publish never",
-    "package:all": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-app-auth.cjs --require-google && electron-builder --linux AppImage deb rpm pacman --win nsis portable --mac dmg zip --publish never",
+    "dev": "node scripts/build-app-auth.cjs && node scripts/tauri.cjs dev",
+    "build": "tsc && vite build --outDir .tauri-dist && node scripts/build-app-auth.cjs && cargo check --manifest-path src-tauri/Cargo.toml",
+    "build:native": "tsc && node scripts/build-app-auth.cjs && node scripts/tauri.cjs build",
+    "package": "tsc && node scripts/build-app-auth.cjs --require-google && node scripts/tauri.cjs build",
+    "package:linux": "tsc && node scripts/build-app-auth.cjs --require-google && node scripts/tauri.cjs build --bundles deb,appimage",
+    "package:win": "tsc && node scripts/build-app-auth.cjs --require-google && node scripts/tauri.cjs build --bundles nsis",
+    "package:mac": "tsc && node scripts/build-app-auth.cjs --require-google && node scripts/tauri.cjs build --bundles dmg",
+    "package:all": "tsc && node scripts/build-app-auth.cjs --require-google && node scripts/tauri.cjs build",
     "lint": "tsc --noEmit",
     "test": "vitest run --exclude tests/real-plugin-bundles.test.ts",
     "test:watch": "vitest",
@@ -32,7 +30,11 @@
     "test:plugin-bundles": "node scripts/fetch-plugin-fixtures.cjs && vitest run tests/real-plugin-bundles.test.ts",
     "test:plugin-compat": "node scripts/test-obsidian-api-compat.cjs && vitest run tests/plugin-runtime.test.ts && node scripts/test-pandoc-backend.cjs && node scripts/fetch-plugin-fixtures.cjs && vitest run tests/real-plugin-bundles.test.ts",
     "test:all-checks": "node scripts/run-all-checks.cjs",
-    "mcp:github": "node scripts/mcp-github-server.mjs"
+    "mcp:github": "node scripts/mcp-github-server.mjs",
+    "tauri:frontend:dev": "vite --host 127.0.0.1",
+    "tauri:frontend:build": "vite build --outDir .tauri-dist",
+    "tauri:prepare:linux": "python3 scripts/linux/prepare-gtk-frame-pacing.py",
+    "tauri": "node scripts/tauri.cjs"
   },
   "keywords": [
     "notes",
@@ -71,8 +73,10 @@
     "@lezer/highlight": "^1.2.1",
     "@lezer/lr": "^1.4.8",
     "@modelcontextprotocol/sdk": "^1.30.0",
+    "@phosphor-icons/react": "2.1.10",
     "@replit/codemirror-vim": "^6.3.0",
     "@supabase/supabase-js": "^2.104.1",
+    "@tauri-apps/api": "^2.12.4",
     "@xenova/transformers": "^2.17.2",
     "buffer": "^6.0.3",
     "codemirror": "^5.65.20",
@@ -109,18 +113,16 @@
     "yjs": "^13.6.32"
   },
   "overrides": {
+    "follow-redirects": "1.16.1",
     "protobufjs": "^7.6.5",
     "@protobufjs/utf8": "1.1.1",
     "@codemirror/state": "$@codemirror/state",
     "sharp": "^0.35.0",
-    "electron-builder": "^26.15.3",
-    "app-builder-lib": "^26.15.3",
-    "dmg-builder": "^26.15.3",
-    "builder-util-runtime": "^9.7.0",
     "js-yaml": "^5.2.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.0",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/d3": "^7.4.3",
     "@types/dompurify": "^3.2.0",
     "@types/file-saver": "^2.0.7",
@@ -129,152 +131,14 @@
     "@types/react-dom": "^19.1.1",
     "@types/uuid": "^10.0.0",
     "@vitejs/plugin-react": "^4.4.1",
-    "concurrently": "^9.1.2",
-    "electron": "^41.10.7",
-    "electron-builder": "^26.15.3",
     "fake-indexeddb": "^6.2.4",
     "jsdom": "^26.1.0",
     "obsidian": "^1.13.1",
+    "postcss": "8.5.25",
     "tailwindcss": "^4.3.0",
     "typescript": "^5.8.2",
     "vite": "^6.3.1",
-    "vitest": "^3.2.4",
-    "wait-on": "^8.0.3"
-  },
-  "build": {
-    "appId": "com.openonyx.app",
-    "productName": "OpenOnyx",
-    "copyright": "Copyright © 2026 OpenOnyx",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*",
-      "build/icon.png",
-      "build/icon.ico",
-      "build/icon.icns",
-      "package.json"
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "icon": "build/icon.ico",
-      "signtoolOptions": {
-        "signingHashAlgorithms": [
-          "sha256"
-        ]
-      }
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "runAfterFinish": true
-    },
-    "linux": {
-      "executableName": "openonyx",
-      "target": [
-        "AppImage",
-        "deb",
-        "rpm",
-        "pacman"
-      ],
-      "category": "Office",
-      "icon": "build/icon.png"
-    },
-    "deb": {
-      "priority": "optional",
-      "afterInstall": "scripts/linux/after-install.sh",
-      "fpm": [
-        "--no-auto-depends"
-      ],
-      "depends": [
-        "libgtk-3-0",
-        "libnotify4",
-        "libnss3",
-        "libxss1",
-        "libxtst6",
-        "xdg-utils",
-        "libatspi2.0-0",
-        "libuuid1",
-        "libsecret-1-0",
-        "libasound2 | libasound2t64"
-      ]
-    },
-    "rpm": {
-      "fpm": [
-        "--rpm-rpmbuild-define=_build_id_links none",
-        "--no-auto-depends"
-      ]
-    },
-    "pacman": {
-      "fpm": [
-        "--no-auto-depends"
-      ],
-      "depends": [
-        "gtk3",
-        "nss",
-        "alsa-lib",
-        "libxss",
-        "libxtst",
-        "libnotify",
-        "libsecret",
-        "xdg-utils",
-        "at-spi2-core",
-        "cairo",
-        "dbus",
-        "expat",
-        "glib2",
-        "glibc",
-        "hicolor-icon-theme",
-        "libcups",
-        "libx11",
-        "libxcb",
-        "libxcomposite",
-        "libxdamage",
-        "libxext",
-        "libxfixes",
-        "libxkbcommon",
-        "libxrandr",
-        "mesa",
-        "nspr",
-        "pango",
-        "systemd-libs",
-        "util-linux-libs"
-      ]
-    },
-    "mac": {
-      "target": [
-        "dmg",
-        "zip"
-      ],
-      "category": "public.app-category.productivity",
-      "icon": "build/icon.icns",
-      "hardenedRuntime": true,
-      "gatekeeperAssess": false,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
-    },
-    "dmg": {
-      "backgroundColor": "#121212"
-    },
-    "extraResources": [
-      {
-        "from": "scripts/mcp-github-server.mjs",
-        "to": "mcp/mcp-github-server.mjs"
-      },
-      {
-        "from": "scripts/mcp-dev-filesystem-server.mjs",
-        "to": "mcp/mcp-dev-filesystem-server.mjs"
-      },
-      {
-        "from": "scripts/mcp-dev-echo-server.mjs",
-        "to": "mcp/mcp-dev-echo-server.mjs"
-      }
-    ]
+    "vitest": "^3.2.4"
   },
   "type": "module"
 }

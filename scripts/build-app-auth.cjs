@@ -12,7 +12,7 @@ function buildAppsAuth(directory, environment, required = false) {
   if (tokenBrokerUrl && !/^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/google-drive-auth$/.test(tokenBrokerUrl)) throw new Error('Invalid public Google authentication service URL.');
   // Only the public application identity may be distributed.
   const config = { version: 1, googleDrive: { clientId, ...(tokenBrokerUrl ? { tokenBrokerUrl } : {}) } };
-  const output = path.join(directory, 'dist-electron', 'apps-auth.json');
+  const output = path.join(directory, 'src-tauri', 'apps-auth.json');
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, JSON.stringify(config), { mode: 0o600 });
   return output;

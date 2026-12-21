@@ -2,10 +2,15 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
+import { compactDocumentRuntime, compactDocumentStyles } from './scripts/build/compact-document-styles';
+import { desktopManualChunks, startupBundleAudit } from './scripts/build/desktop-chunks';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [compactDocumentRuntime(__dirname), react(), tailwindcss(), startupBundleAudit()],
   base: './',
+  css: {
+    postcss: { plugins: [compactDocumentStyles(__dirname)] },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -20,32 +25,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('@xenova') || id.includes('onnxruntime')) {
-              return 'vendor-transformers';
-            }
-            if (id.includes('@codemirror') || id.includes('@lezer') || id.includes('codemirror') || id.includes('@replit/codemirror-vim')) {
-              return 'vendor-codemirror';
-            }
-            // Mermaid's layout/rendering dependencies and the app's graph
-            // dependencies import each other. Keeping them in separate manual
-            // chunks creates an initialization cycle in production builds and
-            // can crash the renderer before React mounts.
-            if (id.includes('mermaid') || id.includes('d3') || id.includes('cytoscape') || id.includes('dagre')) {
-              return 'vendor-diagrams';
-            }
-            if (id.includes('katex')) {
-              return 'vendor-katex';
-            }
-            if (id.includes('yjs') || id.includes('y-') || id.includes('lib0')) {
-              return 'vendor-yjs';
-            }
-            if (id.includes('react') || id.includes('react-dom')) {
-              return 'vendor-react';
-            }
-          }
-        },
+        // Keep each vendor's runtime dependencies with it (for example React's
+        // CommonJS scheduler); separating them into the entry creates cycles.
+        onlyExplicitManualChunks: false,
+        manualChunks: desktopManualChunks,
       },
     },
   },

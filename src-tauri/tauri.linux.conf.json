@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "resources": {
+      "../.tauri-native/gtk3/libgdk-3.so.0": "native/linux/libgdk-3.so.0",
+      "../.tauri-native/gtk3/COPYING": "native/linux/gtk3-source/COPYING",
+      "../.tauri-native/gtk3/SOURCE.txt": "native/linux/gtk3-source/SOURCE.txt",
+      "../.tauri-native/gtk3/gtk-3.24.52.tar.xz": "native/linux/gtk3-source/gtk-3.24.52.tar.xz",
+      "native/gtk3/wayland-gl-frame-callback.patch": "native/linux/gtk3-source/wayland-gl-frame-callback.patch",
+      "../scripts/linux/prepare-gtk-frame-pacing.py": "native/linux/gtk3-source/prepare-gtk-frame-pacing.py"
+    }
+  }
+}

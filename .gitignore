@@ -52,3 +52,5 @@ google-drive-credentials.enc
 *.webm
 *.mkv
 *.srt
+.tauri-dist/
+.tauri-native/

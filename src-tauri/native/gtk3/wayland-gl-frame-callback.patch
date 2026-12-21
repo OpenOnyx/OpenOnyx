@@ -1,0 +1,119 @@
+--- a/gdk/wayland/gdkwindow-wayland.c
++++ b/gdk/wayland/gdkwindow-wayland.c
+@@ -147,6 +147,7 @@
+   unsigned int use_custom_surface : 1;
+   unsigned int pending_buffer_attached : 1;
+   unsigned int pending_commit : 1;
++  unsigned int gl_frame_callback_pending : 1;
+   unsigned int awaiting_frame : 1;
+   unsigned int using_csd : 1;
+   unsigned int suspended : 1;
+@@ -648,6 +649,37 @@
+   frame_callback
+ };
+ 
++/* Request before EGL swaps so the callback belongs to the rendered buffer,
++ * rather than a second empty commit. SHM requests it during after-paint. */
++static void
++request_frame_callbacks (GdkWindow *window)
++{
++  GdkWindowImplWayland *impl = GDK_WINDOW_IMPL_WAYLAND (window->impl);
++  struct wl_callback *callback;
++  GHashTableIter iter;
++  gpointer surface, surface_callback;
++
++  if (impl->surface_callback == NULL)
++    {
++      callback = wl_surface_frame (impl->display_server.wl_surface);
++      wl_callback_add_listener (callback, &frame_listener, window);
++      impl->surface_callback = callback;
++    }
++
++  g_hash_table_iter_init (&iter, impl->frame_callback_surfaces);
++  while (g_hash_table_iter_next (&iter, &surface, &surface_callback))
++    {
++      if (surface_callback)
++        continue;
++
++      callback = wl_surface_frame (surface);
++      wl_callback_add_listener (callback, &frame_listener, window);
++      g_hash_table_iter_replace (&iter, callback);
++    }
++
++
++}
++
+ static void
+ on_frame_clock_before_paint (GdkFrameClock *clock,
+                              GdkWindow     *window)
+@@ -686,11 +718,8 @@
+                             GdkWindow     *window)
+ {
+   GdkWindowImplWayland *impl = GDK_WINDOW_IMPL_WAYLAND (window->impl);
+-  struct wl_callback *callback;
+-  GHashTableIter iter;
+-  gpointer surface, surface_callback;
+-
+-  if (!impl->pending_commit)
++
++  if (!impl->pending_commit && !impl->gl_frame_callback_pending)
+     return;
+ 
+   if (window->update_freeze_count > 0)
+@@ -704,23 +733,8 @@
+   if (impl->pending_buffer_attached)
+     read_back_cairo_surface (window);
+ 
+-  if (impl->surface_callback == NULL)
+-    {
+-      callback = wl_surface_frame (impl->display_server.wl_surface);
+-      wl_callback_add_listener (callback, &frame_listener, window);
+-      impl->surface_callback = callback;
+-    }
+-
+-  g_hash_table_iter_init (&iter, impl->frame_callback_surfaces);
+-  while (g_hash_table_iter_next (&iter, &surface, &surface_callback))
+-    {
+-      if (surface_callback)
+-        continue;
+-
+-      callback = wl_surface_frame (surface);
+-      wl_callback_add_listener (callback, &frame_listener, window);
+-      g_hash_table_iter_replace (&iter, callback);
+-    }
++  if (!impl->gl_frame_callback_pending)
++    request_frame_callbacks (window);
+ 
+   /* From this commit forward, we can't write to the buffer,
+    * it's "live".  In the future, if we need to stage more changes
+@@ -730,7 +744,10 @@
+    * before we need to stage any changes, then we can take it back and
+    * use it again.
+    */
+-  wl_surface_commit (impl->display_server.wl_surface);
++  /* EGL has committed the callback together with its buffer in the GL path. */
++  if (impl->pending_commit)
++    wl_surface_commit (impl->display_server.wl_surface);
++  impl->gl_frame_callback_pending = FALSE;
+ 
+   if (impl->pending_buffer_attached)
+     impl->committed_cairo_surface = g_steal_pointer (&impl->staging_cairo_surface);
+@@ -1086,11 +1103,13 @@
+       impl->pending_commit = TRUE;
+     }
+   else if (window->current_paint.use_gl &&
+-           window->current_paint.surface_needs_composite &&
+-           impl->pending_commit)
+-    {
+-      /* Discard issuing pending commit, as when we reach here, it means it'll
+-       * be done implicitly by eglSwapBuffers(). */
++           window->current_paint.surface_needs_composite)
++    {
++      /* EGL commits the buffer. Request its frame callback before the swap,
++       * then let after-paint track it just like a SHM presentation. Without
++       * feedback the frame clock falls back to its 60 Hz timer. */
++      request_frame_callbacks (window);
++      impl->gl_frame_callback_pending = TRUE;
+       impl->pending_commit = FALSE;
+     }
+ 

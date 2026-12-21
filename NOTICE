@@ -3,3 +3,7 @@ Copyright 2026 OpenOnyx
 
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for the full license text.
+
+The workspace dock includes Phosphor Icons, copyright 2020 Phosphor Icons,
+licensed under the MIT License. See public/licenses/phosphor-icons.txt in the
+source, or licenses/phosphor-icons.txt in the built application assets.
