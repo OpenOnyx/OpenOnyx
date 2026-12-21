@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "prebuild": "node scripts/ensure-app-deps.mjs",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender-legal.mjs",
+    "test:legal": "node --test tests/legal.test.mjs",
+    "test:seo": "node --test tests/seo.test.mjs",
     "preview": "vite preview"
   },
   "engines": {
@@ -17,15 +19,16 @@
     "gsap": "^3.15.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router-dom": "^7.8.0"
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "jsdom": "^26.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.1",
     "@vitejs/plugin-react": "^4.4.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.8.2",
-    "vite": "^6.3.1"
+    "vite": "^6.4.4"
   }
 }
