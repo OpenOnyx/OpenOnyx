@@ -8,7 +8,7 @@
  * - Confidence scoring for factual claims
  */
 
-import { loadAIConfig, getBaseUrl, getProviderHeaders, getModelsForProvider, parseProviderError } from "./ai-settings";
+import { loadAIConfig, getBaseUrl, getProviderHeaders, getModelsForProvider, parseProviderError, fetchProvider } from "./ai-settings";
 import { MERMAID_FORMATTING_RULES } from "./spaces-rag";
 
 const MERMAID_RULES = MERMAID_FORMATTING_RULES;
@@ -213,7 +213,7 @@ export async function enrichNote(
   category?: string,
 ): Promise<EnrichResult> {
   const config = loadAIConfig();
-  if (!config) throw new Error("No API key configured");
+  if (!config) throw new Error("Configure an AI provider and model in AI Settings.");
 
   const detectedType = detectContentType(text);
   const effectiveType = forcedType || detectedType;
@@ -259,7 +259,7 @@ export async function enrichNote(
   const MAX_ENRICH_OUTPUT_TOKENS = 1200;
 
   const baseUrl = getBaseUrl(config);
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
     method: "POST",
     headers: getProviderHeaders(config),
     body: JSON.stringify({
@@ -345,7 +345,7 @@ export async function generateGhostThesis(
   previousSyntheses: string[] = [],
 ): Promise<GhostResult> {
   const config = loadAIConfig();
-  if (!config) throw new Error("No API key configured");
+  if (!config) throw new Error("Configure an AI provider and model in AI Settings.");
 
   const model = config.modelId || "google/gemini-2.0-flash-lite-001";
   const categories = [...new Set(context.map((c) => c.category).filter(Boolean))];
@@ -376,7 +376,7 @@ Return ONLY valid JSON:
 
   const MAX_GHOST_OUTPUT_TOKENS = 220;
   const baseUrl = getBaseUrl(config);
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
     method: "POST",
     headers: getProviderHeaders(config),
     body: JSON.stringify({
@@ -427,7 +427,7 @@ export async function askVault(
   chatHistory: ChatMessage[] = [],
 ): Promise<string> {
   const config = loadAIConfig();
-  if (!config) throw new Error("No API key configured");
+  if (!config) throw new Error("Configure an AI provider and model in AI Settings.");
 
   const contextBlock = noteContext.length > 0
     ? `\n\n## Vault Notes (for reference)\n${noteContext.map((n, i) =>
@@ -449,7 +449,7 @@ ${MERMAID_RULES}${contextBlock}`;
   ];
 
   const baseUrl = getBaseUrl(config);
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
     method: "POST",
     headers: getProviderHeaders(config),
     body: JSON.stringify({

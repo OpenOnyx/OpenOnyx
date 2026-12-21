@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DriveStatus } from '../electron/googleDriveTypes';
+import type { DriveStatus } from '../src/types/desktop';
 import { DriveAppPage } from '../src/components/apps/DriveAppPage';
 
 const api = vi.hoisted(() => ({ status: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), cancelConnect: vi.fn(), onStatusChanged: vi.fn() }));

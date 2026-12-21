@@ -6,7 +6,7 @@
  * to simulate vault operations.
  */
 
-import type { ElectronAPI } from "../../electron/preload";
+import type { DesktopAPI } from "../types/desktop";
 
 // In-memory file system for browser mode
 const mockFiles: Record<string, string> = {};
@@ -236,7 +236,7 @@ export function seedMockFiles(files: Record<string, string>): void {
   Object.assign(mockFiles, files);
 }
 
-export function createMockAPI(): ElectronAPI {
+export function createMockAPI(): DesktopAPI {
   // Initialize with sample notes unless a vault was already seeded.
   if (Object.keys(mockFiles).length === 0) {
     Object.assign(mockFiles, SAMPLE_NOTES);
@@ -256,7 +256,7 @@ export function createMockAPI(): ElectronAPI {
     if (typeof localStorage !== "undefined") localStorage.setItem("openonyx-mcp-activity", JSON.stringify(mockMcpActivity));
   };
 
-  const mockAPI: ElectronAPI = {
+  const mockAPI: DesktopAPI = {
     // Vault
     openVaultDialog: async () => {
       mockVaultPath = "OO-Test-Vault";
@@ -286,6 +286,13 @@ export function createMockAPI(): ElectronAPI {
       return next;
     },
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    importExternalFiles: async () => [],
+    importFileBytes: async (name: string, targetDir: string, bytes: Uint8Array) => {
+      const path = targetDir ? `${targetDir}/${name}` : name;
+      mockFiles[path] = new TextDecoder().decode(bytes);
+      return path;
+    },
+    startFileDrag: () => {},
     showSaveDialog: async () => ({ canceled: true, filePath: "" }),
     openPath: async () => "",
     openExternal: async () => {},
@@ -644,6 +651,15 @@ export function createMockAPI(): ElectronAPI {
         headers: responseHeaders,
         data
       };
+    },
+
+    ollamaRequest: async (params: { url: string; method?: string; body?: string }): Promise<{ status: number; text: string }> => {
+      const response = await fetch(params.url, {
+        method: params.method || 'GET',
+        headers: params.method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+        body: params.body,
+      });
+      return { status: response.status, text: await response.text() };
     },
 
     googleDrive: {

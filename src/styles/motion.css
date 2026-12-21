@@ -181,10 +181,6 @@
   opacity: 0.76;
 }
 
-.leaf-editor-host.is-content-transitioning {
-  will-change: opacity, transform;
-}
-
 /* Sidebars and panels ---------------------------------------------------- */
 .left-sidebar-shell,
 .right-sidebar-shell {

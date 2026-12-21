@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EmbeddingWorkerClient } from '../src/utils/embedding-worker-client';
 import { embeddingScheduler } from '../src/utils/embedding-scheduler';
 
@@ -11,6 +11,32 @@ function fakeWorker() {
 }
 
 describe('embedding worker transport', () => {
+  it('unloads an idle model and reloads it for the next request', async () => {
+    vi.useFakeTimers();
+    try {
+      const ports = [fakeWorker(), fakeWorker()]; let created = 0;
+      const client = new EmbeddingWorkerClient(() => ports[created++], async () => undefined, 30000);
+      const states: string[] = [];
+      client.onState = (state) => states.push(state);
+      const generation = embeddingScheduler.generation;
+      const first = client.infer(['first'], generation, '/wasm/');
+      ports[0].onmessage({ data: { type: 'state', state: 'ready' } });
+      ports[0].onmessage({ data: { type: 'result', id: ports[0].sent[0].id, generation, vectors: new Float32Array(384), cold: true, loadMs: 1, inferenceMs: 1 } });
+      await first;
+      vi.advanceTimersByTime(29999);
+      expect(ports[0].terminated).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(ports[0].terminated).toBe(true);
+      expect(client.ready).toBe(false);
+      expect(states).toEqual(['ready', 'unloaded']);
+      const second = client.infer(['second'], generation, '/wasm/');
+      vi.advanceTimersByTime(30000);
+      expect(ports[1].terminated).toBe(false);
+      ports[1].onmessage({ data: { type: 'result', id: ports[1].sent[0].id, generation, vectors: new Float32Array(384), cold: true, loadMs: 1, inferenceMs: 1 } });
+      await second;
+      client.dispose();
+    } finally { vi.useRealTimers(); }
+  });
   it('matches IDs and transfers cache resources independently of inference replies', async () => {
     const port = fakeWorker();
     const client = new EmbeddingWorkerClient(() => port, async () => new ArrayBuffer(4));

@@ -11,6 +11,18 @@ body,
 
 body {
   background: var(--bg-primary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Note content and editable fields remain selectable; application controls do not. */
+.editor-preview-scroller, .cm-scroller, .markdown-preview, .cm-content, input, textarea, [contenteditable="true"], .select-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+button, button *, [role="button"], [role="button"] *, .cm-live-table-controls, .cm-live-table-controls * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 .app-tooltip {
@@ -358,7 +370,7 @@ button:focus-visible,
   transition: opacity 0.3s ease, filter 0.3s ease;
 }
 
-body:has(.has-wallpaper) {
+body.has-wallpaper {
   background: #09090b !important;
 }
 
@@ -496,7 +508,7 @@ html[data-theme="light"] .app.has-wallpaper .graph-view-container.fullscreen {
   background: rgba(255, 255, 255, 0.76) !important;
   backdrop-filter: blur(16px) !important;
 }
-html[data-theme="light"] body:has(.has-wallpaper) {
+html[data-theme="light"] body.has-wallpaper {
   background: #e8e8ec !important;
 }
 
@@ -621,6 +633,24 @@ body.is-dragging svg {
   color: var(--h4-color, var(--text-primary)) !important;
   line-height: var(--h4-line-height, 1.4) !important;
   margin-top: 1.2rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.markdown-preview h5, .markdown-rendered h5, .markdown-preview-view h5, .readme-content h5 {
+  font-size: var(--h5-size, 1.1em) !important;
+  font-weight: var(--h5-weight, 600) !important;
+  color: var(--h5-color, var(--text-primary)) !important;
+  line-height: var(--h5-line-height, 1.4) !important;
+  margin-top: 1rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.markdown-preview h6, .markdown-rendered h6, .markdown-preview-view h6, .readme-content h6 {
+  font-size: var(--h6-size, 1em) !important;
+  font-weight: var(--h6-weight, 600) !important;
+  color: var(--h6-color, var(--text-primary)) !important;
+  line-height: var(--h6-line-height, 1.4) !important;
+  margin-top: 1rem !important;
   margin-bottom: 0.5rem !important;
 }
 
@@ -2483,12 +2513,12 @@ html[data-theme="light"] .app.has-wallpaper .sort-menu {
 /* CodeMirror live preview image widget responsive containment */
 .cm-image-widget,
 .cm-image-widget-stage {
-  max-width: 100% !important;
+  max-width: 100%;
   box-sizing: border-box !important;
 }
 
 .cm-image-widget-image {
-  max-width: 100% !important;
+  max-width: 100%;
   height: auto !important;
   box-sizing: border-box !important;
 }
@@ -2579,9 +2609,10 @@ html[data-theme="light"] .app.has-wallpaper .sort-menu {
 /* ── Comment Highlights (both Editor and Read Mode) ── */
 .cm-comment-highlight,
 mark.cm-comment-highlight {
-  background-color: var(--editor-search-match, rgba(250, 204, 21, 0.28)) !important;
-  border-bottom: 2px solid var(--editor-search-match-border, rgba(250, 204, 21, 0.8)) !important;
+  background-color: rgba(246, 196, 3, 0.25) !important;
+  border-bottom: 2px solid #f6c403 !important;
   border-radius: 2px !important;
+  padding-bottom: 1px !important;
   color: inherit !important;
   cursor: pointer !important;
   transition: background-color 0.15s ease !important;
@@ -2591,14 +2622,31 @@ mark.cm-comment-highlight {
 .cm-comment-highlight.cm-comment-active,
 mark.cm-comment-highlight:hover,
 mark.cm-comment-highlight.cm-comment-active {
-  background-color: var(--editor-search-active, rgba(250, 204, 21, 0.45)) !important;
-  border-bottom: 2px solid var(--editor-search-active-border, rgba(250, 204, 21, 1)) !important;
+  background-color: rgba(246, 196, 3, 0.4) !important;
+  border-bottom-color: #fde047 !important;
 }
 
 .cm-comment-highlight.cm-comment-pending,
 mark.cm-comment-highlight.cm-comment-pending {
-  background-color: var(--editor-search-match, rgba(250, 204, 21, 0.35)) !important;
-  border-bottom: 2px dashed var(--editor-search-match-border, rgba(250, 204, 21, 0.9)) !important;
+  background-color: rgba(246, 196, 3, 0.25) !important;
+  border-bottom: 2px solid #f6c403 !important;
+}
+
+/* Reading view highlights may fragment around lists, code, and diagrams.
+   Underline the actual text instead of painting a border on empty fragments. */
+.markdown-preview mark.cm-comment-highlight {
+  border-bottom: 0 !important;
+  text-decoration-line: underline !important;
+  text-decoration-style: solid !important;
+  text-decoration-color: #f6c403 !important;
+  text-decoration-thickness: 2px !important;
+  text-underline-offset: 2px !important;
+  text-decoration-skip-ink: none !important;
+}
+
+.markdown-preview mark.cm-comment-highlight:hover,
+.markdown-preview mark.cm-comment-highlight.cm-comment-active {
+  text-decoration-color: #fde047 !important;
 }
 
 @keyframes commentCardSweep {

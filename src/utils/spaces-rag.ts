@@ -14,7 +14,7 @@
 
 import { embedText, isModelLoaded, isLexicalFallbackActive, getEmbeddingVectorType } from "./embeddings";
 import { loadVectorIndex } from "./spaces-store";
-import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError } from "./ai-settings";
+import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError, fetchProvider } from "./ai-settings";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { privateCrypto } from "../lib/privateCrypto";
 import type { SpaceChunk, SpaceChatMessage } from "../types/spaces";
@@ -1027,7 +1027,7 @@ export async function querySpace(
   const config = loadAIConfig();
   if (!config) {
     return {
-      answer: "No API key configured. Please add one in AI Settings.",
+      answer: "Configure an AI provider and model in AI Settings.",
       sources: [],
     };
   }
@@ -1068,7 +1068,7 @@ export async function querySpace(
     });
 
   const baseUrl = getBaseUrl(config);
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
     method: "POST",
     headers: getProviderHeaders(config),
     body: JSON.stringify({
@@ -1110,7 +1110,7 @@ export async function querySpaceStreaming(
 ): Promise<RAGResult> {
   const config = loadAIConfig();
   if (!config) {
-    const msg = "No API key configured. Please add one in AI Settings.";
+    const msg = "Configure an AI provider and model in AI Settings.";
     onChunk(msg);
     return { answer: msg, sources: [] };
   }
@@ -1149,7 +1149,7 @@ export async function querySpaceStreaming(
     });
 
   const baseUrl = getBaseUrl(config);
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
     method: "POST",
     headers: getProviderHeaders(config),
     signal,

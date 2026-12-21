@@ -1,9 +1,9 @@
-import { FILE_METADATA_CHANNEL, type VaultFileMetadata } from '../../electron/filesystemContract';
+import { FILE_METADATA_CHANNEL, type VaultFileMetadata } from '../types/desktop';
 
 export class MissingIpcCapabilityError extends Error {
   readonly code = 'IPC_CAPABILITY_UNAVAILABLE';
   constructor(readonly capability: string, readonly cause?: unknown) {
-    super(`OpenOnyx native API ${capability} is unavailable. Fully restart Electron after rebuilding; renderer reload alone cannot update IPC handlers.`);
+    super(`OpenOnyx native API ${capability} is unavailable. Restart the application after rebuilding.`);
     this.name = 'MissingIpcCapabilityError';
   }
 }

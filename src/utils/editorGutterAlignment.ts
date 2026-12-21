@@ -1,0 +1,39 @@
+import type { EditorView } from '@codemirror/view';
+
+interface Alignment { previous: number; padding: number }
+
+/** Keep the writing column centered without layout reads after style writes. */
+export function observeEditorGutterAlignment(view: EditorView, host: HTMLElement): () => void {
+  const scroller = view.scrollDOM;
+  const gutters = view.dom.querySelector('.cm-gutters');
+  let disposed = false;
+  const request = {
+    key: {},
+    read(): Alignment | null {
+      if (disposed || view.dom.parentElement !== host) return null;
+      const hostRect = host.getBoundingClientRect();
+      const contentRect = view.contentDOM.getBoundingClientRect();
+      const style = getComputedStyle(scroller);
+      const previous = parseFloat(style.paddingInlineEnd) || 0;
+      if (!hostRect.width || !contentRect.width) {
+        return { previous, padding: gutters?.getBoundingClientRect().width || 0 };
+      }
+      const offset = (contentRect.left + contentRect.width / 2) - (hostRect.left + hostRect.width / 2);
+      const direction = style.direction === 'rtl' ? -1 : 1;
+      return { previous, padding: Math.max(0, previous + direction * offset * 2) };
+    },
+    write(alignment: Alignment | null) {
+      if (disposed || alignment === null || view.dom.parentElement !== host) return;
+      if (Math.abs(alignment.previous - alignment.padding) <= 0.5) return;
+      scroller.style.paddingInlineEnd = `${alignment.padding}px`;
+      // Padding can change wrapping; let CodeMirror update its position map.
+      view.requestMeasure();
+    },
+  };
+  const schedule = () => { if (!disposed) view.requestMeasure(request); };
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+  observer?.observe(host);
+  if (gutters) observer?.observe(gutters);
+  schedule();
+  return () => { disposed = true; observer?.disconnect(); };
+}

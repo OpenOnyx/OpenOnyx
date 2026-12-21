@@ -16,7 +16,7 @@ export interface AIModel {
   groundingModelId?: string;
 }
 
-export type AIProvider = "openrouter" | "openai";
+export type AIProvider = "openrouter" | "openai" | "ollama";
 
 export interface AIProviderPreset {
   id: AIProvider;
@@ -40,6 +40,13 @@ export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
     baseUrl: "https://api.openai.com/v1",
     keyUrl: "https://platform.openai.com/api-keys",
     keyPlaceholder: "sk-...",
+  },
+  {
+    id: "ollama",
+    label: "Ollama",
+    baseUrl: "http://localhost:11434/v1",
+    keyUrl: "",
+    keyPlaceholder: "",
   },
 ];
 
@@ -141,6 +148,7 @@ export const OPENAI_MODELS: AIModel[] = [
 ];
 
 export function getModelsForProvider(provider: AIProvider): AIModel[] {
+  if (provider === "ollama") return [];
   if (provider === "openai") return OPENAI_MODELS;
   return OPENROUTER_MODELS;
 }
@@ -155,6 +163,8 @@ export interface AISettings {
   provider: AIProvider;
   customBaseUrl: string;
   providerKeys?: Partial<Record<AIProvider, string>>;
+  providerBaseUrls?: Partial<Record<AIProvider, string>>;
+  providerModelIds?: Partial<Record<AIProvider, string>>;
   customModelId?: string;
 }
 
@@ -284,10 +294,11 @@ export interface AIConfig {
 
 export function loadAIConfig(): AIConfig | null {
   const s = loadSettings();
-  if (!s.apiKey) return null;
+  if (s.provider !== "ollama" && !s.apiKey) return null;
   const models = getModelsForProvider(s.provider);
   const model = models.find((m) => m.id === s.modelId);
-  const modelId = s.modelId || models[0]?.id || DEFAULT_MODEL_ID;
+  const modelId = s.modelId || models[0]?.id || (s.provider === "ollama" ? "" : DEFAULT_MODEL_ID);
+  if (!modelId) return null;
   const supportsGrounding =
     (s.provider === "openrouter" || s.provider === "openai") &&
     s.webGrounding &&
@@ -297,14 +308,49 @@ export function loadAIConfig(): AIConfig | null {
 
 export function getBaseUrl(config: AIConfig): string {
   const custom = config.customBaseUrl?.trim();
-  return custom || getPreset(config.provider).baseUrl;
+  const baseUrl = (custom || getPreset(config.provider).baseUrl).replace(/\/+$/, "");
+  return config.provider === "ollama" && !baseUrl.endsWith("/v1") ? `${baseUrl}/v1` : baseUrl;
+}
+
+export function getOllamaModelsUrl(baseUrl: string): string {
+  const url = new URL(baseUrl);
+  url.pathname = `${url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "")}/api/tags`;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+export async function discoverOllamaModels(baseUrl: string): Promise<AIModel[]> {
+  const response = await fetchOllama(getOllamaModelsUrl(baseUrl));
+  if (!response.ok) throw new Error(`Ollama model discovery failed (${response.status}).`);
+  const data: { models?: Array<{ name?: string; model?: string }> } = await response.json();
+  return (data.models || [])
+    .map((item) => item.name || item.model || "")
+    .filter(Boolean)
+    .map((id) => ({ id, label: id, shortLabel: id, description: "Local Ollama model", supportsGrounding: false }));
+}
+
+async function fetchOllama(url: string, init?: RequestInit): Promise<Response> {
+  if (typeof window !== "undefined" && window.electronAPI?.ollamaRequest) {
+    const result = await window.electronAPI.ollamaRequest({
+      url,
+      method: init?.method,
+      body: typeof init?.body === "string" ? init.body : undefined,
+    });
+    return new Response(result.text, { status: result.status });
+  }
+  return fetch(url, init);
+}
+
+export function fetchProvider(config: AIConfig, url: string, init?: RequestInit): Promise<Response> {
+  return config.provider === "ollama" ? fetchOllama(url, init) : fetch(url, init);
 }
 
 export function getProviderHeaders(config: AIConfig): Record<string, string> {
   const base: Record<string, string> = {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${config.apiKey}`,
   };
+  if (config.provider !== "ollama") base.Authorization = `Bearer ${config.apiKey}`;
   if (config.provider === "openrouter") {
     base["HTTP-Referer"] = typeof window !== 'undefined' ? window.location.origin : "https://openonyx.app";
     base["X-Title"] = "OpenOnyx";

@@ -12,7 +12,7 @@
  */
 
 import type { EmbeddingStore } from "./embeddings";
-import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError } from "./ai-settings";
+import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError, fetchProvider } from "./ai-settings";
 import { readData, writeData, createDebouncedWriter } from "./disk-store";
 
 interface SynthesisCacheEntry {
@@ -188,7 +188,7 @@ These notes contain substantially overlapping material.
 
   const config = loadAIConfig();
   if (!config) {
-    throw new Error("No API key is available for the active AI provider. Check AI Settings.");
+    throw new Error("Configure an AI provider and model in AI Settings.");
   }
 
   // Scope cached synthesis to the selected endpoint and model. A model change
@@ -226,7 +226,7 @@ CONFIDENCE: [0.0-1.0]`;
       messages: Array<{ role: "system" | "user"; content: string }>,
       temperature: number,
     ): Promise<string> => {
-      const response = await fetch(`${baseUrl}/chat/completions`, {
+      const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
         method: "POST",
         headers: getProviderHeaders(config),
         body: JSON.stringify({

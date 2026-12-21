@@ -69,9 +69,16 @@ export function useAppCommands({
         category: "File",
       },
       {
+        id: "open-files",
+        label: "Open Files",
+        shortcut: "Ctrl+O",
+        action: () => window.dispatchEvent(new Event("oo:import-files")),
+        category: "File",
+      },
+      {
         id: "open-vault",
         label: "Open Vault",
-        shortcut: "Ctrl+O",
+        shortcut: "Ctrl+Alt+O",
         action: handleOpenVault,
         category: "File",
       },

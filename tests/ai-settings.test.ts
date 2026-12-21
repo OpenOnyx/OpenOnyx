@@ -4,7 +4,10 @@ import {
   AI_SETTINGS_CHANGED_EVENT,
   DEFAULT_MODEL_ID,
   DEFAULT_PROVIDER,
+  discoverOllamaModels,
+  fetchProvider,
   getBaseUrl,
+  getOllamaModelsUrl,
   getProviderHeaders,
   loadAIConfig,
   loadSettings,
@@ -127,6 +130,63 @@ describe("AI settings", () => {
     });
     expect(headers.Authorization).toBe("Bearer sk-or");
     expect(headers["X-Title"]).toBe("OpenOnyx");
+  });
+
+  it("configures Ollama without an API key and omits authorization", () => {
+    saveSettings({
+      apiKey: "",
+      modelId: "llama3.2:latest",
+      webGrounding: true,
+      provider: "ollama",
+      customBaseUrl: "http://127.0.0.1:11434",
+    });
+    const config = loadAIConfig();
+    expect(config).toMatchObject({ provider: "ollama", modelId: "llama3.2:latest", supportsGrounding: false });
+    expect(getBaseUrl(config!)).toBe("http://127.0.0.1:11434/v1");
+    expect(getProviderHeaders(config!)).toEqual({ "Content-Type": "application/json" });
+    expect(getOllamaModelsUrl(getBaseUrl(config!))).toBe("http://127.0.0.1:11434/api/tags");
+  });
+
+  it("requires an Ollama model before enabling AI", () => {
+    saveSettings({ apiKey: "", modelId: "", webGrounding: false, provider: "ollama", customBaseUrl: "" });
+    expect(loadAIConfig()).toBeNull();
+  });
+
+  it("lists downloaded Ollama models from the configured server", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ models: [{ name: "llama3.2:latest" }, { model: "qwen2.5:7b" }] }), { status: 200 }),
+    );
+    await expect(discoverOllamaModels("http://localhost:11434/v1")).resolves.toMatchObject([
+      { id: "llama3.2:latest", supportsGrounding: false },
+      { id: "qwen2.5:7b", supportsGrounding: false },
+    ]);
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:11434/api/tags", undefined);
+    fetchMock.mockRestore();
+  });
+
+  it("routes Ollama chat requests through the Electron bridge", async () => {
+    const request = vi.fn().mockResolvedValue({
+      status: 200,
+      text: JSON.stringify({ choices: [{ message: { content: "Hello" } }] }),
+    });
+    saveSettings({ apiKey: "", modelId: "llama3.2", webGrounding: false, provider: "ollama", customBaseUrl: "" });
+    Object.defineProperty(window, "electronAPI", { value: { ollamaRequest: request }, configurable: true });
+    try {
+      const config = loadAIConfig()!;
+      const response = await fetchProvider(config, `${getBaseUrl(config)}/chat/completions`, {
+        method: "POST",
+        headers: getProviderHeaders(config),
+        body: JSON.stringify({ model: config.modelId, messages: [] }),
+      });
+      expect(request).toHaveBeenCalledWith({
+        url: "http://localhost:11434/v1/chat/completions",
+        method: "POST",
+        body: JSON.stringify({ model: "llama3.2", messages: [] }),
+      });
+      expect((await response.json()).choices[0].message.content).toBe("Hello");
+    } finally {
+      Reflect.deleteProperty(window, "electronAPI");
+    }
   });
 
   it("maps common provider status codes", async () => {

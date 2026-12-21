@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import type { DriveStatus } from '../../../electron/googleDriveTypes';
+import type { DriveStatus } from '../../types/desktop';
 import { getAPI } from '../../utils/api';
 import { driveResourceError, driveConnectionError } from '../../utils/googleDriveProvider';
 import { AppIcon } from '../settings/components/connections/AppIcon';

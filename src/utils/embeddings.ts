@@ -175,6 +175,10 @@ export function areEmbeddingsAvailable(): boolean {
 
 embeddingWorkerClient.onState = (state) => {
   _modelReady = state === "ready";
+  if (state === 'unloaded') {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('openonyx:embedding-model-state', { detail: state }));
+    return;
+  }
   _loadProgress = _modelReady ? 100 : state === 'downloading' ? 20 : 10;
   if (_modelReady) _disabledReason = null;
   const status = _modelReady ? 'Model ready' : state === 'downloading' ? 'Downloading local analysis model...' : 'Loading analysis engine...';

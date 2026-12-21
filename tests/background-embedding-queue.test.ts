@@ -50,6 +50,24 @@ describe('authoritative note indexing queue', () => {
     expect(state.embed).not.toHaveBeenCalled();
     expect(getQueueLength()).toBe(0);
   });
+
+  it('defers Tauri vault scanning until the initial UI has had time to paint', async () => {
+    vi.useFakeTimers();
+    (window as any).__TAURI_INTERNALS__ = {};
+    try {
+      const scan = initializeVault([{ path: 'note.md', modifiedAt: 1, size: 10 }], null, [], { fileMetadata: metadata, readFile: async () => 'content' });
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(metadata).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await scan;
+      expect(metadata).toHaveBeenCalled();
+    } finally {
+      resetQueueState();
+      delete (window as any).__TAURI_INTERNALS__;
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
 });
 
 

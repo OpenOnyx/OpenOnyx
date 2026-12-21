@@ -1,11 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AI_PROVIDER_PRESETS,
   DEFAULT_MODEL_ID,
+  discoverOllamaModels,
+  getBaseUrl,
   getModelsForProvider,
   loadSettings,
+  loadSettingsAsync,
   saveSettings,
   type AISettings,
+  type AIModel,
 } from "../../../utils/ai-settings";
 import { isModelLoaded, loadStore } from "../../../utils/embeddings";
 import { PreferenceCard } from "./PreferenceCard";
@@ -14,12 +18,48 @@ export function AIIntelligenceDashboard() {
   const [aiSettings, setAiSettings] = useState<AISettings>(() => loadSettings());
   const [store] = useState(() => loadStore());
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [ollamaModels, setOllamaModels] = useState<AIModel[]>([]);
+  const [ollamaError, setOllamaError] = useState("");
+  const [refreshModels, setRefreshModels] = useState(0);
   const indexedCount = store.entries.size;
 
-  const models = getModelsForProvider(aiSettings.provider);
+  const models = aiSettings.provider === "ollama" ? ollamaModels : getModelsForProvider(aiSettings.provider);
   const matchedModel = models.find((m) => m.id === aiSettings.modelId);
-  const isCustomModel = !matchedModel && aiSettings.provider === "openrouter";
-  const customModelValue = isCustomModel ? aiSettings.modelId : aiSettings.customModelId || "";
+  const isCustomModel = !matchedModel && (aiSettings.provider === "openrouter" || aiSettings.provider === "ollama");
+  const customModelValue = aiSettings.provider === "ollama" ? aiSettings.modelId : isCustomModel ? aiSettings.modelId : aiSettings.customModelId || "";
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadSettingsAsync().then((settings) => { if (!cancelled) setAiSettings(settings); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (aiSettings.provider !== "ollama") return;
+    let cancelled = false;
+    const baseUrl = getBaseUrl({ ...aiSettings, supportsGrounding: false });
+    const timer = window.setTimeout(() => {
+      void discoverOllamaModels(baseUrl).then((available) => {
+        if (cancelled) return;
+        setOllamaModels(available);
+        setOllamaError("");
+        if (!aiSettings.modelId && available[0]) {
+          setAiSettings((current) => {
+            if (current.provider !== "ollama" || current.modelId) return current;
+            const next = { ...current, modelId: available[0].id };
+            saveSettings(next);
+            return next;
+          });
+        }
+      }).catch((error: unknown) => {
+        if (!cancelled) {
+          setOllamaModels([]);
+          setOllamaError(error instanceof Error ? error.message : "Could not reach Ollama.");
+        }
+      });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [aiSettings.provider, aiSettings.customBaseUrl, refreshModels]);
 
   const updateAISettings = (patch: Partial<AISettings>) => {
     setAiSettings((prev) => {
@@ -53,7 +93,9 @@ export function AIIntelligenceDashboard() {
           <div className="text-right">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Status</span>
             <div className="mt-1 text-xs font-bold text-[var(--text-primary)]">
-              {aiSettings.apiKey ? "Connected" : "Key Needed"}
+              {aiSettings.provider === "ollama"
+                ? (ollamaError ? "Ollama unavailable" : aiSettings.modelId ? "Model selected" : ollamaModels.length ? "Local models ready" : "No model selected")
+                : aiSettings.apiKey ? "Key saved" : "Key Needed"}
             </div>
           </div>
         </div>
@@ -77,8 +119,11 @@ export function AIIntelligenceDashboard() {
                   updateAISettings({
                     provider: preset.id,
                     apiKey: nextKey,
-                    modelId: nextModels[0]?.id || DEFAULT_MODEL_ID,
+                    modelId: aiSettings.providerModelIds?.[preset.id] || nextModels[0]?.id || (preset.id === "ollama" ? "" : DEFAULT_MODEL_ID),
+                    customBaseUrl: aiSettings.providerBaseUrls?.[preset.id] || "",
                     providerKeys: { ...aiSettings.providerKeys, [aiSettings.provider]: aiSettings.apiKey },
+                    providerBaseUrls: { ...aiSettings.providerBaseUrls, [aiSettings.provider]: aiSettings.customBaseUrl },
+                    providerModelIds: { ...aiSettings.providerModelIds, [aiSettings.provider]: aiSettings.modelId },
                   });
                 }}
                 className={`flex items-center justify-between rounded-xl border p-4 text-left transition-all duration-150 ${
@@ -103,7 +148,25 @@ export function AIIntelligenceDashboard() {
       </div>
 
       {/* API Key Credentials Card */}
-      <PreferenceCard
+      {aiSettings.provider === "ollama" ? (
+        <PreferenceCard title="Ollama Server" description="Run Ollama locally, then select a downloaded model. No API key is required.">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="url"
+              aria-label="Ollama API base URL"
+              value={aiSettings.customBaseUrl || activeProvider.baseUrl}
+              onChange={(event) => updateAISettings({ customBaseUrl: event.target.value })}
+              placeholder={activeProvider.baseUrl}
+              className="h-8 w-72 rounded-lg border border-[var(--border-medium)] bg-[var(--bg-tertiary)] px-3 text-xs font-mono text-[var(--text-primary)] outline-none"
+            />
+            <button type="button" onClick={() => setRefreshModels((value) => value + 1)} className="h-8 rounded-lg border border-[var(--border-medium)] px-3 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-hover)]">
+              Refresh models
+            </button>
+          </div>
+          {ollamaError && <p className="mt-2 text-xs text-[var(--text-muted)]">Could not reach Ollama. Check that it is running and the server URL is correct.</p>}
+          {!ollamaError && ollamaModels.length === 0 && <p className="mt-2 text-xs text-[var(--text-muted)]">No downloaded models found. Pull a model with Ollama, then refresh.</p>}
+        </PreferenceCard>
+      ) : <PreferenceCard
         title="API Key"
         description={
           <>
@@ -126,7 +189,7 @@ export function AIIntelligenceDashboard() {
           placeholder={activeProvider.keyPlaceholder}
           className="h-8 w-64 rounded-lg border border-[var(--border-medium)] bg-[var(--bg-tertiary)] px-3 text-xs font-mono text-[var(--text-primary)] outline-none"
         />
-      </PreferenceCard>
+      </PreferenceCard>}
 
       {/* Available Models Grid */}
       <div>
@@ -166,10 +229,10 @@ export function AIIntelligenceDashboard() {
       </div>
 
       {/* Custom OpenRouter Model */}
-      {aiSettings.provider === "openrouter" && (
+      {(aiSettings.provider === "openrouter" || aiSettings.provider === "ollama") && (
         <PreferenceCard
           title="Custom Model Identifier"
-          description="Use any OpenRouter model identifier (e.g. deepseek/deepseek-v4-flash:free)."
+          description={aiSettings.provider === "ollama" ? "Enter a downloaded Ollama model name if it is not listed above." : "Use any OpenRouter model identifier (e.g. deepseek/deepseek-v4-flash:free)."}
         >
           <div className="flex items-center gap-2">
             <input
@@ -179,7 +242,7 @@ export function AIIntelligenceDashboard() {
                 const val = e.target.value;
                 updateAISettings({ customModelId: val, modelId: isCustomModel ? val : aiSettings.modelId });
               }}
-              placeholder="e.g. deepseek/deepseek-v4-flash:free"
+              placeholder={aiSettings.provider === "ollama" ? "e.g. llama3.2" : "e.g. deepseek/deepseek-v4-flash:free"}
               className="h-8 w-64 rounded-lg border border-[var(--border-medium)] bg-[var(--bg-tertiary)] px-3 text-xs font-mono text-[var(--text-primary)] outline-none"
             />
             <button

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, File, Sheet, Presentation, Folder } from 'lucide-react';
-import type { DriveStatus } from '../../../electron/googleDriveTypes';
+import type { DriveStatus } from '../../types/desktop';
 import type { DriveResource, DriveResourceType } from '../../types/appResources';
 import { getAPI } from '../../utils/api';
 import { recentResources, rememberResource } from '../../utils/appResources';

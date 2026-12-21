@@ -11,8 +11,6 @@
 import { getAPI } from "./api";
 import { timeEmbeddingOperation } from "./embedding-performance";
 
-const api = getAPI();
-
 // ── Core Operations ──────────────────────────────────────────────────────────
 
 /**
@@ -20,7 +18,7 @@ const api = getAPI();
  */
 export async function readData<T>(relativePath: string): Promise<T | null> {
   try {
-    const raw = await api.dataRead(relativePath);
+    const raw = await getAPI().dataRead(relativePath);
     if (!raw) return null;
     return JSON.parse(raw) as T;
   } catch {
@@ -33,7 +31,7 @@ export async function readData<T>(relativePath: string): Promise<T | null> {
  */
 export async function writeData<T>(relativePath: string, data: T, expectedVault: string | undefined = (window as any).__oo_vault_path): Promise<void> {
   try {
-    await timeEmbeddingOperation("cacheWriteMs", () => api.dataWrite(relativePath, JSON.stringify(data), expectedVault));
+    await timeEmbeddingOperation("cacheWriteMs", () => getAPI().dataWrite(relativePath, JSON.stringify(data), expectedVault));
   } catch (err) {
     console.warn(`[DiskStore] Failed to write ${relativePath}:`, err);
   }
@@ -44,7 +42,7 @@ export async function writeData<T>(relativePath: string, data: T, expectedVault:
  */
 export async function deleteData(relativePath: string): Promise<void> {
   try {
-    await api.dataDelete(relativePath, (window as any).__oo_vault_path);
+    await getAPI().dataDelete(relativePath, (window as any).__oo_vault_path);
   } catch { /* silent */ }
 }
 
@@ -53,7 +51,7 @@ export async function deleteData(relativePath: string): Promise<void> {
  */
 export async function listData(subDir: string): Promise<string[]> {
   try {
-    return await api.dataList(subDir);
+    return await getAPI().dataList(subDir);
   } catch {
     return [];
   }

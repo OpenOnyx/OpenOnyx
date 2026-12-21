@@ -115,8 +115,12 @@ function uninstallNativeTooltipBlocker(tooltipWindow: TooltipWindow) {
   }
 }
 
-function removeLegacyTooltipElements() {
-  document.querySelectorAll(".app-tooltip, .titlebar-tooltip").forEach((element) => {
+function removeLegacyTooltipElements(root: Element) {
+  if (root.matches('.app-tooltip, .titlebar-tooltip') && root.id !== 'openonyx-tooltip') {
+    root.remove();
+    return;
+  }
+  root.querySelectorAll(".app-tooltip, .titlebar-tooltip").forEach((element) => {
     if (element.id !== "openonyx-tooltip") element.remove();
   });
 }
@@ -233,6 +237,7 @@ export function installGlobalTooltips(): () => void {
   tooltipEl = null;
 
   const migrateNativeTooltip = (element: Element) => {
+    removeLegacyTooltipElements(element);
     suppressNativeTooltipsIn(element);
   };
   migrateNativeTooltip(document.body);
@@ -255,16 +260,10 @@ export function installGlobalTooltips(): () => void {
   });
 
   const onPointerOver = (event: PointerEvent) => {
-    removeLegacyTooltipElements();
     const target = getTooltipTarget(event.target);
-    if (target) suppressNativeTooltipsIn(target);
+    if (target) suppressNativeTooltip(target);
     if (!target || target === activeTarget) return;
     queueTooltip(target);
-  };
-  const onPointerMove = (event: PointerEvent) => {
-    removeLegacyTooltipElements();
-    const target = getTooltipTarget(event.target);
-    if (target) suppressNativeTooltipsIn(target);
   };
   const onPointerOut = (event: PointerEvent) => {
     if (!activeTarget) return;
@@ -287,7 +286,6 @@ export function installGlobalTooltips(): () => void {
   };
 
   document.addEventListener("pointerover", onPointerOver, true);
-  document.addEventListener("pointermove", onPointerMove, true);
   document.addEventListener("pointerout", onPointerOut, true);
   document.addEventListener("focusin", onFocusIn, true);
   document.addEventListener("focusout", onFocusOut, true);
@@ -298,7 +296,6 @@ export function installGlobalTooltips(): () => void {
     hideTooltip();
     titleObserver.disconnect();
     document.removeEventListener("pointerover", onPointerOver, true);
-    document.removeEventListener("pointermove", onPointerMove, true);
     document.removeEventListener("pointerout", onPointerOut, true);
     document.removeEventListener("focusin", onFocusIn, true);
     document.removeEventListener("focusout", onFocusOut, true);

@@ -234,6 +234,7 @@ function sortQueue(): void {
 // actual ONNX calls at four chunks, so loading six notes here cannot create
 // competing model executions.
 const BATCH_SIZE = 6;
+const isTauriDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 async function pauseForInfrastructure(error: MissingIpcCapabilityError, runGeneration: number): Promise<void> {
   if (runGeneration !== queueGeneration) return;
@@ -290,7 +291,8 @@ async function processBatch(api: any, runGeneration: number): Promise<boolean> {
   }
 
   sortQueue();
-  const batch = _queue.splice(0, BATCH_SIZE);
+  // Prepare fewer notes at once in WebKit while background inference runs.
+  const batch = _queue.splice(0, isTauriDesktop() ? 2 : BATCH_SIZE);
   for (const job of batch) { queuedJobs.delete(jobKey(job)); activeJobs.set(jobKey(job), job); }
   if (batch.length === 0) return true;
 
@@ -369,9 +371,9 @@ export async function startProcessing(api?: any): Promise<void> {
   while (_queue.length > 0) {
     const canContinue = await processBatch(api, runGeneration);
     if (!canContinue) return;
-    // Yield after each bounded preparation batch. A fixed 100 ms sleep used to
-    // cost seconds on a large vault even while the machine was otherwise idle.
-    await timeEmbeddingOperation('backgroundYieldMs', () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    // Yield between batches; the Tauri preview uses a longer pause to reduce
+    // contention with WebKit rendering during background indexing.
+    await timeEmbeddingOperation('backgroundYieldMs', () => new Promise<void>((resolve) => setTimeout(resolve, isTauriDesktop() ? 75 : 0)));
   }
 
   if (runGeneration !== queueGeneration) return;
@@ -574,7 +576,7 @@ export function initializeVault(
   initializationKey = key;
   const promise = (async () => {
     if (prior) await prior;
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, isTauriDesktop() ? 1500 : 300));
     if (generation !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
     return initializeVaultInternal(allNotes, activeNotePath, recentPaths, api);
   })();

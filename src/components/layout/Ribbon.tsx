@@ -1,63 +1,47 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
-  Network,
-  Calendar,
-  Sparkles,
-  Layout,
-  Settings,
-  PanelLeft,
   Search,
-  Bookmark,
-  Shield,
-  Home,
+  Pin,
+  PinOff,
+  ChevronUp,
+  ChevronDown,
+  ArrowLeft,
 } from "lucide-react";
-import type { PluginRibbonAction } from '../../types/plugin';
-import { setIcon } from '../../lib/obsidian-api/utils';
-import { SpacesIcon } from "../spaces/SpacesIcon";
+import { FoldersIcon } from "@phosphor-icons/react/dist/csr/Folders";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { GraphIcon } from "@phosphor-icons/react/dist/csr/Graph";
+import { BoundingBoxIcon } from "@phosphor-icons/react/dist/csr/BoundingBox";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
+import { BookmarkSimpleIcon } from "@phosphor-icons/react/dist/csr/BookmarkSimple";
+import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
+import { HouseSimpleIcon } from "@phosphor-icons/react/dist/csr/HouseSimple";
+import { UsersThreeIcon } from "@phosphor-icons/react/dist/csr/UsersThree";
+import { DotsThreeIcon } from "@phosphor-icons/react/dist/csr/DotsThree";
+import type { PluginRibbonAction } from "../../types/plugin";
+import { setIcon } from "../../lib/obsidian-api/utils";
+import {
+  fitDockTools,
+  normalizePinnedTools,
+  readStudioPreference,
+  writeStudioPreference,
+} from "../../utils/studioTools";
 
-/** Onyx-style three-leaf logo mark */
-function OnyxMark({ size = 22 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M24 6c-1.2 6.5-5.2 11.2-12 13.5 4.8 1.4 9.2 5.2 11.2 11.5C25.2 24.7 29.6 20.9 34.4 19.5 27.6 17.2 25.2 12.5 24 6z"
-        fill="#f59e0b"
-      />
-      <path
-        d="M24 18c-1.4 7.2-6.2 12.4-14 14.8 5.6 1.6 10.6 5.8 12.8 12.7 2.2-6.9 7.2-11.1 12.8-12.7C30.2 30.4 25.4 25.2 24 18z"
-        fill="#22c55e"
-        opacity="0.95"
-      />
-      <path
-        d="M24 26c-1.1 5.6-4.8 9.6-10.8 11.6 4.4 1.2 8.3 4.5 10 10 1.7-5.5 5.6-8.8 10-10C28.8 35.6 25.1 31.6 24 26z"
-        fill="#ef4444"
-        opacity="0.95"
-      />
-    </svg>
-  );
+export interface StudioTool {
+  id: string;
+  label: string;
+  icon: string;
+  run: (event: React.MouseEvent) => void;
+  contextMenu?: (event: React.MouseEvent) => void;
+  category?: string;
+  disabled?: boolean;
 }
-
-const ribbonRootClass =
-  "ribbon onyx-launcher flex flex-col justify-between items-center w-[var(--ribbon-width)] bg-[var(--bg-launcher,var(--bg-secondary))] border-r border-[var(--divider-color)] shrink-0 pt-2.5 pb-3";
-const ribbonGroupClass = "flex flex-col items-center gap-0.5";
-const ribbonBtnClass =
-  "flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border-0 bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
-const ribbonBtnActiveClass =
-  "bg-[var(--bg-active)] text-[var(--text-primary)]";
-const ribbonLogoClass =
-  "mb-2 flex h-10 w-10 cursor-default items-center justify-center";
-const pluginRibbonIconClass =
-  "flex h-5 w-5 items-center justify-center text-current [&_.svg-icon]:block [&_.svg-icon]:h-5 [&_.svg-icon]:w-5 [&_.svg-icon]:shrink-0 [&_.svg-icon]:text-current [&_.svg-icon]:[stroke-width:1.5]";
-
 interface RibbonProps {
   onToggleExplorer?: () => void;
   onHome?: () => void;
+  extraTools?: StudioTool[];
+  activeToolIds?: string[];
   onGraph: () => void;
   onAIGraph?: () => void;
   onSettings: () => void;
@@ -71,244 +55,339 @@ interface RibbonProps {
   showSettingsButton?: boolean;
   hasWallpaper?: boolean;
   activeLeftPluginView?: { pluginId?: string; viewType?: string } | null;
-  leftPluginViews?: Array<{ viewType: string; displayText: string; icon: string; pluginId?: string }>;
+  leftPluginViews?: Array<{
+    viewType: string;
+    displayText: string;
+    icon: string;
+    pluginId?: string;
+  }>;
   onSelectLeftPluginView?: (viewType: string) => void;
 }
 
-function RibbonComponent({
-  onGraph,
-  onAIGraph,
-  onToggleExplorer,
-  onHome,
-  onSettings,
-  onDailyNote,
-  onThoughtModel,
-  onSpaces,
-  onCanvas,
-  onSearch,
-  onBookmarks,
-  pluginRibbonActions = [],
-  showSettingsButton = false,
-  hasWallpaper = false,
-  activeLeftPluginView = null,
-  leftPluginViews = [],
-  onSelectLeftPluginView,
-}: RibbonProps) {
-  const ribbonRootRef = useRef<HTMLDivElement | null>(null);
-  const ribbonItemsRef = useRef<HTMLDivElement | null>(null);
-  const isMac = typeof window !== "undefined" && navigator.platform.toLowerCase().includes("mac");
-
-  const renderPluginIcon = (el: HTMLSpanElement | null, action: PluginRibbonAction) => {
-    if (!el) return;
-    setIcon(el, action.icon);
-    const svg = el.querySelector("svg");
-    if (svg) {
-      svg.setAttribute("width", "18");
-      svg.setAttribute("height", "18");
-      svg.style.width = "18px";
-      svg.style.height = "18px";
-      svg.style.strokeWidth = "1.6";
-      svg.style.color = "currentColor";
-      svg.style.display = "block";
-    }
-    const item = (window as any).__oo_app?.workspace?.leftRibbon?.items?.find(
-      (entry: any) => entry.id === (action as any).id,
-    );
-    if (item) item.buttonEl = el;
-  };
-
+const DEFAULT_PINS = ["library", "search", "graph", "canvas", "ai"];
+const icons = {
+  library: FoldersIcon,
+  search: MagnifyingGlassIcon,
+  graph: GraphIcon,
+  canvas: BoundingBoxIcon,
+  ai: SparkleIcon,
+  settings: GearSixIcon,
+  bookmarks: BookmarkSimpleIcon,
+  daily: CalendarBlankIcon,
+  home: HouseSimpleIcon,
+  spaces: UsersThreeIcon,
+};
+function ToolIcon({ tool }: { tool: StudioTool }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (ref.current) setIcon(ref.current, tool.icon);
+  }, [tool.icon]);
+  const Icon = icons[tool.id as keyof typeof icons];
+  return Icon ? (
+    <Icon size={22} weight="regular" aria-hidden="true" focusable="false" />
+  ) : (
+    <span ref={ref} className="studio-tool-icon" aria-hidden="true" />
+  );
+}
+function RibbonComponent(props: RibbonProps) {
+  const [pins, setPins] = useState(() =>
+    normalizePinnedTools(readStudioPreference<unknown[]>("dock", DEFAULT_PINS)),
+  );
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [customizing, setCustomizing] = useState(false);
+  const [width, setWidth] = useState(window.innerWidth);
+  const root = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    writeStudioPreference("dock", pins);
+  }, [pins]);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    search.current?.focus();
+    const dismiss = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+        more.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
   useEffect(() => {
     const ribbon = (window as any).__oo_app?.workspace?.leftRibbon;
     if (!ribbon) return;
-    ribbon.containerEl = ribbonRootRef.current;
-    ribbon.ribbonItemsEl = ribbonItemsRef.current;
+    const previous = ribbon.containerEl;
+    ribbon.containerEl = root.current;
+    ribbon.ribbonItemsEl = root.current;
     return () => {
-      if (ribbon.containerEl === ribbonRootRef.current) ribbon.containerEl = document.createElement('div');
-      if (ribbon.ribbonItemsEl === ribbonItemsRef.current) ribbon.ribbonItemsEl = ribbon.containerEl;
+      ribbon.containerEl = previous;
+      ribbon.ribbonItemsEl = previous;
     };
   }, []);
-
-  return (
-    <div
-      className={ribbonRootClass}
-      ref={ribbonRootRef}
-      style={{
-        ...isMac ? { paddingTop: '32px' } : {},
-        ...(hasWallpaper ? {} : { backgroundColor: 'var(--bg-launcher, var(--bg-secondary))' })
-      }}
-    >
-      <div className={ribbonGroupClass} ref={ribbonItemsRef}>
-
-
-        {onToggleExplorer && (
+  const tools: StudioTool[] = [];
+  const add = (id: string, label: string, icon: string, run?: () => void) => {
+    if (run) tools.push({ id, label, icon, run, category: "Workspace" });
+  };
+  add("library", "Library", "files", props.onToggleExplorer);
+  add("search", "Search", "search", props.onSearch);
+  add("graph", "Graph", "network", props.onGraph);
+  tools.find((t) => t.id === "graph")!.contextMenu = (event) => {
+    event.preventDefault();
+    props.onAIGraph?.();
+  };
+  add("canvas", "Canvas", "frame", props.onCanvas);
+  add("ai", "Ask Onyx", "sparkles", props.onThoughtModel);
+  add("bookmarks", "Bookmarks", "bookmark", props.onBookmarks);
+  add("daily", "Daily note", "calendar", props.onDailyNote);
+  add("home", "Home", "home", props.onHome);
+  add("spaces", "Spaces", "users", props.onSpaces);
+  add("settings", "Settings", "settings", props.onSettings);
+  tools.push(...(props.extraTools || []));
+  for (const action of props.pluginRibbonActions || []) {
+    tools.push({
+      id: `plugin:${action.pluginId}:${(action as any).id || action.title}`,
+      label: action.title,
+      icon: action.icon,
+      category: "Plugins",
+      run: (event) => {
+        if (action.el)
+          action.el.dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+            }),
+          );
+        else action.callback(event.nativeEvent);
+      },
+      contextMenu: (event) => {
+        if (action.el) {
+          event.preventDefault();
+          action.el.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              clientX: event.clientX,
+              clientY: event.clientY,
+            }),
+          );
+        }
+      },
+    });
+  }
+  for (const view of props.leftPluginViews || [])
+    tools.push({
+      id: `view:${view.viewType}`,
+      label: view.displayText,
+      icon: view.icon,
+      category: "Plugins",
+      run: () => props.onSelectLeftPluginView?.(view.viewType),
+    });
+  const pinned = pins
+    .map((id) => tools.find((t) => t.id === id))
+    .filter((t): t is StudioTool => !!t);
+  const visible = fitDockTools(pinned, Math.min(width - 24, 960));
+  const visibleIds = new Set(visible.map(tool => tool.id));
+  const listedTools = tools.filter(tool => customizing || !visibleIds.has(tool.id));
+  const togglePin = (id: string) =>
+    setPins((current) =>
+      current.includes(id)
+        ? current.filter((value) => value !== id)
+        : [...current, id],
+    );
+  const move = (id: string, direction: number) =>
+    setPins((current) => {
+      const next = [...current];
+      const from = next.indexOf(id);
+      const to = from + direction;
+      if (from >= 0 && to >= 0 && to < next.length)
+        [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  // The workspace clips its children and creates a stacking context below the
+  // status bar. Mount the viewport dock outside it so the footer cannot cover it.
+  return createPortal(
+    <div ref={root} className="studio-dock" aria-label="Workspace tools">
+      <div className="studio-dock-items" role="toolbar" aria-label="Dock">
+        {visible.map((tool) => (
           <button
-            className={`${ribbonBtnClass} ${ribbonBtnActiveClass}`}
-            onClick={onToggleExplorer}
-            data-tooltip="Toggle sidebar"
-          >
-            <PanelLeft size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-        {onHome && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onHome}
-            data-tooltip="Home"
-          >
-            <Home size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-        {onSearch && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onSearch}
-            data-tooltip="Search"
-          >
-            <Search size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-        {onDailyNote && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onDailyNote}
-            data-tooltip="Daily Note"
-          >
-            <Calendar size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-        <button
-          className={ribbonBtnClass}
-          onClick={onGraph}
-          onContextMenu={(e) => {
-            if (onAIGraph) {
-              e.preventDefault();
-              onAIGraph();
-            }
-          }}
-          data-tooltip="Graph View (Ctrl+G, Right-click: AI Graph)"
-        >
-          <Network size={18} strokeWidth={1.6} />
-        </button>
-
-        {onThoughtModel && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onThoughtModel}
-            data-tooltip="AI Assistant"
-          >
-            <Sparkles size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-        {onSpaces && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onSpaces}
-            data-tooltip="Spaces"
-          >
-            <SpacesIcon size={18} />
-          </button>
-        )}
-
-        {onCanvas && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onCanvas}
-            data-tooltip="Canvas (Ctrl+Shift+C)"
-          >
-            <Layout size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-        {onBookmarks && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onBookmarks}
-            data-tooltip="Bookmarks"
-          >
-            <Bookmark size={18} strokeWidth={1.6} />
-          </button>
-        )}
-
-
-        {pluginRibbonActions.map((action, i) => (
-          <button
-            key={`plugin-ribbon-${action.pluginId}-${i}`}
-            className={`${ribbonBtnClass} oo-plugin-ribbon-btn`}
-            onClick={(e) => {
-              if (action.el) {
-                action.el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-              } else {
-                action.callback(e.nativeEvent);
+            type="button"
+            key={tool.id}
+            className="studio-dock-button"
+            aria-label={tool.label}
+            disabled={tool.disabled}
+            aria-pressed={props.activeToolIds?.includes(tool.id) || false}
+            data-tooltip={tool.label}
+            data-tooltip-position="top"
+            onClick={tool.run}
+            onContextMenu={(event) => {
+              if (tool.contextMenu) tool.contextMenu(event);
+              else {
+                event.preventDefault();
+                setQuery(tool.label);
+                setOpen(true);
               }
             }}
-            onContextMenu={(e) => {
-              if (action.el) {
-                action.el.dispatchEvent(new MouseEvent('contextmenu', {
-                  bubbles: true,
-                  cancelable: true,
-                  view: window,
-                  clientX: e.clientX,
-                  clientY: e.clientY,
-                }));
-              }
-            }}
-            data-tooltip={action.title}
-            aria-label={action.title}
           >
-            <span
-              className={pluginRibbonIconClass}
-              ref={(el) => renderPluginIcon(el, action)}
-            />
+            <ToolIcon tool={tool} />
           </button>
         ))}
-
-        {leftPluginViews
-          .filter((view) => !pluginRibbonActions.some((a) => a.pluginId === view.pluginId))
-          .map((view) => {
-            const isActive = activeLeftPluginView?.viewType === view.viewType;
-            return (
-              <button
-                key={`plugin-view-${view.viewType}`}
-                className={`${ribbonBtnClass} oo-plugin-ribbon-btn ${isActive ? ribbonBtnActiveClass : ""}`}
-                onClick={() => onSelectLeftPluginView?.(view.viewType)}
-                data-tooltip={view.displayText}
-                aria-label={view.displayText}
-              >
-                <span
-                  className={pluginRibbonIconClass}
-                  ref={(el) =>
-                    renderPluginIcon(el, {
-                      pluginId: view.pluginId,
-                      icon: view.icon,
-                      title: view.displayText,
-                      callback: () => {},
-                    } as any)
-                  }
-                />
-              </button>
+        <button
+          type="button"
+          ref={more}
+          className="studio-dock-button"
+          aria-label="More tools"
+          data-tooltip="More tools"
+          data-tooltip-position="top"
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setQuery("");
+            setCustomizing(false);
+            setOpen(!open);
+          }}
+        >
+          <DotsThreeIcon size={22} weight="bold" aria-hidden="true" focusable="false" />
+        </button>
+      </div>
+      {open && (
+        <div
+          ref={menu}
+          className="studio-tools-menu"
+          role="dialog"
+          aria-label="Tools"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            const elements = Array.from(
+              menu.current?.querySelectorAll<HTMLElement>(
+                "input, button:not(:disabled)",
+              ) || [],
             );
-          })}
-      </div>
-
-      <div className={ribbonGroupClass}>
-        {(showSettingsButton || true) && (
-          <button
-            className={ribbonBtnClass}
-            onClick={onSettings}
-            data-tooltip="Settings"
-            aria-label="Settings"
-          >
-            <Settings size={18} strokeWidth={1.6} />
-          </button>
-        )}
-      </div>
-    </div>
+            const index = elements.indexOf(
+              document.activeElement as HTMLElement,
+            );
+            event.preventDefault();
+            elements[
+              (index + (event.key === "ArrowDown" ? 1 : -1) + elements.length) %
+                elements.length
+            ]?.focus();
+          }}
+        >
+          <div className="studio-tools-heading">{customizing && <button type="button" aria-label="Back to tools" onClick={() => setCustomizing(false)}><ArrowLeft size={17} /></button>}<h2>{customizing ? "Customize dock" : "Tools"}</h2></div>
+          <label className="studio-tool-search">
+            <Search size={17} />
+            <input
+              ref={search}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find a tool…"
+              aria-label="Find a tool"
+            />
+          </label>
+          <div className="studio-tools-list">
+            {["Workspace", "Plugins", "Commands"].map((category) => {
+              const matches = listedTools.filter(
+                (tool) =>
+                  (tool.category || "Workspace") === category &&
+                  tool.label
+                    .toLocaleLowerCase()
+                    .includes(query.toLocaleLowerCase()),
+              );
+              return (
+                matches.length > 0 && (
+                  <section key={category}>
+                    <h3>{category}</h3>
+                    {matches.map((tool) => (
+                      <div key={tool.id} className="studio-tool-row">
+                        <button
+                          type="button"
+                          className="studio-tool-action"
+                          disabled={tool.disabled}
+                          title={
+                            tool.disabled
+                              ? "Available when this command has an active editor or matching context"
+                              : tool.label
+                          }
+                          onClick={(event) => {
+                            tool.run(event);
+                            setOpen(false);
+                          }}
+                        >
+                          <ToolIcon tool={tool} />
+                          <span>{tool.label}</span>
+                        </button>
+                        {customizing && pins.includes(tool.id) && (
+                          <>
+                            <button
+                              type="button"
+                              title={`Move ${tool.label} left`}
+                              aria-label={`Move ${tool.label} left`}
+                              disabled={pins.indexOf(tool.id) === 0}
+                              onClick={() => move(tool.id, -1)}
+                            >
+                              <ChevronUp size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title={`Move ${tool.label} right`}
+                              aria-label={`Move ${tool.label} right`}
+                              disabled={
+                                pins.indexOf(tool.id) === pins.length - 1
+                              }
+                              onClick={() => move(tool.id, 1)}
+                            >
+                              <ChevronDown size={14} />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="studio-tool-pin"
+                          title={`${pins.includes(tool.id) ? "Unpin" : "Pin"} ${tool.label}`}
+                          aria-label={`${pins.includes(tool.id) ? "Unpin" : "Pin"} ${tool.label}`}
+                          aria-pressed={pins.includes(tool.id)}
+                          onClick={() => togglePin(tool.id)}
+                        >
+                          {pins.includes(tool.id) ? (
+                            <PinOff size={15} />
+                          ) : (
+                            <Pin size={15} />
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                  </section>
+                )
+              );
+            })}
+            {!listedTools.some((tool) =>
+              tool.label.toLowerCase().includes(query.toLowerCase()),
+            ) && <p className="studio-tools-empty">No tools found.</p>}
+          </div>
+          <div className="studio-tools-footer">
+            {customizing ? <button type="button" className="studio-reset-dock" onClick={() => setPins(DEFAULT_PINS)}>Reset dock to defaults</button> : <button type="button" className="studio-customize-dock" onClick={() => { setCustomizing(true); setQuery(""); search.current?.focus(); }}>Customize dock…</button>}
+          </div>
+        </div>
+      )}
+    </div>,
+    document.body,
   );
 }
-
 export const Ribbon = React.memo(RibbonComponent);

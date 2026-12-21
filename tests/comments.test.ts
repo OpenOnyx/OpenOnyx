@@ -12,10 +12,13 @@ import {
   saveComments,
 } from "../src/utils/commentsStore";
 import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { readFileSync } from "node:fs";
 import {
   commentExtension,
   setCommentsEffect,
   setPendingCommentEffect,
+  setActiveCommentEffect,
   commentStateField,
 } from "../src/components/editor/commentExtension";
 import { resolveCommentSourceRange } from "../src/utils/comment-anchors";
@@ -120,6 +123,45 @@ describe("Comments System", () => {
     });
   });
 
+  it("saves the current comment editor text even when React input state is stale", async () => {
+    const React = await import("react");
+    const ReactDOM = await import("react-dom/client");
+    const { CommentInputBox } = await import("../src/components/editor/CommentComponents");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = ReactDOM.createRoot(container);
+    const onSubmit = vi.fn();
+
+    await React.act(async () => {
+      root.render(React.createElement(CommentInputBox, {
+        onSubmit, onCancel: () => {}, autoFocus: false,
+      }));
+    });
+    const editor = container.querySelector<HTMLElement>('[contenteditable="true"]')!;
+    editor.innerHTML = "Actual comment text";
+    await React.act(async () => {
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith("Actual comment text", undefined);
+    await React.act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("shows the selected quote when an older comment has no saved body", async () => {
+    const React = await import("react");
+    const ReactDOMServer = await import("react-dom/server");
+    const { CommentCard } = await import("../src/components/editor/CommentComponents");
+    const html = ReactDOMServer.renderToStaticMarkup(React.createElement(CommentCard, {
+      comment: {
+        id: "empty-body", notePath: "note.md", from: 0, to: 5,
+        selectedText: "Quick Sort", content: "", author: { name: "Tester" }, createdAt: 1,
+      },
+    }));
+    expect(html).toContain("Commented text:");
+    expect(html).toContain("Quick Sort");
+  });
+
   describe("CodeMirror Comment Extension", () => {
     it("sets decorations for comments and updates on document edits", () => {
       const doc = "Intentions\n1. List\nHappenings\n• List";
@@ -179,6 +221,65 @@ describe("Comments System", () => {
   });
 
   describe("Comment mode parity", () => {
+    it("uses the same computed highlight colors in Read and Edit", () => {
+      const css = readFileSync("src/tailwind.css", "utf8");
+      const start = css.indexOf("/* ── Comment Highlights");
+      const end = css.indexOf("@keyframes commentCardSweep", start);
+      expect(start).toBeGreaterThan(-1);
+      const style = document.createElement("style");
+      style.textContent = css.slice(start, end);
+      document.head.appendChild(style);
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const view = new EditorView({
+        parent: host,
+        state: EditorState.create({ doc: "word", extensions: [commentExtension()] }),
+      });
+      const comment = {
+        id: "style-comment", notePath: "note.md", from: 0, to: 4,
+        selectedText: "word", content: "Comment", author: { name: "Tester" }, createdAt: 1,
+      };
+      const readMark = document.createElement("mark");
+      readMark.className = "cm-comment-highlight";
+      readMark.textContent = "word";
+      const readContainer = document.createElement("div");
+      readContainer.className = "markdown-preview";
+      readContainer.appendChild(readMark);
+      document.body.appendChild(readContainer);
+
+      try {
+        const assertMatched = (editMark: HTMLElement) => {
+          const edit = getComputedStyle(editMark);
+          const read = getComputedStyle(readMark);
+          expect(read.backgroundColor).toBe(edit.backgroundColor);
+          const colorProbe = document.createElement("span");
+          colorProbe.style.color = read.textDecorationColor;
+          document.body.appendChild(colorProbe);
+          expect(getComputedStyle(colorProbe).color).toBe(edit.borderBottomColor);
+          colorProbe.remove();
+          expect(read.textDecorationThickness).toBe(edit.borderBottomWidth);
+          expect(read.borderBottomWidth).toBe("0px");
+          expect(read.paddingBottom).toBe(edit.paddingBottom);
+        };
+        view.dispatch({ effects: setCommentsEffect.of([comment]) });
+        assertMatched(host.querySelector<HTMLElement>(".cm-comment-highlight")!);
+
+        view.dispatch({ effects: setActiveCommentEffect.of(comment.id) });
+        readMark.classList.add("cm-comment-active");
+        assertMatched(host.querySelector<HTMLElement>(".cm-comment-highlight")!);
+
+        view.dispatch({ effects: setCommentsEffect.of([]), });
+        view.dispatch({ effects: setPendingCommentEffect.of({ from: 0, to: 4 }) });
+        readMark.className = "cm-comment-highlight cm-comment-pending";
+        assertMatched(host.querySelector<HTMLElement>(".cm-comment-pending")!);
+      } finally {
+        view.destroy();
+        host.remove();
+        readContainer.remove();
+        style.remove();
+      }
+    });
+
     it("re-anchors a reading-mode selection inside formatted Markdown", () => {
       const source = "A **distributed systems** note with context.";
       const range = resolveCommentSourceRange(source, 0, 0, "distributed systems");
@@ -204,6 +305,110 @@ describe("Comments System", () => {
       expect(highlighted.match(/data-comment-id="formatted-comment"/g)).toHaveLength(3);
       expect(highlighted).toContain("cm-comment-active");
       expect(highlighted).toContain("<strong>");
+    });
+
+    it("highlights a reading-mode comment spanning a line break and formatting", () => {
+      const source = "Intro\n\nA **long**\ncomment here.";
+      const html = "<p>Intro</p><p>A <strong>long</strong><br>comment here.</p>";
+      const highlighted = applyCommentHighlightsToHtml(html, source, [{
+        id: "multiline-comment",
+        notePath: "note.md",
+        from: source.indexOf("long"),
+        to: source.indexOf("comment") + "comment".length,
+        selectedText: "long\ncomment",
+        content: "A comment",
+        author: { name: "Tester" },
+        createdAt: 1,
+      }]);
+
+      expect(highlighted.match(/data-comment-id="multiline-comment"/g)).toHaveLength(2);
+      expect(highlighted).toContain("<strong>");
+    });
+
+    it("highlights an entire commented Markdown section across a heading and nested list", async () => {
+      const { marked } = await import("marked");
+      const source = [
+        "#### 1. Bubble Sort",
+        "-   **Principle:** Compares adjacent elements and swaps them.",
+        "-   **Stability:** Stable",
+        "-   **Time Complexity:**",
+        "    -   Worst-case: O(N^2)",
+        "    -   Best-case: O(N) (if already sorted)",
+      ].join("\n");
+      const html = marked.parse(source, { async: false, breaks: true }) as string;
+      const highlighted = applyCommentHighlightsToHtml(html, source, [{
+        id: "section-comment", notePath: "note.md", from: 0, to: source.length,
+        selectedText: source, content: "This section needs work",
+        author: { name: "Tester" }, createdAt: 1,
+      }]);
+      const body = new DOMParser().parseFromString(highlighted, "text/html").body;
+      const marks = Array.from(body.querySelectorAll('mark[data-comment-id="section-comment"]'));
+
+      expect(marks.length).toBeGreaterThan(5);
+      expect(marks.every((mark) => Boolean(mark.textContent?.trim()))).toBe(true);
+      expect(body.querySelector("h4 mark")?.textContent).toBe("1. Bubble Sort");
+      expect(marks.some((mark) => mark.textContent?.includes("Best-case"))).toBe(true);
+    });
+
+    it("does not paint whitespace beside a highlighted section with a wiki link", () => {
+      const source = [
+        "#### 1. Merge Sort",
+        "-   **Principle:** [[Divide_and_Conquer_Overview|Divide and Conquer]]. Divides the list.",
+        "-   **Time Complexity:**",
+        "    -   Worst-case: O(N log N)",
+        "    -   Best-case: O(N log N)",
+      ].join("\n");
+      const html = '<h4>1. Merge Sort</h4><ul><li><strong>Principle:</strong> <a>Divide and Conquer</a>. Divides the list.</li><li><strong>Time Complexity:</strong><ul><li>Worst-case: O(N log N)</li><li>Best-case: O(N log N)</li></ul></li></ul>';
+      const highlighted = applyCommentHighlightsToHtml(html, source, [{
+        id: "merge-section", notePath: "note.md", from: 0, to: source.length,
+        selectedText: source, content: "Comment", author: { name: "Tester" }, createdAt: 1,
+      }]);
+      const body = new DOMParser().parseFromString(highlighted, "text/html").body;
+      const marks = Array.from(body.querySelectorAll('mark[data-comment-id="merge-section"]'));
+
+      expect(marks.length).toBeGreaterThan(5);
+      expect(marks.every((mark) => Boolean(mark.textContent?.trim()))).toBe(true);
+      expect(body.querySelector("h4 mark")?.textContent).toBe("1. Merge Sort");
+    });
+
+    it("splits highlighted code lines so line breaks cannot paint gutter dots", () => {
+      const source = "## Sorting\n\n```python\n  def sort():\n    return []\n```";
+      const html = '<h2>Sorting</h2><pre><code>  def sort():\n    return []\n</code></pre>';
+      const highlighted = applyCommentHighlightsToHtml(html, source, [{
+        id: "code-comment", notePath: "note.md", from: 0, to: source.length,
+        selectedText: source, content: "Comment", author: { name: "Tester" }, createdAt: 1,
+      }]);
+      const body = new DOMParser().parseFromString(highlighted, "text/html").body;
+      const marks = Array.from(body.querySelectorAll('pre mark[data-comment-id="code-comment"]'));
+      expect(marks).toHaveLength(2);
+      expect(marks.map((mark) => mark.textContent)).toEqual(["def sort():", "return []"]);
+      expect(marks.every((mark) => !mark.textContent?.includes("\n"))).toBe(true);
+    });
+
+    it("uses the anchored source text when a saved comment quote is stale", () => {
+      const source = "A new implementation detail.";
+      const highlighted = applyCommentHighlightsToHtml("<p>A new implementation detail.</p>", source, [{
+        id: "stale-quote", notePath: "note.md",
+        from: source.indexOf("implementation"),
+        to: source.indexOf("implementation") + "implementation".length,
+        selectedText: "old wording", content: "Comment",
+        author: { name: "Tester" }, createdAt: 1,
+      }]);
+
+      expect(highlighted).toContain('<mark class="cm-comment-highlight" data-comment-id="stale-quote">implementation</mark>');
+    });
+
+    it("keeps a read-mode highlight when frontmatter removes an earlier occurrence", () => {
+      const source = "---\ntitle: Sorting\n---\n\n# Sorting\n\nImplementation details";
+      const highlighted = applyCommentHighlightsToHtml("<h1>Sorting</h1><p>Implementation details</p>", source, [{
+        id: "after-frontmatter", notePath: "note.md",
+        from: source.indexOf("# Sorting") + 2,
+        to: source.indexOf("# Sorting") + 2 + "Sorting".length,
+        selectedText: "Sorting", content: "Comment",
+        author: { name: "Tester" }, createdAt: 1,
+      }]);
+
+      expect(highlighted).toContain('<mark class="cm-comment-highlight" data-comment-id="after-frontmatter">Sorting</mark>');
     });
   });
 
@@ -401,6 +606,102 @@ describe("Comments System", () => {
   });
 
   describe("Table Comments Alignment", () => {
+    it("does not extend the read-mode note or position comments using inflated scroll height", async () => {
+      const React = await import("react");
+      const ReactDOM = await import("react-dom/client");
+      const { EditorCommentsLayer } = await import("../src/components/editor/EditorCommentsLayer");
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const scrollEl = document.createElement("div");
+      Object.defineProperty(scrollEl, "scrollHeight", { get: () => 9000 });
+      Object.defineProperty(scrollEl, "clientHeight", { get: () => 500 });
+      Object.defineProperty(scrollEl, "scrollTop", { value: 300, writable: true });
+      scrollEl.getBoundingClientRect = () => new DOMRect(0, 0, 800, 500);
+      const preview = document.createElement("div");
+      preview.className = "markdown-preview";
+      Object.defineProperty(preview, "offsetHeight", { get: () => 1000 });
+      preview.getBoundingClientRect = () => new DOMRect(0, 0, 700, 1000);
+      const firstBlock = document.createElement("p");
+      firstBlock.getBoundingClientRect = () => new DOMRect(0, 100, 700, 20);
+      const lastBlock = document.createElement("p");
+      lastBlock.getBoundingClientRect = () => new DOMRect(0, 380, 700, 20);
+      preview.append(firstBlock, lastBlock);
+      scrollEl.appendChild(preview);
+      container.appendChild(scrollEl);
+      const root = ReactDOM.createRoot(container);
+
+      await React.act(async () => {
+        root.render(React.createElement(EditorCommentsLayer, {
+          containerEl: scrollEl,
+          isReadMode: true,
+          sourceText: "x".repeat(100),
+          comments: [{
+            id: "read-comment", notePath: "note.md", from: 50, to: 54,
+            selectedText: "word", content: "Comment", author: { name: "Tester" }, createdAt: 1,
+          }],
+          pendingComment: null,
+          activeCommentId: null,
+          onSaveComment: () => {}, onCancelPending: () => {}, onSelectComment: () => {},
+          onDeleteComment: () => {}, onEditComment: () => {}, onReplyComment: () => {},
+        }));
+      });
+
+      const layer = scrollEl.querySelector<HTMLElement>(".cm-comments-layer");
+      expect(layer?.style.height).toBe("100%");
+      expect(layer?.querySelector<HTMLElement>("div[style*=\"top:\"]")?.style.top).toBe("550px");
+
+      const mark = document.createElement("mark");
+      mark.className = "cm-comment-highlight";
+      mark.dataset.commentId = "read-comment";
+      mark.textContent = "word";
+      mark.getBoundingClientRect = () => new DOMRect(0, 180, 80, 20);
+      await React.act(async () => {
+        preview.appendChild(mark);
+        await Promise.resolve();
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      });
+      expect(layer?.querySelector<HTMLElement>("div[style*=\"top:\"]")?.style.top).toBe("480px");
+      await React.act(async () => root.unmount());
+      container.remove();
+    });
+
+    it("keeps dense read-mode comments at their anchor as a badge", async () => {
+      const React = await import("react");
+      const ReactDOM = await import("react-dom/client");
+      const { EditorCommentsLayer } = await import("../src/components/editor/EditorCommentsLayer");
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const scrollEl = document.createElement("div");
+      scrollEl.getBoundingClientRect = () => new DOMRect(0, 0, 1400, 500);
+      Object.defineProperty(scrollEl, "clientHeight", { get: () => 500 });
+      const preview = document.createElement("div");
+      preview.className = "markdown-preview";
+      preview.getBoundingClientRect = () => new DOMRect(0, 0, 700, 500);
+      Object.defineProperty(preview, "offsetHeight", { get: () => 500 });
+      scrollEl.appendChild(preview);
+      container.appendChild(scrollEl);
+      const root = ReactDOM.createRoot(container);
+      const makeComment = (id: string) => ({
+        id, notePath: "note.md", from: 10, to: 14,
+        selectedText: "word", content: "Comment", author: { name: "Tester" }, createdAt: 1,
+      });
+
+      await React.act(async () => {
+        root.render(React.createElement(EditorCommentsLayer, {
+          containerEl: scrollEl, isReadMode: true,
+          comments: [makeComment("one"), makeComment("two")],
+          pendingComment: null, activeCommentId: null,
+          onSaveComment: () => {}, onCancelPending: () => {}, onSelectComment: () => {},
+          onDeleteComment: () => {}, onEditComment: () => {}, onReplyComment: () => {},
+        }));
+      });
+
+      expect(scrollEl.querySelectorAll(".cm-comment-badge")).toHaveLength(1);
+      expect(scrollEl.querySelector(".cm-wide-comment-card")).toBeNull();
+      await React.act(async () => root.unmount());
+      container.remove();
+    });
+
     it("EditorCommentsLayer positions pending comment using targetTop", async () => {
       const React = await import("react");
       const ReactDOM = await import("react-dom/client");

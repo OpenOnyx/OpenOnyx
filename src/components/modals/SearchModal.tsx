@@ -8,14 +8,13 @@
 
 import React, {
   useState,
-  useCallback,
   useEffect,
   useRef,
   useMemo,
 } from "react";
 import { Search, Clock, FileText, Star, X } from "lucide-react";
 import { SearchResult, FileEntry } from "../../types";
-import { debounce, getNoteName } from "../../utils/helpers";
+import { getNoteName } from "../../utils/helpers";
 import { getAPI } from "../../utils/api";
 
 interface SearchModalProps {
@@ -31,6 +30,7 @@ interface SearchModalProps {
 }
 
 const api = getAPI();
+const EMPTY_RESULTS: SearchResult[] = [];
 
 function highlightText(value: string, query: string): React.ReactNode {
   const trimmed = query.trim();
@@ -77,10 +77,19 @@ export function SearchModal({
   onModeChange,
 }: SearchModalProps) {
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searchState, setSearchState] = useState<{
+    query: string; results: SearchResult[]; status: "idle" | "loading" | "ready" | "error";
+  }>({ query: "", results: [], status: "idle" });
+  const [retry, setRetry] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [mode, setMode] = useState<"search" | "switcher">(initialMode); // Start in switcher mode
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const keyboardSelectionRef = useRef(false);
+  const results = mode === "search" && query.trim() && searchState.query === query
+    ? searchState.results : EMPTY_RESULTS;
+  const searching = mode === "search" && Boolean(query.trim()) &&
+    (searchState.query !== query || searchState.status === "loading");
 
   // All notes for quick switching
   const allNotes = useMemo(() => getAllNotes(fileTree), [fileTree]);
@@ -101,38 +110,39 @@ export function SearchModal({
     inputRef.current?.focus();
   }, []);
 
-  // Debounced full-text search
-  const performSearch = useCallback(
-    debounce(async (searchQuery: string) => {
-      if (!searchQuery.trim()) {
-        setResults([]);
-        return;
-      }
-      const res = await api.search(searchQuery);
-      setResults(res);
-      setSelectedIndex(0);
-    }, 200),
-    [],
-  );
+  // Keep input immediate, debounce only the expensive request. Results belong
+  // to one query/mode lifetime, so a slower old request cannot overwrite it.
+  useEffect(() => {
+    setSelectedIndex(0);
+    if (mode !== "search" || !query.trim()) {
+      setSearchState({ query, results: [], status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setSearchState({ query, results: [], status: "loading" });
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const results = await api.search(query);
+          if (!cancelled) setSearchState({ query, results, status: "ready" });
+        } catch {
+          if (!cancelled) setSearchState({ query, results: [], status: "error" });
+        }
+      })();
+    }, 200);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [query, mode, retry]);
 
   // Sync persisted search state when the sidebar swaps between Explorer/Search.
   useEffect(() => {
     setQuery(initialQuery);
     setMode(initialMode);
     setSelectedIndex(0);
-    if (initialMode === "search" && initialQuery.trim()) {
-      void performSearch(initialQuery);
-    } else if (!initialQuery.trim()) {
-      setResults([]);
-    }
-  }, [initialQuery, initialMode, performSearch]);
+  }, [initialQuery, initialMode]);
 
   const handleInputChange = (value: string) => {
     setQuery(value);
     onQueryChange?.(value);
-    if (mode === "search") {
-      performSearch(value);
-    }
   };
 
   // Current display items
@@ -143,13 +153,6 @@ export function SearchModal({
           name: getNoteName(r.name),
           path: r.path,
           match: r.matches[0]?.value,
-        }));
-      }
-      if (query.trim()) {
-        return filteredNotes.map((n) => ({
-          name: n.name,
-          path: n.path,
-          match: undefined,
         }));
       }
       return [];
@@ -186,12 +189,21 @@ export function SearchModal({
     }
   }, [mode, query, results, filteredNotes, recentFiles, starredNotes]);
 
+  useEffect(() => {
+    if (!keyboardSelectionRef.current) return;
+    keyboardSelectionRef.current = false;
+    resultsRef.current?.querySelector<HTMLElement>('[data-search-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selectedIndex, displayItems]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelectedIndex((i) => Math.min(i + 1, displayItems.length - 1));
+      keyboardSelectionRef.current = true;
+      setSelectedIndex((i) => Math.max(0, Math.min(i + 1, displayItems.length - 1)));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      keyboardSelectionRef.current = true;
       setSelectedIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
@@ -202,14 +214,9 @@ export function SearchModal({
       onClose();
     } else if (e.key === "Tab") {
       e.preventDefault();
-      setMode((m) => {
-        const nextMode = m === "search" ? "switcher" : "search";
-        onModeChange?.(nextMode);
-        if (nextMode === "search" && query.trim()) {
-          performSearch(query);
-        }
-        return nextMode;
-      });
+      const nextMode = mode === "search" ? "switcher" : "search";
+      setMode(nextMode);
+      onModeChange?.(nextMode);
       setSelectedIndex(0);
     }
   };
@@ -240,10 +247,10 @@ export function SearchModal({
           />
           {query && (
             <button
+              aria-label="Clear search"
               className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-0 bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               onClick={() => {
                 setQuery("");
-                setResults([]);
                 onQueryChange?.("");
               }}
             >
@@ -259,16 +266,23 @@ export function SearchModal({
             ? `${results.length} result${results.length === 1 ? "" : "s"}`
             : `${displayItems.length} item${displayItems.length === 1 ? "" : "s"}`}
         </span>
-        <span>{mode === "search" ? "File name (A to Z)" : "Quick switch"}</span>
+        <span>{mode === "search" ? "Best matches" : "Quick switch"}</span>
       </div>
 
-      <div className="motion-search-results min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      <div ref={resultsRef} className="motion-search-results min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {mode === "search" ? (
-          groupedSearchResults.length > 0 ? (
-            groupedSearchResults.map((result) => (
-              <div key={result.path} className="mb-3">
+          searching ? <div role="status" className="flex h-32 items-center justify-center text-xs text-[var(--text-muted)]">Searching…</div>
+          : searchState.query === query && searchState.status === "error" ? (
+            <div role="alert" className="flex h-32 flex-col items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
+              Search could not finish.
+              <button className="cursor-pointer border-0 bg-transparent text-[var(--text-primary)] underline" onClick={() => setRetry(value => value + 1)}>Try again</button>
+            </div>
+          ) : groupedSearchResults.length > 0 ? (
+            groupedSearchResults.map((result, index) => (
+              <div key={result.path} className="mb-3" data-search-selected={index === selectedIndex ? "true" : undefined} onMouseEnter={() => setSelectedIndex(index)}>
                 <button
-                  className="flex w-full cursor-pointer items-center justify-between rounded border-0 bg-transparent px-1 py-1 text-left text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  className={`flex w-full cursor-pointer items-center justify-between rounded border-0 px-1 py-1 text-left text-sm hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] ${index === selectedIndex ? "bg-[var(--bg-active)] text-[var(--text-primary)]" : "bg-transparent text-[var(--text-secondary)]"}`}
+                  aria-current={index === selectedIndex ? "true" : undefined}
                   onClick={() => onSelect(result.path)}
                   title={result.path}
                 >
@@ -301,6 +315,7 @@ export function SearchModal({
           displayItems.map((item: any, index) => (
             <button
               key={item.path}
+              data-search-selected={index === selectedIndex ? "true" : undefined}
               className={`flex w-full cursor-pointer items-center gap-2 rounded border-0 px-2 py-1.5 text-left text-sm transition-colors ${
                 index === selectedIndex
                   ? "bg-[var(--bg-active)] text-[var(--text-primary)]"

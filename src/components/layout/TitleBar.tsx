@@ -8,7 +8,7 @@
  */
 
 import React, { useRef, useEffect, useState, useCallback } from "react";
-import { Tab, Theme } from "../../types";
+import { Tab, Theme, ViewMode } from "../../types";
 import { TabPreviewCard } from "./TabPreviewCard";
 import { getAPI } from "../../utils/api";
 import { DragCtx } from "../../context/DragContext";
@@ -29,6 +29,12 @@ import {
   Link2Off,
   List,
   Sparkles,
+  MoreHorizontal,
+  BookOpen,
+  PenLine,
+  FileText,
+  PanelsTopLeft,
+  Waypoints,
 } from "lucide-react";
 
 // Custom Backlinks (incoming arrow) SVG
@@ -139,7 +145,7 @@ function cx(...classes: Array<string | false | null | undefined>) {
 }
 
 const titlebarClass =
-  "titlebar onyx-titlebar relative z-[3200] flex h-[var(--titlebar-height)] min-h-[var(--titlebar-height)] w-full shrink-0 select-none items-center bg-[var(--titlebar-background,var(--bg-secondary))] text-[length:var(--font-ui-small)] border-b border-[var(--divider-color)] [-webkit-app-region:drag]";
+  "titlebar onyx-titlebar relative z-[3200] flex h-[var(--titlebar-height)] min-h-[var(--titlebar-height)] w-full shrink-0 select-none items-center bg-[var(--bg-primary)] text-[length:var(--font-ui-small)] [-webkit-app-region:drag]";
 const titlebarDragHandleClass =
   "absolute inset-0 z-[1] pointer-events-auto [-webkit-app-region:drag]";
 const titlebarLeftClass =
@@ -150,36 +156,36 @@ const titlebarActionBtnClass =
   "titlebar-action-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] border-0 bg-transparent p-0 text-[var(--text-secondary)] transition-all duration-120 pointer-events-auto [-webkit-app-region:no-drag] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 const titlebarVaultActionsClass = "flex items-center gap-0.5 px-2";
 const titlebarTabsClass =
-  "relative z-[2] flex h-full min-w-0 flex-1 items-center overflow-hidden pl-1 pr-3 pointer-events-auto [-webkit-app-region:drag]";
+  "studio-titlebar-tabs relative z-[2] flex h-full min-w-0 flex-1 items-center overflow-hidden pl-1 pr-3 pointer-events-auto [-webkit-app-region:drag]";
 const titlebarTabScrollClass =
   "relative z-[1] flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 pointer-events-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:drag]";
 const titlebarTabSlotClass =
-  "flex h-full min-w-[80px] max-w-[180px] shrink items-center";
+  "studio-tab-slot flex h-full min-w-[80px] max-w-[180px] shrink items-center";
 const titlebarInactiveTabSlotClass = "";
-const titlebarActiveTabSlotClass = "";
+const titlebarActiveTabSlotClass = "is-active";
 const titlebarGroupSlotClass =
-  "flex h-full shrink-0 items-center";
+  "studio-group-slot flex h-full shrink-0 items-center";
 const titlebarTabsRemainderClass =
   "h-full min-w-0 flex-1 shrink-0 pointer-events-auto [-webkit-app-region:drag]";
 const titlebarTabClass =
-  "titlebar-tab group relative z-[2] flex h-[30px] w-full min-w-0 cursor-grab items-center gap-1 whitespace-nowrap rounded-[8px] border border-transparent bg-transparent px-1 font-[var(--font-sans)] text-[13px] text-[var(--tab-text-color)] transition-[background-color,border-color,color,box-shadow] duration-75 [-webkit-app-region:no-drag] [scroll-margin-inline-start:6px] active:cursor-grabbing hover:bg-[var(--bg-hover)]";
+  "titlebar-tab group relative z-[2] flex h-[30px] w-full min-w-0 cursor-grab items-center gap-1 whitespace-nowrap rounded-[8px] border border-transparent bg-transparent px-1 text-[13px] text-[var(--tab-text-color)] transition-[background-color,border-color,color,box-shadow] duration-75 [-webkit-app-region:no-drag] [scroll-margin-inline-start:6px] active:cursor-grabbing hover:bg-[var(--bg-hover)]";
 const titlebarTabActiveClass =
-  "active z-[4] !border-[var(--border-subtle)] !bg-[var(--tab-background-active)] !text-[var(--tab-text-color-focused-active-current)] shadow-[0_1px_3px_rgba(15,23,42,0.08)]";
+  "active z-[4] !text-[var(--tab-text-color-focused-active-current)]";
 const titlebarTabDropLeftClass =
   "drop-target-left !shadow-[inset_2px_0_0_var(--accent-color,#2563eb)]";
 const titlebarTabDropRightClass =
   "drop-target-right !shadow-[inset_-2px_0_0_var(--accent-color,#2563eb)]";
 const titlebarGroupedTabClass =
-  "grouped-tab !rounded-[8px] opacity-75 transition-[background-color,opacity] duration-75 hover:opacity-95 before:!hidden after:!hidden";
+  "grouped-tab opacity-75 transition-[background-color,opacity] duration-75 hover:opacity-95";
 const titlebarGroupedActiveTabClass =
-  "!bg-[var(--tab-background-active)] !shadow-[0_1px_3px_rgba(15,23,42,0.08)] opacity-100";
+  "opacity-100";
 const titlebarTabInnerClass =
   "tab-inner flex h-full w-full items-center gap-1.5 overflow-hidden rounded-[8px] px-2";
 const titlebarTabDotClass = "shrink-0 text-[8px] text-[var(--text-muted)]";
 const titlebarTabTitleClass =
-  "flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left leading-none";
+  "studio-tab-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left";
 const titlebarTabCloseClass =
-  "flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[10px] text-[var(--text-muted)] opacity-0 transition-[var(--transition-fast)] group-hover:opacity-100 group-hover:text-[var(--tab-text-color-focused)] group-[.active]:opacity-100 group-[.active]:text-[var(--tab-text-color-focused)] hover:bg-[var(--bg-hover)] hover:text-[var(--tab-text-color-focused-active-current)]";
+  "flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--text-secondary)] opacity-100 transition-colors duration-75 hover:bg-[var(--bg-hover)] hover:text-[var(--tab-text-color-focused-active-current)]";
 const titlebarNewTabClass =
   "titlebar-new-tab titlebar-btn ml-0.5 !h-7 !w-7 shrink-0 !rounded-[8px]";
 const titlebarNewTabSlotClass =
@@ -194,6 +200,7 @@ const titlebarCloseBtnClass = "close hover:border-[#ef4444] hover:bg-[#ef4444] h
 interface TitlebarTabItemProps {
   tab: Tab;
   tabGroup: LocalGroup | null;
+  isLastInGroup: boolean;
   isActive: boolean;
   isDropLeft: boolean;
   isDropRight: boolean;
@@ -211,6 +218,7 @@ interface TitlebarTabItemProps {
 const TitlebarTabItem = React.memo(function TitlebarTabItem({
   tab,
   tabGroup,
+  isLastInGroup,
   isActive,
   isDropLeft,
   isDropRight,
@@ -254,13 +262,30 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
     <div
       className={cx(
         titlebarTabSlotClass,
+        tabGroup && "studio-grouped-slot",
+        isLastInGroup && "studio-group-end",
         isActive
           ? titlebarActiveTabSlotClass
           : titlebarInactiveTabSlotClass,
       )}
+      style={tabGroup ? { "--tab-group-color": tabGroup.color } as React.CSSProperties : undefined}
     >
       <div
         ref={tabRef}
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(tab.id); }
+          if (event.key === "Delete") onClose(tab.id);
+          if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+            const tabs = Array.from(event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') || []);
+            const index = tabs.indexOf(event.currentTarget);
+            const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+            event.preventDefault(); tabs[next]?.focus(); tabs[next]?.click();
+          }
+        }}
         data-tab-id={tab.id}
         data-tooltip={tab.name}
         className={cx(
@@ -275,7 +300,12 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
         style={{
           "--tab-group-color": tabGroup?.color,
         } as React.CSSProperties}
-        onClick={() => onClick(tab.id)}
+        onClick={() => {
+          if (hoverTimer.current) clearTimeout(hoverTimer.current);
+          hoverTimer.current = null;
+          setShowPreview(false);
+          onClick(tab.id);
+        }}
         draggable
         onDragStart={(event) => onDragStart(event, tab.id)}
         onDragOver={(event) => onDragOver(event, tab.id)}
@@ -286,25 +316,25 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
-        {tabGroup && (
-          <div
-            className="absolute top-0 left-0 right-0 h-[2px] pointer-events-none z-[5]"
-            style={{ backgroundColor: tabGroup.color }}
-          />
-        )}
         <div className={titlebarTabInnerClass}>
           {tab.isModified && (
             <span className={titlebarTabDotClass}>{"\u25CF"}</span>
           )}
+          {tab.path !== "__new_tab__" && (
+            <span className="studio-tab-icon" aria-hidden="true">
+              {tab.path === "__graph__.view" ? <Waypoints size={14} strokeWidth={1.6} /> : tab.path.endsWith(".canvas") ? <PanelsTopLeft size={14} strokeWidth={1.6} /> : <FileText size={14} strokeWidth={1.6} />}
+            </span>
+          )}
           <span className={titlebarTabTitleClass}>{tab.name}</span>
           <button
+            aria-label={`Close ${tab.name}`}
             className={titlebarTabCloseClass}
             onClick={(event) => {
               event.stopPropagation();
               onClose(tab.id);
             }}
           >
-            <X size={16} />
+            <X size={14} strokeWidth={1.5} />
           </button>
         </div>
       </div>
@@ -319,9 +349,9 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
 });
 
 const titlebarGroupPillClass =
-  "titlebar-group-pill inline-flex h-5 shrink-0 cursor-pointer select-none items-center justify-center self-center rounded border-0 px-1.5 py-0.5 mx-1 ml-1.5 font-sans text-[11px] font-bold shadow-none transition-[transform,filter] duration-120 hover:brightness-115 active:scale-[0.97] pointer-events-auto [-webkit-app-region:no-drag]";
+  "titlebar-group-pill inline-flex h-5 shrink-0 cursor-pointer select-none items-center justify-center rounded-md border px-3 font-sans text-xs font-medium shadow-none transition-colors duration-120 pointer-events-auto [-webkit-app-region:no-drag]";
 const titlebarGroupActiveClass =
-  "active-group outline outline-1 outline-current";
+  "active-group";
 const titlebarGroupNameClass =
   "titlebar-group-name max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap leading-none";
 const groupEditorPopupClass =
@@ -384,6 +414,8 @@ interface TitlebarPluginViewInfo {
 }
 
 interface TitleBarProps {
+  breadcrumb?: string;
+  noteViewMode?: ViewMode;
   theme: Theme;
   onToggleSidebar?: () => void;
   showSidebar?: boolean;
@@ -477,6 +509,7 @@ function TitleBarComponent({
   onToggleBookmarks,
   bookmarksActive = false,
   leftWidth,
+  noteViewMode,
   tabs = [],
   activeTabId,
   onTabSelect,
@@ -522,12 +555,27 @@ function TitleBarComponent({
   const [dragOverTabId, setDragOverTabId] = React.useState<string | null>(null);
   const [dragDirection, setDragDirection] = React.useState<'left' | 'right' | null>(null);
   const [closingTabIds, setClosingTabIds] = React.useState<Set<string>>(new Set());
+  const [pendingTabId, setPendingTabId] = React.useState<string | null>(null);
   const closeTimersRef = React.useRef<Map<string, number>>(new Map());
   const [tabContextMenu, setTabContextMenu] = React.useState<{
     x: number;
     y: number;
     tab: Tab;
   } | null>(null);
+
+  const [displayedViewMode, setDisplayedViewMode] = React.useState<ViewMode>(noteViewMode ?? "editor");
+  useEffect(() => { setPendingTabId(null); }, [activeTabId]);
+  const displayedActiveTabId = pendingTabId ?? activeTabId;
+  const activeNotePath = tabs.find(tab => tab.id === activeTabId)?.path;
+  useEffect(() => { setDisplayedViewMode(noteViewMode ?? "editor"); }, [activeTabId, noteViewMode]);
+  useEffect(() => {
+    const handleViewMode = (event: Event) => {
+      const detail = (event as CustomEvent<{ path: string; mode: ViewMode }>).detail;
+      if (detail?.path === activeNotePath) setDisplayedViewMode(detail.mode);
+    };
+    document.addEventListener("studio:note-view-mode", handleViewMode);
+    return () => document.removeEventListener("studio:note-view-mode", handleViewMode);
+  }, [activeNotePath]);
 
   const [groupPopup, setGroupPopup] = React.useState<{
     x: number;
@@ -588,9 +636,10 @@ function TitleBarComponent({
   const activeRightPluginView = rightPluginViews.find((view) => view.viewType === activeRightTab);
 
   const handleTabClick = React.useCallback((tabId: string) => {
-    if (tabId === activeTabId) return;
-    onTabSelect?.(tabId);
-  }, [activeTabId, onTabSelect]);
+    if (tabId === displayedActiveTabId || !onTabSelect) return;
+    setPendingTabId(tabId);
+    onTabSelect(tabId);
+  }, [displayedActiveTabId, onTabSelect]);
 
   const handleDragStart = React.useCallback((e: React.DragEvent, tabId: string) => {
     e.dataTransfer.setData("text/plain", tabId);
@@ -695,7 +744,7 @@ function TitleBarComponent({
       className={titlebarClass}
       ref={titlebarRef}
       style={{
-        backgroundColor: "var(--titlebar-background, var(--bg-secondary))"
+        backgroundColor: "var(--bg-primary)"
       }}
       onDoubleClick={(e) => {
         if (
@@ -734,20 +783,6 @@ function TitleBarComponent({
           />
         )}
 
-            {leftPluginViews.map((view) => (
-              <button
-                key={view.viewType}
-                className={`${titlebarActionBtnClass} ${
-                  activeLeftViewType === view.viewType
-                    ? "bg-(--bg-active) !text-(--text-primary)"
-                    : "text-(--text-muted) hover:text-(--text-secondary)"
-                }`}
-                onClick={() => onSelectLeftPluginView?.(view.viewType)}
-                data-tooltip={view.displayText}
-              >
-                <PluginIcon iconId={view.icon} />
-              </button>
-            ))}
             {activeLeftPluginView?.actions?.map((action) => (
               <button
                 key={action.id}
@@ -760,18 +795,26 @@ function TitleBarComponent({
             ))}
       </div>
 
+
       {/* Center: tabs - starts at editor content boundary */}
       <div className={titlebarTabsClass}>
         <div 
           className={titlebarTabScrollClass}
+          role="tablist"
+          aria-label="Open documents"
           ref={tabScrollRef}
         >
-          {renderItems.map((item) => {
+          {renderItems.map((item, index) => {
             if (item.type === "group-header") {
               const { group, tabsCount, isCollapsed } = item;
               return (
-                <div key={item.key} className={titlebarGroupSlotClass}>
-                  <div
+                <div
+                  key={item.key}
+                  className={cx(titlebarGroupSlotClass, !isCollapsed && tabsCount > 0 && "studio-group-has-tabs")}
+                  style={{ "--tab-group-color": group.color } as React.CSSProperties}
+                >
+                  <button
+                    type="button"
                     className={cx(
                       titlebarGroupPillClass,
                       activeGroupId === group.id && titlebarGroupActiveClass,
@@ -799,22 +842,27 @@ function TitleBarComponent({
                       });
                     }}
                     data-tooltip={`Group: ${group.name} (${tabsCount} tabs)`}
+                    aria-label={`${group.name} group, ${tabsCount} tabs`}
+                    aria-expanded={!isCollapsed}
                   >
                     <span className={titlebarGroupNameClass}>
                       {group.name}
                       {group.id === activeGroupId && hasUnsavedChanges ? " *" : ""}
                     </span>
-                  </div>
+                  </button>
                 </div>
               );
             } else {
               const { tab, tabGroup } = item;
-              const isActive = tab.id === activeTabId;
+              const isActive = tab.id === displayedActiveTabId;
+              const nextItem = renderItems[index + 1];
+              const isLastInGroup = Boolean(tabGroup && (nextItem?.type !== "tab" || nextItem.tabGroup?.id !== tabGroup.id));
               return (
                 <TitlebarTabItem
                   key={item.key}
                   tab={tab}
                   tabGroup={tabGroup}
+                  isLastInGroup={isLastInGroup}
                   isActive={isActive}
                   isDropLeft={dragOverTabId === tab.id && dragDirection === "left"}
                   isDropRight={dragOverTabId === tab.id && dragDirection === "right"}
@@ -836,6 +884,7 @@ function TitleBarComponent({
               <button
                 className={titlebarNewTabClass}
                 onClick={() => onNewTab?.()}
+                aria-label="New tab"
                 data-tooltip="New tab"
               >
                 <Plus size={16} strokeWidth={1.5} />
@@ -848,127 +897,20 @@ function TitleBarComponent({
 
       {/* Right: sidebar toggle and right sidebar container */}
       <div className="relative z-[2] flex h-full shrink-0 items-center pointer-events-auto [-webkit-app-region:drag]">
-        {onToggleRightSidebar && (
-          <button
-            className={titlebarActionBtnClass}
-            onClick={onToggleRightSidebar}
-            data-tooltip={showRightSidebar ? "Close right sidebar" : "Open right sidebar"}
-            style={{ marginRight: showRightSidebar ? '8px' : '0' }}
-          >
-            <PanelRight size={20} strokeWidth={1.5} />
-          </button>
-        )}
-
-        {!showRightSidebar && rightPluginViews.length > 0 && setActiveRightTab && (
-          <div className="flex items-center gap-0.5 flex-nowrap mr-2">
-            {rightPluginViews.map((view) => (
-              <button
-                key={view.viewType}
-                className={`${titlebarActionBtnClass} text-(--text-muted) hover:text-(--text-secondary)`}
-                onClick={() => setActiveRightTab(view.viewType)}
-                data-tooltip={view.displayText}
-              >
-                <PluginIcon iconId={view.icon} />
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div
-          className="flex h-full items-center justify-between flex-nowrap overflow-hidden"
-          style={
-            showRightSidebar && rightSidebarWidth
-              ? {
-                  width: `${rightSidebarWidth}px`,
-                  minWidth: `${rightSidebarWidth}px`,
-                  borderLeft: "1px solid var(--border-subtle)",
-                  paddingLeft: "8px",
-                  boxSizing: "border-box",
-                }
-              : {
-                  paddingLeft: "8px",
-                }
-          }
-        >
-          {/* Active Tab Icons (only shown when sidebar is open) */}
-          {showRightSidebar && activeRightTab && setActiveRightTab && (
-            <div className="flex items-center gap-0.5 flex-nowrap flex-shrink min-w-0 overflow-hidden">
-              <button
-                className={`${titlebarActionBtnClass} ${
-                  activeRightTab === "backlinks"
-                    ? "bg-(--bg-active) !text-(--text-primary)"
-                    : "text-(--text-muted) hover:text-(--text-secondary)"
-                }`}
-                onClick={() => setActiveRightTab("backlinks")}
-                data-tooltip="Backlinks"
-              >
-                <BacklinksIcon />
-              </button>
-
-              <button
-                className={`${titlebarActionBtnClass} ${
-                  activeRightTab === "outgoing"
-                    ? "bg-(--bg-active) !text-(--text-primary)"
-                    : "text-(--text-muted) hover:text-(--text-secondary)"
-                }`}
-                onClick={() => setActiveRightTab("outgoing")}
-                data-tooltip="Outgoing links"
-              >
-                <OutgoingIcon />
-              </button>
-
-              <button
-                className={`${titlebarActionBtnClass} ${
-                  activeRightTab === "outline"
-                    ? "bg-(--bg-active) !text-(--text-primary)"
-                    : "text-(--text-muted) hover:text-(--text-secondary)"
-                }`}
-                onClick={() => setActiveRightTab("outline")}
-                data-tooltip="Outline"
-              >
-                <List size={20} strokeWidth={1.5} />
-              </button>
-
-              <button
-                className={`${titlebarActionBtnClass} ${
-                  activeRightTab === "ai"
-                    ? "bg-(--bg-active) !text-(--text-primary)"
-                    : "text-(--text-muted) hover:text-(--text-secondary)"
-                }`}
-                onClick={() => setActiveRightTab("ai")}
-                data-tooltip="AI Assistant"
-              >
-                <Sparkles size={20} strokeWidth={1.5} />
-              </button>
-
-              {rightPluginViews.map((view) => (
-                <button
-                  key={view.viewType}
-                  className={`${titlebarActionBtnClass} ${
-                    activeRightTab === view.viewType
-                      ? "bg-(--bg-active) !text-(--text-primary)"
-                      : "text-(--text-muted) hover:text-(--text-secondary)"
-                  }`}
-                  onClick={() => setActiveRightTab(view.viewType)}
-                  data-tooltip={view.displayText}
-                >
-                  <PluginIcon iconId={view.icon} />
-                </button>
-              ))}
-
-              {activeRightPluginView?.actions?.map((action) => (
-                <button
-                  key={action.id}
-                  className={titlebarActionBtnClass}
-                  onClick={() => triggerPluginAction(action)}
-                  data-tooltip={action.title}
-                >
-                  <PluginIcon iconId={action.icon} />
-                </button>
-              ))}
-            </div>
-          )}
-
+        {activeNotePath && /\.(md|markdown)$/i.test(activeNotePath) && <button
+          type="button"
+          className={titlebarActionBtnClass}
+          aria-label={displayedViewMode === "editor" ? "Reading view" : "Editing view"}
+          title={displayedViewMode === "editor" ? "Reading view" : "Editing view"}
+          onClick={() => document.dispatchEvent(new CustomEvent("studio:toggle-view-mode"))}
+        >{displayedViewMode === "editor" ? <BookOpen size={19} strokeWidth={1.5} /> : <PenLine size={19} strokeWidth={1.5} />}</button>}
+        {onSearch && <button type="button" className={titlebarActionBtnClass} aria-label="Search notes" title="Search notes" onClick={onSearch}><Search size={20} strokeWidth={1.5} /></button>}
+        <button type="button" className={titlebarActionBtnClass} aria-label="Document menu" title="Document menu" onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          document.dispatchEvent(new CustomEvent("editor:format", { detail: { command: "more", anchor: { x: rect.right, y: rect.bottom } } }));
+        }}><MoreHorizontal size={20} /></button>
+        <div className="flex h-full items-center justify-between flex-nowrap overflow-hidden pl-2">
+          {showRightSidebar && activeRightPluginView?.actions?.map(action => <button key={action.id} type="button" className={titlebarActionBtnClass} aria-label={action.title} title={action.title} onClick={() => triggerPluginAction(action)}><PluginIcon iconId={action.icon} /></button>)}
           {/* Spacer if sidebar is open, to push avatars/controls to the right */}
           <div className="flex-1" />
 

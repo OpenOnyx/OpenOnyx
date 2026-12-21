@@ -25,6 +25,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type { NoteComment, CommentReply } from "../../types/comments";
 import { formatRelativeTime } from "../../utils/commentsStore";
+import { getCommentDisplayText } from "../../utils/comment-anchors";
 
 interface CommentInputBoxProps {
   initialValue?: string;
@@ -265,8 +266,8 @@ export const CommentInputBox: React.FC<CommentInputBoxProps> = ({
   }, [autoFocus, initialValue]);
 
   const handleSubmit = () => {
-    const cleanHtml = sanitizeCommentHtml(html).trim();
-    const plainText = inputRef.current?.innerText.trim() || "";
+    const cleanHtml = sanitizeCommentHtml(inputRef.current?.innerHTML || html).trim();
+    const plainText = plainTextFromHtml(cleanHtml);
     if (plainText || image) {
       onSubmit(cleanHtml, image || undefined);
       setHtml("");
@@ -516,6 +517,9 @@ export const CommentCard: React.FC<CommentCardProps> = ({
   const [showActions, setShowActions] = useState(false);
   const replyInputRef = useRef<HTMLDivElement>(null);
   const parsedComment = getCommentImage(comment);
+  const selectedQuote = !parsedComment.text && !parsedComment.image
+    ? getCommentDisplayText(comment.selectedText || "").slice(0, 180)
+    : "";
   const replyCount = comment.replies?.length || 0;
   const commentBlockCount = parsedComment.text.match(/<(?:p|div|br|li)\b/gi)?.length || 0;
   const hasCollapsibleDetail = Boolean(
@@ -539,7 +543,7 @@ export const CommentCard: React.FC<CommentCardProps> = ({
   }, [comment.id, defaultCollapsed]);
 
   const handleSendReply = () => {
-    const cleanHtml = sanitizeCommentHtml(replyHtml).trim();
+    const cleanHtml = sanitizeCommentHtml(replyInputRef.current?.innerHTML || replyHtml).trim();
     if ((plainTextFromHtml(cleanHtml) || replyImage) && onReply) {
       onReply(cleanHtml, replyImage || undefined);
       setReplyHtml("");
@@ -682,6 +686,10 @@ export const CommentCard: React.FC<CommentCardProps> = ({
           text={parsedComment.text}
           className={`mt-1 break-words text-[13px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap [&_p]:m-0 [&_p+p]:mt-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 ${isCollapsed ? "cm-comment-collapsed-body max-h-[42px] overflow-hidden" : ""}`}
         />
+      ) : selectedQuote ? (
+        <div className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+          <span className="font-medium">Commented text:</span> {selectedQuote}
+        </div>
       ) : null}
 
       {hasCollapsibleDetail ? (

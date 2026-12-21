@@ -10,6 +10,11 @@
  * - Link autocomplete when typing [[
  */
 
+import { positionAdjacentPopover, positionSelectionPopover } from "../../utils/selectionPopover";
+import { extractMarkdownHeadings } from "../../utils/markdownHeadings";
+import { createEditorScrollTracker } from "../../utils/editorScroll";
+import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
+import { FormattingToolbar } from "../layout/FormattingToolbar";
 import { AppResourcePicker } from "../apps/AppResourcePicker";
 import { connectedResourceApps, type ConnectedResourceApp } from "../../utils/resourceBrowserRegistry";
 import { GithubIssueAction } from "../apps/GithubIssueAction";
@@ -39,7 +44,10 @@ import {
 } from "../../utils/commentsStore";
 import type { NoteComment, PendingComment } from "../../types/comments";
 import { normalizeCommentAnchors, resolveCommentSourceRange } from "../../utils/comment-anchors";
-import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection } from "@codemirror/state";
+import { estimatePreviewSourceOffset, resolveInlineAISelection } from "../../utils/inline-ai-selection";
+import { computeInlineAIDiff, getInlineAIReviewSegments } from "../../utils/inline-ai-diff";
+import { cleanInlineAIResponse } from "../../utils/inline-ai-response";
+import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection, type Range as CMRange, type Text } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -64,7 +72,10 @@ import { syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/lang
 import { tags as t } from "@lezer/highlight";
 import { Tab, ViewMode } from "../../types";
 import { MarkdownPreview } from "./MarkdownPreview";
-import { marked } from "marked";
+import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
+import { Marked, marked } from "marked";
+import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
+import { observeEditorGutterAlignment } from "../../utils/editorGutterAlignment";
 import { SearchReplace } from "./SearchReplace";
 import { getDisplayDomain } from "../../utils/urlHelper";
 import {
@@ -87,6 +98,7 @@ import {
 } from "../../utils/linkAutocomplete";
 import { headingFold, foldTheme } from "../../utils/headingFold";
 import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
+import { getWarmedImageSize, recordWarmedImageSize, warmNoteImages } from "../../utils/mediaWarmup";
 import { vimCompartment, toggleVimMode } from "../../editor/vimExtension";
 import { type LinkType } from "../ai/SuggestionBanner";
 import type { EnrichedSuggestion } from "../../utils/suggestion-enrichment";
@@ -94,7 +106,7 @@ import type { CollabOperation, CursorPresence } from "../../utils/collabOperatio
 import { extractOperations } from "../../utils/collabOperations";
 import { remoteCursorsExtension, setCursorsEffect } from "../../utils/remoteCursorsPlugin";
 import { authManager } from "../../lib/auth";
-import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError } from "../../utils/ai-settings";
+import { loadAIConfig, loadSettingsAsync, getBaseUrl, getProviderHeaders, parseProviderError, fetchProvider } from "../../utils/ai-settings";
 import type { AppSettings } from "../settings/SettingsPage";
 
 const validPluginEditorExtensionCache = new WeakMap<object, boolean>();
@@ -263,10 +275,25 @@ const editorLightboxCloseClass =
 const editorLightboxImageClass =
   "h-auto max-h-[min(82vh,820px)] w-auto max-w-[min(88vw,1120px)] rounded-[var(--radius-md)] object-contain";
 
+interface CachedEditorState {
+  state: EditorState;
+  settings?: AppSettings;
+  readOnly: boolean;
+}
+
+interface CachedEditorView {
+  view: EditorView;
+  editor: ObsidianEditor;
+  settings?: AppSettings;
+  readOnly: boolean;
+  dispose: () => void;
+}
+
 interface EditorProps {
   tabs: Tab[];
   availableNotes?: { name: string; path: string }[];
   activeTabId: string;
+  documentPath?: string;
   content: string;
   viewMode: ViewMode;
   specialContent?: React.ReactNode;
@@ -300,7 +327,7 @@ interface EditorProps {
   /** The local client ID, used to tag extracted operations. */
   localClientId?: string;
   /** Called when the CodeMirror EditorView is created or destroyed. */
-  onEditorViewReady?: (view: import("@codemirror/view").EditorView | null) => void;
+  onEditorViewReady?: (view: import("@codemirror/view").EditorView | null, path?: string) => void;
   getViewState?: (path: string) => { scroll?: number; cursor?: number } | undefined;
   onViewStateChange?: (path: string, state: { scroll?: number; cursor?: number }) => void;
   readOnly?: boolean;
@@ -331,10 +358,10 @@ function getEditorSettingsExtensions(settings?: AppSettings) {
         overflowX: settings?.wordWrap === false ? "auto" : "hidden",
       },
       ".cm-line": {
-        borderLeft:
+        boxShadow:
           settings?.indentationGuides === false
             ? "none"
-            : "1px solid var(--indentation-guide-color, var(--border-subtle))",
+            : "inset 1px 0 var(--indentation-guide-color, var(--border-subtle))",
       },
     }),
   ];
@@ -683,9 +710,12 @@ function parseMarkdownImage(
   markdown: string,
   from: number,
   to: number,
+  globalMatch?: RegExpExecArray,
 ): MarkdownImageMatch | null {
   // Standard markdown image: ![alt](src "title")
-  const stdMatch = markdown.match(MARKDOWN_IMAGE_SINGLE_REGEX);
+  const stdMatch = globalMatch?.[2]
+    ? [markdown, globalMatch[1], globalMatch[2], globalMatch[3]]
+    : markdown.match(MARKDOWN_IMAGE_SINGLE_REGEX);
   if (stdMatch) {
     let [, alt, src, title] = stdMatch;
     if (src.startsWith("<") && src.endsWith(">")) {
@@ -706,7 +736,9 @@ function parseMarkdownImage(
   }
 
   // Wiki embed image: ![[filename.png]] or ![[filename.png|400]] or ![[filename.png|400x300]]
-  const wikiMatch = markdown.match(/^!\[\[([^\n\]|]+)(?:\|([^\n\]]+))?\]\]$/);
+  const wikiMatch = globalMatch?.[4]
+    ? [markdown, globalMatch[4], globalMatch[5]]
+    : markdown.match(/^!\[\[([^\n\]|]+)(?:\|([^\n\]]+))?\]\]$/);
   if (wikiMatch) {
     const [, rawSrc, rawOpt] = wikiMatch;
     let src = rawSrc.trim();
@@ -797,6 +829,10 @@ class MarkdownImageWidget extends WidgetType {
     return 240;
   }
 
+  get imageSrc(): string {
+    return this.image.src;
+  }
+
   eq(other: MarkdownImageWidget): boolean {
     return (
       this.image.alt === other.image.alt &&
@@ -831,7 +867,6 @@ class MarkdownImageWidget extends WidgetType {
     root.dataset.ox = String(this.image.offsetX);
     root.dataset.oy = String(this.image.offsetY);
     root.dataset.alt = this.image.alt;
-    root.dataset.src = this.image.src;
 
     const stage = document.createElement("div");
     stage.className = "cm-image-widget-stage";
@@ -840,38 +875,73 @@ class MarkdownImageWidget extends WidgetType {
       stage.style.width = "100%";
     } else {
       stage.style.maxWidth = "100%";
-      stage.style.width = "auto";
+      stage.style.width = "fit-content";
     }
     root.appendChild(stage);
 
     const img = document.createElement("img");
     img.className = "cm-image-widget-image";
-    img.src = resolveVaultImageSrc(this.image.src);
+    img.loading = "eager";
+    img.decoding = "async";
+    const resolvedSrc = resolveVaultImageSrc(this.image.src);
+    const warmedSize = getWarmedImageSize(resolvedSrc);
+    if (warmedSize) {
+      img.width = warmedSize.width;
+      img.height = warmedSize.height;
+    }
+    img.src = resolvedSrc;
     img.alt = this.image.alt || "Image";
 
     const widthLabel = document.createElement("span");
     widthLabel.className = "cm-image-widget-width";
-    widthLabel.textContent = this.image.width ? `${Math.round(this.image.width)}px` : "auto";
+    widthLabel.textContent = this.image.width
+      ? `${Math.round(this.image.width)}px`
+      : warmedSize
+        ? `${warmedSize.width}px`
+        : "auto";
 
+    let observesSize = false;
+    let lastMeasuredWidth = warmedSize ? img.getBoundingClientRect().width : 0;
+    let lastMeasuredHeight = warmedSize ? img.getBoundingClientRect().height : 0;
     img.addEventListener("load", () => {
+      if (img.naturalWidth && img.naturalHeight) {
+        recordWarmedImageSize(resolvedSrc, img.naturalWidth, img.naturalHeight);
+      }
       if (!this.image.width && widthLabel && img.naturalWidth) {
         widthLabel.textContent = `${img.naturalWidth}px`;
       }
-      if (this.view) {
-        try { this.view.requestMeasure(); } catch { }
+      if (!observesSize) {
+        const view = this.view || EditorView.findFromDOM(root.closest(".cm-editor") || root);
+        try { view?.requestMeasure(); } catch { }
       }
     });
     applyWidgetImageStyles(img, this.image);
     stage.appendChild(img);
 
+    const resizeHandle = document.createElement("button");
+    resizeHandle.className = "cm-image-widget-resize";
+    resizeHandle.type = "button";
+    resizeHandle.dataset.resizeEdge = "right";
+    resizeHandle.title = "Drag to resize image";
+    resizeHandle.setAttribute("aria-label", "Resize image. Use left and right arrow keys to adjust width.");
+    stage.appendChild(resizeHandle);
+
     try {
-      const ro = new ResizeObserver(() => {
-        if (this.view) {
-          try { this.view.requestMeasure(); } catch { }
+      const ro = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (rect && rect.width === lastMeasuredWidth && rect.height === lastMeasuredHeight) {
+          return;
         }
+        if (rect) {
+          lastMeasuredWidth = rect.width;
+          lastMeasuredHeight = rect.height;
+        }
+        const view = this.view || EditorView.findFromDOM(root.closest(".cm-editor") || root);
+        try { view?.requestMeasure(); } catch { }
       });
       ro.observe(img);
       (root as any).__resizeObserver = ro;
+      observesSize = true;
     } catch { }
 
     const metaRow = document.createElement("div");
@@ -904,7 +974,71 @@ class MarkdownImageWidget extends WidgetType {
   }
 }
 
-function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
+function imageDecorationsForLines(doc: Text, firstLine: number, lastLine: number): CMRange<Decoration>[] {
+  const decorations: CMRange<Decoration>[] = [];
+  for (let number = firstLine; number <= lastLine; number++) {
+    const line = doc.line(number);
+    if (!line.text.includes("![")) continue;
+    const regex = new RegExp(MARKDOWN_IMAGE_GLOBAL_REGEX.source, "g");
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(line.text)) !== null) {
+      const from = line.from + match.index;
+      const to = from + match[0].length;
+      const parsed = parseMarkdownImage(match[0], from, to, match);
+      if (parsed) decorations.push(Decoration.replace({ widget: new MarkdownImageWidget(parsed) }).range(from, to));
+    }
+  }
+  return decorations;
+}
+
+// State decorations collapse long inline data URIs before CodeMirror computes
+// viewport gaps. View-plugin decorations can miss images longer than a viewport.
+const imageDecorationField = StateField.define<DecorationSet>({
+  create(state) {
+    return Decoration.set(imageDecorationsForLines(state.doc, 1, state.doc.lines), true);
+  },
+  update(decorations, transaction) {
+    if (!transaction.docChanged) return decorations;
+    const doc = transaction.state.doc;
+    const changedLines: Array<{ first: number; last: number }> = [];
+    transaction.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      changedLines.push({ first: doc.lineAt(fromB).number, last: doc.lineAt(toB).number });
+    });
+    changedLines.sort((a, b) => a.first - b.first);
+    const mergedLines: Array<{ first: number; last: number }> = [];
+    for (const range of changedLines) {
+      const previous = mergedLines[mergedLines.length - 1];
+      if (previous && range.first <= previous.last + 1) previous.last = Math.max(previous.last, range.last);
+      else mergedLines.push({ ...range });
+    }
+    const affected = mergedLines.map(({ first, last }) => ({ from: doc.line(first).from, to: doc.line(last).to }));
+    const added = mergedLines.flatMap(({ first, last }) => imageDecorationsForLines(doc, first, last));
+    added.sort((a, b) => a.from - b.from);
+    return decorations.map(transaction.changes).update({
+      filter: (from, to) => !affected.some(range => from <= range.to && to >= range.from),
+      add: added,
+    });
+  },
+  provide: field => EditorView.decorations.from(field),
+});
+
+function warmEditorImages(view: EditorView): () => void {
+  const sources: Array<string | HTMLImageElement> = Array.from(
+    view.dom.querySelectorAll<HTMLImageElement>(".cm-image-widget-image"),
+  );
+  let offscreenSources = 0;
+  view.state.field(imageDecorationField).between(view.viewport.to, view.state.doc.length, (_from, _to, decoration) => {
+    if (offscreenSources >= 2) return;
+    const widget = decoration.spec.widget;
+    if (widget instanceof MarkdownImageWidget) {
+      sources.push(resolveVaultImageSrc(widget.imageSrc));
+      offscreenSources++;
+    }
+  });
+  return warmNoteImages(sources);
+}
+
+export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
   let activeDragCleanup: (() => void) | null = null;
 
   const getWidgetRange = (view: EditorView, widgetEl: HTMLElement): { from: number; to: number } | null => {
@@ -947,57 +1081,13 @@ function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
     document.body.style.cursor = "default";
   };
 
-  return ViewPlugin.fromClass(
+  return [imageDecorationField, ViewPlugin.fromClass(
     class {
-      decorations: DecorationSet;
-
-      constructor(view: EditorView) {
-        this.decorations = this.buildDecorations(view);
-      }
-
-      update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) {
-          this.decorations = this.buildDecorations(update.view);
-        }
-      }
-
       destroy() {
         cleanupDrag();
       }
-
-      buildDecorations(view: EditorView): DecorationSet {
-        const decorations: any[] = [];
-        const doc = view.state.doc;
-
-        for (const { from, to } of view.visibleRanges) {
-          const startLine = doc.lineAt(from).number;
-          const endLine = doc.lineAt(to).number;
-
-          for (let i = startLine; i <= endLine; i++) {
-            const line = doc.line(i);
-            const regex = new RegExp(MARKDOWN_IMAGE_GLOBAL_REGEX.source, "g");
-            let match: RegExpExecArray | null;
-
-            while ((match = regex.exec(line.text)) !== null) {
-              const fromPos = line.from + match.index;
-              const toPos = fromPos + match[0].length;
-              const parsed = parseMarkdownImage(match[0], fromPos, toPos);
-              if (!parsed) continue;
-
-              decorations.push(
-                Decoration.replace({
-                  widget: new MarkdownImageWidget(parsed, view),
-                }).range(fromPos, toPos),
-              );
-            }
-          }
-        }
-
-        return Decoration.set(decorations, true);
-      }
     },
     {
-      decorations: (v) => v.decorations,
       eventHandlers: {
         mousedown: (e: MouseEvent, view: EditorView) => {
           const target = e.target as HTMLElement;
@@ -1048,10 +1138,11 @@ function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
           if (!stage) return;
 
           const rect = imageEl.getBoundingClientRect();
-          const edgeThreshold = 10;
+          const edgeThreshold = 14;
+          const resizeHandle = !!target.closest(".cm-image-widget-resize");
           const nearLeft = Math.abs(e.clientX - rect.left) <= edgeThreshold;
           const nearRight = Math.abs(rect.right - e.clientX) <= edgeThreshold;
-          const isResizeFromEdge = nearLeft || nearRight;
+          const isResizeFromEdge = resizeHandle || nearLeft || nearRight;
           const isImageSurface = !!target.closest(".cm-image-widget-stage");
 
           const startX = e.clientX;
@@ -1063,7 +1154,7 @@ function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
           const startOx = parsed.offsetX;
           const startOy = parsed.offsetY;
           const maxWidth = getMaxRenderableWidth(view);
-          const resizeDirection = nearLeft ? -1 : 1;
+          const resizeDirection = !resizeHandle && nearLeft ? -1 : 1;
           let moved = false;
 
           const onMove = (event: MouseEvent) => {
@@ -1122,7 +1213,7 @@ function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
             activeDragCleanup = null;
 
             if (!moved) {
-              if (isImageSurface) {
+              if (isImageSurface && !resizeHandle) {
                 onOpenLightbox(parsed.src, parsed.alt || "Image");
               }
               return;
@@ -1167,6 +1258,26 @@ function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
           window.addEventListener("mouseup", onUp);
         },
 
+        keydown: (e: KeyboardEvent, view: EditorView) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          const target = e.target as HTMLElement;
+          const handle = target.closest(".cm-image-widget-resize");
+          const widget = handle?.closest(".cm-image-widget") as HTMLElement | null;
+          if (!widget) return;
+          const range = getWidgetRange(view, widget);
+          if (!range) return;
+          const parsed = parseMarkdownImage(view.state.doc.sliceString(range.from, range.to), range.from, range.to);
+          if (!parsed) return;
+          const imageEl = widget.querySelector<HTMLImageElement>(".cm-image-widget-image");
+          const currentWidth = parsed.width ?? Math.round(imageEl?.getBoundingClientRect().width || 420);
+          const step = e.shiftKey ? 50 : 10;
+          const nextWidth = clampWidth(currentWidth + (e.key === "ArrowRight" ? step : -step), getMaxRenderableWidth(view));
+          const replacement = buildMarkdownImage(parsed.alt, parsed.src, nextWidth, parsed.crop, parsed.offsetX, parsed.offsetY);
+          e.preventDefault();
+          e.stopPropagation();
+          view.dispatch({ changes: { from: range.from, to: range.to, insert: replacement } });
+        },
+
         mousemove: (e: MouseEvent) => {
           const target = e.target as HTMLElement;
           const widget = target.closest(
@@ -1203,7 +1314,7 @@ function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
         },
       },
     },
-  );
+  )];
 }
 
 const markdownHighlightStyle = HighlightStyle.define([
@@ -1260,10 +1371,22 @@ const markdownHighlightStyle = HighlightStyle.define([
 ]);
 
 class EmptyInlineWidget extends WidgetType {
+  eq(): boolean { return true; }
+
   toDOM(): HTMLElement {
     const span = document.createElement("span");
     span.className = "cm-live-hidden-mark";
     return span;
+  }
+}
+
+class HorizontalRuleWidget extends WidgetType {
+  eq(): boolean { return true; }
+
+  toDOM(): HTMLElement {
+    const rule = document.createElement("hr");
+    rule.className = "cm-live-horizontal-rule";
+    return rule;
   }
 }
 
@@ -1296,13 +1419,23 @@ class CheckboxWidget extends WidgetType {
     return this.checked === other.checked;
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const input = document.createElement("input");
     input.type = "checkbox";
     input.checked = this.checked;
-    input.tabIndex = -1;
     input.className = "cm-live-task-checkbox";
-    input.setAttribute("aria-hidden", "true");
+    input.setAttribute("aria-label", this.checked ? "Mark task incomplete" : "Mark task complete");
+    input.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const pos = view.posAtDOM(input);
+      const line = view.state.doc.lineAt(pos);
+      const marker = /\[[ xX]\]/.exec(line.text);
+      if (!marker) return;
+      const from = line.from + marker.index + 1;
+      view.dispatch({ changes: { from, to: from + 1, insert: this.checked ? " " : "x" }, userEvent: "input" });
+      view.focus();
+    });
     return input;
   }
 }
@@ -1376,6 +1509,15 @@ class MarkdownCalloutWidget extends WidgetType {
         contentDiv.textContent = this.body;
       }
       div.appendChild(contentDiv);
+      if (this.body.includes("$")) {
+        void loadMarkdownMath().then(markedKatex => {
+          if (!view.dom.contains(div)) return;
+          const parser = new Marked({ breaks: true });
+          parser.use(markedKatex({ throwOnError: false, strict: false }));
+          contentDiv.innerHTML = parser.parse(this.body, { async: false }) as string;
+          view.requestMeasure();
+        }).catch(error => console.warn("Could not render callout math:", error));
+      }
     }
 
     div.addEventListener("mousedown", (e) => {
@@ -1516,6 +1658,8 @@ class MarkdownTableWidget extends WidgetType {
     const separatorIndex = parsedRows.findIndex((cells) =>
       cells.every((cell) => /^:?-+:?$/.test(cell.trim())),
     );
+    const alignments = (parsedRows[separatorIndex] || []).map((cell) =>
+      cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : "");
     const rawHeaderRows = separatorIndex > 0 ? parsedRows.slice(0, separatorIndex) : [];
     const columnCount = Math.max(1, rawHeaderRows[0]?.length || parsedRows[0]?.length || 1);
     const normalizeCells = (cells: string[], fill = "") => {
@@ -1551,8 +1695,9 @@ class MarkdownTableWidget extends WidgetType {
         const tr = document.createElement("tr");
         thead.appendChild(tr);
         const rowComments = getCommentsForRow(this.startLine + rIdx, row);
-        for (const cell of row) {
+        for (const [column, cell] of row.entries()) {
           const th = document.createElement("th");
+          th.style.textAlign = alignments[column] || "";
           renderTableCellMarkdown(th, cell, rowComments, this.activeCommentId);
           tr.appendChild(th);
           setupEditableCell(th, view, saveTable, wrapper);
@@ -1567,8 +1712,9 @@ class MarkdownTableWidget extends WidgetType {
       tbody.appendChild(tr);
       const docLineForBodyRow = this.startLine + (separatorIndex >= 0 ? separatorIndex + 1 : 0) + rIdx;
       const rowComments = getCommentsForRow(docLineForBodyRow, row);
-      for (const cell of row) {
+      for (const [column, cell] of row.entries()) {
         const td = document.createElement("td");
+        td.style.textAlign = alignments[column] || "";
         renderTableCellMarkdown(td, cell, rowComments, this.activeCommentId);
         tr.appendChild(td);
         setupEditableCell(td, view, saveTable, wrapper);
@@ -1791,7 +1937,11 @@ function serializeTableDOMToMarkdown(tableEl: HTMLTableElement): string {
     });
   }
   const columnCount = rows[0]?.length || tableEl.querySelector("tbody tr")?.querySelectorAll("td").length || 1;
-  const separatorRow = Array.from({ length: columnCount }, () => "---");
+  const headers = tableEl.querySelectorAll<HTMLTableCellElement>("thead tr:first-child th");
+  const separatorRow = Array.from({ length: columnCount }, (_, index) => {
+    const alignment = headers[index]?.style.textAlign;
+    return alignment === "center" ? ":---:" : alignment === "right" ? "---:" : alignment === "left" ? ":---" : "---";
+  });
   rows.push(separatorRow);
   const tbody = tableEl.querySelector("tbody");
   if (tbody) {
@@ -2235,10 +2385,64 @@ function addInactiveInlineHTMLDecorations(
   }
 }
 
+function classifyPreviousBlock(
+  doc: Text,
+  lineNumber: number,
+  activeLinesSet: ReadonlySet<number>,
+): "p" | "h1" | null {
+  if (
+    lineNumber > 1 &&
+    doc.line(lineNumber - 1).text.trim() === "" &&
+    activeLinesSet.has(lineNumber - 1)
+  ) {
+    return null;
+  }
+  const minLine = Math.max(1, lineNumber - 6);
+  for (let ln = lineNumber - 1; ln >= minLine; ln--) {
+    const text = doc.line(ln).text;
+    if (text.trim() === "") continue;
+    if (/^[ \t]*(?:<[a-zA-Z]+[^>]*>)?#\s/.test(text)) return "h1";
+    if (
+      /^[ \t]*(?:<[a-zA-Z]+[^>]*>)?#{2,6}\s/.test(text) ||
+      /^\s*```/.test(text) ||
+      /^\s*(?:[-*+]\s|\d+[.)]\s|>|\|)/.test(text) ||
+      /^(?:-{3,}|\*{3,}|_{3,})$/.test(text.trim()) ||
+      text.includes("![")
+    ) {
+      return null;
+    }
+    return "p";
+  }
+  return null;
+}
+
+function computeListIndentDepth(
+  doc: Text,
+  lineNumber: number,
+  currentIndent: number,
+): number {
+  if (currentIndent <= 0) return 0;
+  const levels = new Set<number>();
+  const minLine = Math.max(1, lineNumber - 64);
+  for (let ln = lineNumber - 1; ln >= minLine; ln--) {
+    const text = doc.line(ln).text;
+    if (!/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(text)) break;
+    const indentText = text.match(/^\s*/)?.[0] || "";
+    const width = indentText.replace(/\t/g, "    ").length;
+    if (width < currentIndent) levels.add(width);
+  }
+  return Math.min(6, Math.max(1, levels.size));
+}
+
 function addInactiveBlockPreviewDecorations(
   decorations: any[],
+  doc: Text,
+  lineNumber: number,
   lineFrom: number,
   lineText: string,
+  previousLineText: string,
+  nextLineText: string,
+  prevBlockKind: "p" | "h1" | null,
 ) {
   const indentText = lineText.match(/^\s*/)?.[0] || "";
   const indent = indentText.replace(/\t/g, "    ").length;
@@ -2253,6 +2457,8 @@ function addInactiveBlockPreviewDecorations(
     const offset = tagMatch ? tagMatch[0].length : listMatch[1].length;
     const markerFrom = lineFrom + offset;
     const markerTo = markerFrom + listMatch[2].length;
+    const depth = computeListIndentDepth(doc, lineNumber, indent);
+    const isOrdered = /^\d/.test(listMatch[2]);
 
     const checkbox = listMatch[3];
     if (checkbox) {
@@ -2266,20 +2472,25 @@ function addInactiveBlockPreviewDecorations(
         new CheckboxWidget(/\[[xX]\]/.test(checkbox)),
       );
     } else {
-      const markerText = /^\d/.test(listMatch[2]) ? listMatch[2] : "•";
+      const bulletGlyph = depth === 0 ? "•" : depth === 1 ? "◦" : "▪";
+      const markerText = isOrdered ? listMatch[2] : bulletGlyph;
       replaceMarkdownSyntax(
         decorations,
         markerFrom,
-        markerTo,
+        lineFrom + listMatch[0].length,
         new InlineTextWidget(markerText, "cm-live-list-marker"),
       );
     }
 
-    const depth = indent === 0 ? 0 : Math.min(6, Math.floor((indent - 1) / 4) + 1);
+    const isFirstList = !/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(previousLineText);
+    const listKindClass = checkbox
+      ? "cm-live-task-line"
+      : `cm-live-list-line ${isOrdered ? "cm-live-list-ordered" : "cm-live-list-unordered"}`;
+    const afterClass = isFirstList && prevBlockKind === "p" ? " cm-live-after-p" : "";
     decorations.push(
       Decoration.line({
         attributes: {
-          class: `${checkbox ? "cm-live-task-line" : "cm-live-list-line"} cm-live-indent-${depth}`,
+          class: `${listKindClass} cm-live-indent-${depth}${isFirstList ? " cm-live-list-first" : ""}${/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(nextLineText) ? "" : " cm-live-list-last"}${afterClass}`,
         },
       }).range(lineFrom),
     );
@@ -2297,9 +2508,13 @@ function addInactiveBlockPreviewDecorations(
     const offset = tagMatch ? tagMatch[0].length : quoteMatch[1].length;
     hideMarkdownSyntax(decorations, lineFrom + offset, lineFrom + offset + quoteMatch[2].length);
 
+    const isFirstQuote = !/^\s*>/.test(previousLineText);
+    const afterClass = isFirstQuote && prevBlockKind === "p" ? " cm-live-after-p" : "";
     decorations.push(
       Decoration.line({
-        attributes: { class: "cm-live-blockquote-line" },
+        attributes: {
+          class: `cm-live-blockquote-line${isFirstQuote ? " cm-live-blockquote-first" : ""}${/^\s*>/.test(nextLineText) ? "" : " cm-live-blockquote-last"}${afterClass}`,
+        },
       }).range(lineFrom),
     );
   }
@@ -2309,6 +2524,8 @@ function addInactiveBlockPreviewDecorations(
  * Live Preview plugin — hides common Markdown syntax on non-active lines
  * and applies rendered styling while keeping the active line source-visible.
  */
+const refreshLivePreviewAfterDrag = StateEffect.define<null>();
+
 function markdownLivePreviewPlugin() {
   const headingRegex = /^([ \t]*)(?:<[a-zA-Z]+[^>]*>)?(#{1,6})\s/;
   const codeFenceRegex = /^\s*```/;
@@ -2316,19 +2533,38 @@ function markdownLivePreviewPlugin() {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private dragging = false;
+      private readonly startDrag = (event: PointerEvent) => {
+        if (event.button === 0) this.dragging = true;
+      };
+      private readonly endDrag = () => {
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.view.dispatch({ effects: refreshLivePreviewAfterDrag.of(null) });
+      };
 
-      constructor(view: EditorView) {
+      constructor(private readonly view: EditorView) {
         this.decorations = this.buildDecorations(view);
+        view.dom.addEventListener("pointerdown", this.startDrag);
+        window.addEventListener("pointerup", this.endDrag);
+        window.addEventListener("pointercancel", this.endDrag);
+      }
+
+      destroy() {
+        this.view.dom.removeEventListener("pointerdown", this.startDrag);
+        window.removeEventListener("pointerup", this.endDrag);
+        window.removeEventListener("pointercancel", this.endDrag);
       }
 
       update(update: ViewUpdate) {
         if (
           update.docChanged ||
-          update.selectionSet ||
+          (update.selectionSet && !this.dragging) ||
           update.viewportChanged ||
           update.transactions.some((tr) =>
             tr.effects.some(
               (e) =>
+                e.is(refreshLivePreviewAfterDrag) ||
                 e.is(setCommentsEffect) ||
                 e.is(setPendingCommentEffect) ||
                 e.is(setActiveCommentEffect),
@@ -2389,26 +2625,44 @@ function markdownLivePreviewPlugin() {
             const isActive = activeLinesSet.has(i);
 
             if (isFence) {
+              decorations.push(
+                Decoration.line({
+                  attributes: {
+                    class: `cm-live-codeblock-line cm-live-codeblock-fence ${inCodeBlock ? "cm-live-codeblock-last" : "cm-live-codeblock-first"}${isActive ? "" : " cm-live-codeblock-fence-hidden"}`,
+                  },
+                }).range(line.from),
+              );
               if (!isActive) {
-                decorations.push(
-                  Decoration.line({
-                    attributes: { class: "cm-live-codeblock-line" },
-                  }).range(line.from),
-                );
+                hideMarkdownSyntax(decorations, line.from, line.to);
               }
               inCodeBlock = !inCodeBlock;
               continue;
             }
 
             if (inCodeBlock) {
-              if (!isActive) {
-                decorations.push(
-                  Decoration.line({
-                    attributes: { class: "cm-live-codeblock-line" },
-                  }).range(line.from),
-                );
-              }
+              decorations.push(
+                Decoration.line({
+                  attributes: { class: "cm-live-codeblock-line" },
+                }).range(line.from),
+              );
               continue;
+            }
+
+            if (line.text.trim() === "") {
+              decorations.push(Decoration.line({ attributes: { class: `cm-live-blank-line${isActive ? " cm-live-blank-active" : ""}` } }).range(line.from));
+              continue;
+            }
+
+            if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line.text.trim()) &&
+              (i === 1 || doc.line(i - 1).text.trim() === "")) {
+              const prevBlock = classifyPreviousBlock(doc, i, activeLinesSet);
+              decorations.push(Decoration.line({ attributes: { class: `cm-live-rule-line${prevBlock === "p" ? " cm-live-after-p" : ""}` } }).range(line.from));
+              decorations.push(Decoration.replace({ widget: new HorizontalRuleWidget() }).range(line.from, line.to));
+              continue;
+            }
+
+            if (line.text.includes("![")) {
+              decorations.push(Decoration.line({ attributes: { class: "cm-live-image-line" } }).range(line.from));
             }
 
             // Callout block detection
@@ -2565,36 +2819,52 @@ function markdownLivePreviewPlugin() {
             if (match) {
               const level = match[2].length;
 
-              if (!isActive) {
-                // Hide the `# ` prefix on non-active heading lines
-                const tagMatch = match[0].match(/^(?:[ \t]*)(?:<[a-zA-Z]+[^>]*>)/);
-                const offset = tagMatch ? tagMatch[0].length : match[1].length;
-                const hashesLength = match[2].length + 1; // plus space
-                hideMarkdownSyntax(decorations, line.from + offset, line.from + offset + hashesLength);
-              }
+              // Live Preview keeps the heading's rendered text aligned even
+              // when this line owns the saved cursor. The source marker stays
+              // in the document and can still be changed via heading actions.
+              const tagMatch = match[0].match(/^(?:[ \t]*)(?:<[a-zA-Z]+[^>]*>)/);
+              const offset = tagMatch ? tagMatch[0].length : match[1].length;
+              const hashesLength = match[2].length + 1;
+              hideMarkdownSyntax(decorations, line.from + offset, line.from + offset + hashesLength);
 
-              // Apply heading font size as a line decoration
-              const sizes = ["2.0em", "1.6em", "1.37em", "1.25em", "1.1em", "1em"];
-              const fontSize = sizes[level - 1] || "1em";
+              const prevKind = level >= 2 ? classifyPreviousBlock(doc, i, activeLinesSet) : null;
+              const afterClass = prevKind === "h1" ? " cm-live-after-h1" : prevKind === "p" ? " cm-live-after-p" : "";
               decorations.push(
                 Decoration.line({
                   attributes: {
-                    style: `font-size: ${fontSize}; line-height: 1.3; font-weight: 700; font-family: var(--font-family); color: var(--editor-heading);`,
-                    class: `cm-heading-${level}`,
+                    class: `cm-heading-${level}${afterClass}`,
                   },
                 }).range(line.from),
               );
             }
 
-            if (!isActive) {
-              addInactiveBlockPreviewDecorations(
-                decorations,
-                line.from,
-                line.text,
-              );
-              addInactiveInlinePreviewDecorations(decorations, line.from, line.text);
-              addInactiveInlineHTMLDecorations(decorations, line.from, line.text);
+            if (!match && !isFence && !line.text.includes("![") && !/^\s*(?:[-*+]\s|\d+[.)]\s|>\s?|\|)/.test(line.text)) {
+              decorations.push(Decoration.line({ attributes: { class: "cm-live-paragraph-line" } }).range(line.from));
+              const nextLine = i < doc.lines ? doc.line(i + 1).text : "";
+              if (
+                !nextLine.trim() ||
+                headingRegex.test(nextLine) ||
+                codeFenceRegex.test(nextLine) ||
+                /^\s*(?:[-*+]\s|\d+[.)]\s|>|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(nextLine)
+              ) {
+                decorations.push(Decoration.line({ attributes: { class: "cm-live-paragraph-end" } }).range(line.from));
+              }
             }
+
+            // Keep rendered formatting in place as the cursor moves. The
+            // Markdown source remains in EditorState for editing and undo.
+            addInactiveBlockPreviewDecorations(
+              decorations,
+              doc,
+              i,
+              line.from,
+              line.text,
+              i > 1 ? doc.line(i - 1).text : "",
+              i < doc.lines ? doc.line(i + 1).text : "",
+              classifyPreviousBlock(doc, i, activeLinesSet),
+            );
+            addInactiveInlinePreviewDecorations(decorations, line.from, line.text);
+            addInactiveInlineHTMLDecorations(decorations, line.from, line.text);
           }
         }
 
@@ -3360,6 +3630,12 @@ function buildSuggestionsDecorations(
   state: EditorState,
   options: SuggestionContentStateFieldOptions,
 ): DecorationSet {
+  // Context detection walks the surrounding section (potentially the whole
+  // note). Do not run it on each keystroke/cursor move when no widget is drawn.
+  if (!options.showEndSuggestions ||
+      (options.endSuggestions.length === 0 && options.nextStepSuggestions.length === 0)) {
+    return Decoration.none;
+  }
   const decorations: any[] = [];
   const doc = state.doc;
   const cursorPos = state.selection.main.head;
@@ -3440,7 +3716,7 @@ function buildSuggestionsDecorations(
             options.isClosing || false,
           ),
           side: 1,
-          block: false,
+          block: true,
         }).range(doc.length),
       );
     }
@@ -3460,7 +3736,7 @@ function buildSuggestionsDecorations(
           options.isClosing || false,
         ),
         side: 1,
-        block: false,
+        block: true,
       }).range(doc.length),
     );
   }
@@ -3483,60 +3759,6 @@ function suggestionContentStateField(options: SuggestionContentStateFieldOptions
     provide: (f) => EditorView.decorations.from(f),
   });
 }
-function cleanInlineAIResponse(text: string): string {
-  if (!text) return "";
-  let cleaned = text.trim();
-
-  cleaned = cleaned
-    .replace(/<think>[\s\S]*?<\/think>/gi, "")
-    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
-    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "")
-    .replace(/```(?:analysis|reasoning|thinking)[\s\S]*?```/gi, "")
-    .trim();
-
-  const finalTagMatch = cleaned.match(/<openonyx_final>([\s\S]*?)<\/openonyx_final>/i);
-  if (finalTagMatch?.[1]) {
-    cleaned = finalTagMatch[1].trim();
-  } else {
-    const finalMarkers = [
-      /(?:^|\n)\s*(?:final answer|final output|final result|final|answer|result|rewritten markdown|modified text|expanded text|simplified text)\s*:\s*/gi,
-      /(?:^|\n)\s*now produce final answer\s*:\s*/gi,
-    ];
-    for (const marker of finalMarkers) {
-      const matches = Array.from(cleaned.matchAll(marker));
-      const lastMatch = matches[matches.length - 1];
-      if (lastMatch?.index !== undefined) {
-        cleaned = cleaned.slice(lastMatch.index + lastMatch[0].length).trim();
-      }
-    }
-    cleaned = cleaned.replace(/^(?:just\s+)?(?:the\s+)?(?:rewritten|modified|expanded|simplified)?\s*(?:markdown|text)?\s*:?\s*/i, "").trim();
-  }
-
-  // Strip leading/trailing markdown code block markers if the model wrapped the response
-  if (cleaned.startsWith("```")) {
-    const firstNewline = cleaned.indexOf("\n");
-    if (firstNewline !== -1) {
-      cleaned = cleaned.substring(firstNewline + 1);
-    } else {
-      cleaned = cleaned.substring(3);
-    }
-
-    // Strip trailing code block marker if present
-    if (cleaned.endsWith("```")) {
-      cleaned = cleaned.substring(0, cleaned.length - 3);
-    }
-  }
-
-  // Strip leading and trailing quotes if the model wrapped the response in quotes
-  if (cleaned.startsWith('"') && cleaned.endsWith('"')) {
-    cleaned = cleaned.substring(1, cleaned.length - 1);
-  } else if (cleaned.startsWith("'") && cleaned.endsWith("'")) {
-    cleaned = cleaned.substring(1, cleaned.length - 1);
-  }
-
-  return cleaned.trim();
-}
-
 type InlineAIPreviewSpec = {
   from: number;
   to: number;
@@ -3563,118 +3785,26 @@ class InlineAIInsertWidget extends WidgetType {
   }
 }
 
-type InlineDiffToken = {
-  text: string;
-  start: number;
-  end: number;
-  isSpace: boolean;
-};
-
-function tokenizeInlineDiff(text: string): InlineDiffToken[] {
-  const tokens: InlineDiffToken[] = [];
-  const regex = /(\s+|[^\s]+)/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(text)) !== null) {
-    tokens.push({
-      text: match[0],
-      start: match.index,
-      end: match.index + match[0].length,
-      isSpace: /^\s+$/.test(match[0]),
-    });
-  }
-
-  return tokens;
-}
-
 function buildInlineAIPreviewDecorations(spec: InlineAIPreviewSpec | null): DecorationSet {
   if (!spec) return Decoration.none;
+  // A CodeMirror inline widget cannot lay out multiple Markdown lines accurately.
+  // The review panel shows exact source changes for those proposals instead.
+  if (spec.before.includes("\n") || spec.after.includes("\n")) return Decoration.none;
   const from = Math.max(0, spec.from);
-  const to = Math.max(from, spec.to);
-  const beforeTokens = tokenizeInlineDiff(spec.before);
-  const afterTokens = tokenizeInlineDiff(spec.after);
   const decorations: any[] = [];
-
-  const dp = Array.from(
-    { length: beforeTokens.length + 1 },
-    () => Array<number>(afterTokens.length + 1).fill(0),
-  );
-
-  for (let i = beforeTokens.length - 1; i >= 0; i--) {
-    for (let j = afterTokens.length - 1; j >= 0; j--) {
-      dp[i][j] = beforeTokens[i].text === afterTokens[j].text
-        ? dp[i + 1][j + 1] + 1
-        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  for (const change of computeInlineAIDiff(spec.before, spec.after)) {
+    const removedFrom = from + change.from;
+    const removedTo = from + change.to;
+    if (removedFrom < removedTo) {
+      decorations.push(Decoration.mark({ class: "cm-inline-ai-removed" }).range(removedFrom, removedTo));
+    }
+    if (change.insert) {
+      decorations.push(Decoration.widget({
+        widget: new InlineAIInsertWidget(change.insert),
+        side: 1,
+      }).range(removedTo));
     }
   }
-
-  const addRemoved = (token: InlineDiffToken) => {
-    if (token.isSpace) return;
-    const rFrom = from + token.start;
-    const rTo = from + token.end;
-    if (rFrom < rTo) {
-      decorations.push(
-        Decoration.mark({ class: "cm-inline-ai-removed" }).range(rFrom, rTo),
-      );
-    }
-  };
-
-  const addInsert = (pos: number, text: string) => {
-    if (!text) return;
-    decorations.push(
-      Decoration.widget({
-        widget: new InlineAIInsertWidget(text),
-        side: -1,
-      }).range(pos),
-    );
-  };
-
-  let i = 0;
-  let j = 0;
-  let pendingInsertPos: number | null = null;
-  let pendingInsertText = "";
-  const flushInsert = () => {
-    if (pendingInsertPos !== null && pendingInsertText) {
-      addInsert(pendingInsertPos, pendingInsertText);
-    }
-    pendingInsertPos = null;
-    pendingInsertText = "";
-  };
-
-  while (i < beforeTokens.length || j < afterTokens.length) {
-    if (
-      i < beforeTokens.length &&
-      j < afterTokens.length &&
-      beforeTokens[i].text === afterTokens[j].text
-    ) {
-      flushInsert();
-      i++;
-      j++;
-      continue;
-    }
-
-    const shouldInsert =
-      j < afterTokens.length &&
-      (i >= beforeTokens.length || dp[i][j + 1] > dp[i + 1][j]);
-
-    if (shouldInsert) {
-      const insertPos = i < beforeTokens.length ? from + beforeTokens[i].start : to;
-      if (pendingInsertPos === null) pendingInsertPos = insertPos;
-      if (pendingInsertPos === insertPos) {
-        pendingInsertText += afterTokens[j].text;
-      } else {
-        flushInsert();
-        pendingInsertPos = insertPos;
-        pendingInsertText = afterTokens[j].text;
-      }
-      j++;
-    } else if (i < beforeTokens.length) {
-      flushInsert();
-      addRemoved(beforeTokens[i]);
-      i++;
-    }
-  }
-  flushInsert();
 
   return Decoration.set(decorations, true);
 }
@@ -3702,9 +3832,10 @@ async function executeInlineAIOperation(
   fullNoteContent?: string,
   noteTitle?: string
 ): Promise<string> {
+  await loadSettingsAsync();
   const config = loadAIConfig();
   if (!config) {
-    throw new Error("No API key configured. Please add one in AI Settings.");
+    throw new Error("Configure an AI provider and model in AI Settings.");
   }
 
   let prompt = "";
@@ -3717,10 +3848,10 @@ Return ONLY the rewritten markdown text. Do not add any introductory or concludi
 Original text to rewrite:
 ${text}`;
   } else if (operation === "expand") {
-    prompt = `You are a professional writing assistant. Expand the exact text provided below by adding useful detail and depth, while maintaining the original tone and intent.
-The original text is in Markdown format. You MUST preserve the exact markdown formatting, headings, bold/italic markup, bullet points, lists, task list checkboxes (e.g., - [ ], - [x]), blockquotes, tables, links, and indentation of the original text.
-Do NOT omit any list syntax or surrounding structure. If the original text starts with a bullet point or checklist, the expanded text MUST start with the exact same prefix.
-Return ONLY the expanded markdown text. Do not add any introductory or concluding text, do not wrap the response in quotation marks, and do not use any emojis.
+    prompt = `Expand the selected Markdown into a concise, useful note. Keep its topic and tone.
+If the selection is only a short title or phrase, write one clear heading followed by 4–6 distinct, specific points with brief explanations. Keep the result under 250 words. If it is already a longer passage, preserve its headings, lists, indentation, and formatting while adding only useful detail; keep the result under twice the original length.
+Use readable Markdown with short paragraphs and bullets only where they help. Do not repeat a heading, bullet, example, or idea. Do not invent named products, facts, or citations. End after the final point.
+Return only the expanded Markdown, with no introduction or commentary.
 
 Original text to expand:
 ${text}`;
@@ -3758,19 +3889,24 @@ INSTRUCTIONS:
   }
 
   const baseUrl = getBaseUrl(config);
-  const finalOnlyPrompt = `${prompt}
+  const finalOnlyPrompt = config.provider === "ollama" ? prompt : `${prompt}
 
 Return the final replacement only inside these exact tags:
 <openonyx_final>
 ...
 </openonyx_final>
 Do not include analysis, reasoning, planning, explanations, labels, or commentary outside those tags.`;
+  const shortExpansion = operation === "expand" && text.trim().split(/\s+/).length <= 12;
   const requestBody: Record<string, unknown> = {
     model: config.modelId,
-    max_tokens: 4096,
-    temperature: 0.3,
+    max_tokens: shortExpansion ? 450 : operation === "expand"
+      ? Math.min(1800, Math.max(500, Math.ceil(text.length / 3) + 300))
+      : operation === "explain" ? 500 : Math.min(2600, Math.max(700, Math.ceil(text.length / 3) + 300)),
+    temperature: operation === "expand" ? 0.2 : 0.3,
     messages: [
-      { role: "system", content: "You are a precise writing assistant inside a local-first markdown editor. Never reveal reasoning, analysis, chain-of-thought, planning, or explanations. Respond only with the final requested replacement text inside <openonyx_final> tags, preserving list styles, indentation, headings, tables, and markdown markup exactly." },
+      { role: "system", content: config.provider === "ollama"
+        ? "You are a concise writing assistant in a Markdown editor. Return only the finished Markdown. Never include reasoning, labels, XML tags, or repeated points. Stop after the requested content."
+        : "You are a precise writing assistant inside a local-first markdown editor. Never reveal reasoning, analysis, chain-of-thought, planning, or explanations. Respond only with the final requested replacement text inside <openonyx_final> tags, preserving list styles, indentation, headings, tables, and markdown markup exactly." },
       { role: "user", content: finalOnlyPrompt },
     ],
   };
@@ -3778,7 +3914,7 @@ Do not include analysis, reasoning, planning, explanations, labels, or commentar
     requestBody.include_reasoning = false;
     requestBody.reasoning = { exclude: true };
   }
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
     method: "POST",
     headers: getProviderHeaders(config),
     body: JSON.stringify(requestBody),
@@ -3793,12 +3929,15 @@ Do not include analysis, reasoning, planning, explanations, labels, or commentar
   if (!result) {
     throw new Error("Empty response from AI.");
   }
-  return cleanInlineAIResponse(result);
+  const cleaned = cleanInlineAIResponse(result, operation, text);
+  if (!cleaned) throw new Error("The AI model did not return a usable edit. Try again.");
+  return cleaned;
 }
 
 export function Editor({
   tabs,
   activeTabId,
+  documentPath,
   content,
   viewMode,
   availableNotes,
@@ -3836,7 +3975,7 @@ export function Editor({
   yCollabExtension,
 }: EditorProps) {
   const activeTab = tabs.find((t) => t.id === activeTabId);
-  const activePath = activeTab?.path;
+  const activePath = documentPath ?? activeTab?.path;
 
   const activeTabName = useMemo(() => {
     if (!activeTab || !activeTab.path) return "";
@@ -3871,14 +4010,31 @@ export function Editor({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const viewRef = useRef<EditorView | null>(null);
+  const viewHasUsedCRDTRef = useRef(false);
+  const editorStateCacheRef = useRef<Map<string, CachedEditorState>>(new Map());
+  const editorViewCacheRef = useRef<Map<string, CachedEditorView>>(new Map());
+  const unmountingRef = useRef(false);
+  const onLinkClickRef = useRef(onLinkClick);
+  onLinkClickRef.current = onLinkClick;
   const obsidianEditorRef = useRef<ObsidianEditor | null>(null);
   const contentRef = useRef(content);
+  const onViewModeChangeRef = useRef(onViewModeChange);
+  onViewModeChangeRef.current = onViewModeChange;
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const isFocusedRef = useRef(isFocused);
   isFocusedRef.current = isFocused;
+
+  useEffect(() => {
+    unmountingRef.current = false;
+    return () => {
+      unmountingRef.current = true;
+      for (const cached of editorViewCacheRef.current.values()) cached.dispose();
+      editorViewCacheRef.current.clear();
+    };
+  }, []);
 
   // Tracks the timestamp of the last local (user) edit. Used by the content
   // sync effect to avoid replacing the CM document with stale debounced
@@ -3976,6 +4132,7 @@ export function Editor({
   const yCollabExtensionRef = useRef(yCollabExtension);
   useEffect(() => {
     yCollabExtensionRef.current = yCollabExtension;
+    if (yCollabExtension) viewHasUsedCRDTRef.current = true;
     if (viewRef.current) {
       viewRef.current.dispatch({
         effects: collabCompartmentRef.current.reconfigure(
@@ -4003,6 +4160,7 @@ export function Editor({
   const [hasSectionEnterTrigger, setHasSectionEnterTrigger] = useState(false);
   const [hasFlowTrigger, setHasFlowTrigger] = useState(false);
   const [isNearNoteEnd, setIsNearNoteEnd] = useState(false);
+  const editorScrollTrackerRef = useRef<ReturnType<typeof createEditorScrollTracker> | null>(null);
 
   // Smoothly animated suggestions closing states
   const [renderedNextStepSuggestions, setRenderedNextStepSuggestions] = useState<EnrichedSuggestion[]>([]);
@@ -4150,11 +4308,36 @@ export function Editor({
     }
   }, []);
 
-  const [selectionRange, setSelectionRange] = useState<{ rect: DOMRect; text: string; from: number; to: number } | null>(null);
+  const [selectionRange, setSelectionRange] = useState<{ rect: DOMRect; text: string; from: number; to: number; surface?: "editor" | "preview" } | null>(null);
+  const [isSelecting, setIsSelecting] = useState(false);
+  useEffect(() => {
+    const start = (event: PointerEvent) => { if (containerRef.current?.contains(event.target as Node)) setIsSelecting(true); };
+    const end = () => setIsSelecting(false);
+    document.addEventListener("pointerdown", start);
+    document.addEventListener("pointerup", end);
+    return () => { document.removeEventListener("pointerdown", start); document.removeEventListener("pointerup", end); };
+  }, []);
+  const pendingFormatRef = useRef<{ command: string; from: number; to: number } | null>(null);
+  const selectionRangeRef = useRef(selectionRange);
+  selectionRangeRef.current = selectionRange;
+  useEffect(() => {
+    if (viewMode === "preview" || !pendingFormatRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      const pending = pendingFormatRef.current;
+      const view = viewRef.current;
+      if (!view || !pending) return;
+      pendingFormatRef.current = null;
+      view.dispatch({ selection: { anchor: Math.min(pending.from, view.state.doc.length), head: Math.min(pending.to, view.state.doc.length) } });
+      document.dispatchEvent(new CustomEvent("editor:format", { detail: { command: pending.command } }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewMode, editorMountTick]);
+  const [inlineError, setInlineError] = useState<string | null>(null);
   const [explanation, setExplanation] = useState<string | null>(null);
   const [explanationCoords, setExplanationCoords] = useState<{ x: number; y: number } | null>(null);
   const [isInlineQuerying, setIsInlineQuerying] = useState(false);
   const [showPromptInput, setShowPromptInput] = useState(false);
+  const [askMenuPosition, setAskMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [customPromptText, setCustomPromptText] = useState("");
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [pendingInlineEdit, setPendingInlineEdit] = useState<{
@@ -4182,11 +4365,27 @@ export function Editor({
   }, []);
 
   useEffect(() => {
+    pendingFormatRef.current = null;
+    setSelectionRange(null);
+    setExplanation(null);
+    setInlineError(null);
     setPendingInlineEdit(null);
     viewRef.current?.dispatch({
       effects: setInlineAIPreviewEffect.of(null),
     });
   }, [activePath]);
+
+  useEffect(() => {
+    const capture = () => {
+      if (!isFocusedRef.current) return;
+      const view = viewRef.current;
+      const selected = view?.state.selection.main;
+      const text = selected && !selected.empty ? view!.state.sliceDoc(selected.from, selected.to) : selectionRange?.text || "";
+      document.dispatchEvent(new CustomEvent("studio:selection-context", { detail: text.trim() ? { text, path: activePathRef.current || "" } : null }));
+    };
+    document.addEventListener("studio:capture-selection", capture);
+    return () => document.removeEventListener("studio:capture-selection", capture);
+  }, [selectionRange]);
 
   const handleSelectionChange = useCallback(() => {
     if (isSpecialTab) return;
@@ -4207,10 +4406,11 @@ export function Editor({
       if (pendingInlineEdit) return;
       if (pendingComment) return;
       if (isInputFocused) return;
+      if (viewRef.current && !viewRef.current.state.selection.main.empty && isFocusedRef.current) return;
       const activeEl = document.activeElement;
       if (
         activeEl &&
-        (activeEl.closest(".inline-ai-toolbar") ||
+        (activeEl.closest(".inline-ai-toolbar, .onyx-toolbar, [data-selection-menu]") ||
           activeEl.classList.contains("inline-ai-prompt-input") ||
           activeEl.closest(".cm-comment-input-box") ||
           activeEl.closest(".cm-comments-layer"))
@@ -4230,7 +4430,7 @@ export function Editor({
         const activeEl = document.activeElement;
         if (
           activeEl &&
-          (activeEl.closest(".inline-ai-toolbar") ||
+          (activeEl.closest(".inline-ai-toolbar, .onyx-toolbar, [data-selection-menu]") ||
             activeEl.classList.contains("inline-ai-prompt-input") ||
             activeEl.closest(".cm-comment-input-box") ||
             activeEl.closest(".cm-comments-layer"))
@@ -4305,62 +4505,69 @@ export function Editor({
               to = index + selectedText.length;
             }
           }
-        } else if (previewRef.current?.contains(range.commonAncestorContainer)) {
-          const selectedText = sel.toString().trim();
-          const docString = view.state.doc.toString();
-          const index = docString.indexOf(selectedText);
-          if (index !== -1) {
-            from = index;
-            to = index + selectedText.length;
-          } else {
-            from = view.state.selection.main.from;
-            to = view.state.selection.main.to;
-          }
         }
+      }
+
+      const selectedInPreview = Boolean(previewRef.current?.contains(range.commonAncestorContainer));
+      if (selectedInPreview && previewRef.current) {
+        const before = range.cloneRange();
+        before.selectNodeContents(previewRef.current);
+        before.setEnd(range.startContainer, range.startOffset);
+        const preferredFrom = estimatePreviewSourceOffset(
+          content,
+          before.toString().length,
+          previewRef.current.textContent?.length || 0,
+        );
+        const resolved = resolveInlineAISelection(content, sel.toString(), preferredFrom);
+        from = resolved?.from ?? 0;
+        to = resolved?.to ?? 0;
       }
 
       setSelectionRange({
         rect,
         text: sel.toString(),
         from,
-        to
+        to,
+        surface: selectedInPreview ? "preview" : "editor",
       });
     } catch (e) {
       // Ignore transient selection range errors
     }
-  }, [isSpecialTab, isInputFocused, pendingInlineEdit, pendingComment]);
+  }, [isSpecialTab, isInputFocused, pendingInlineEdit, pendingComment, content]);
 
   const applyPendingInlineEdit = useCallback(() => {
     if (!pendingInlineEdit) return;
     const view = viewRef.current;
-    if (!view) return;
-
-    const doc = view.state.doc.toString();
+    const doc = view?.state.doc.toString() || content;
     let from = pendingInlineEdit.from;
     let to = pendingInlineEdit.to;
     if (doc.slice(from, to) !== pendingInlineEdit.before) {
-      const fallbackIndex = doc.indexOf(pendingInlineEdit.before);
-      if (fallbackIndex === -1) {
+      const resolved = resolveInlineAISelection(doc, pendingInlineEdit.before, from);
+      if (!resolved) {
         alert("The selected text changed before this AI edit was applied. Run the edit again.");
         setPendingInlineEdit(null);
         return;
       }
-      from = fallbackIndex;
-      to = fallbackIndex + pendingInlineEdit.before.length;
+      from = resolved.from;
+      to = resolved.to;
     }
 
-    view.dispatch({
-      changes: { from, to, insert: pendingInlineEdit.after },
-      selection: { anchor: from + pendingInlineEdit.after.length },
-      effects: setInlineAIPreviewEffect.of(null),
-    });
-    view.focus();
+    if (view) {
+      view.dispatch({
+        changes: { from, to, insert: pendingInlineEdit.after },
+        selection: { anchor: from + pendingInlineEdit.after.length },
+        effects: setInlineAIPreviewEffect.of(null),
+      });
+      view.focus();
+    } else {
+      onContentChange(doc.slice(0, from) + pendingInlineEdit.after + doc.slice(to), true, activePathRef.current || undefined);
+    }
     window.getSelection()?.removeAllRanges();
     setPendingInlineEdit(null);
     setSelectionRange(null);
     setShowPromptInput(false);
     setCustomPromptText("");
-  }, [pendingInlineEdit]);
+  }, [pendingInlineEdit, content, onContentChange]);
 
   const discardPendingInlineEdit = useCallback(() => {
     viewRef.current?.dispatch({
@@ -4370,6 +4577,17 @@ export function Editor({
     setShowPromptInput(false);
     setCustomPromptText("");
   }, []);
+
+  useEffect(() => {
+    if (!pendingInlineEdit || viewMode === "preview") return;
+    const view = viewRef.current;
+    if (!view || view.state.doc.sliceString(pendingInlineEdit.from, pendingInlineEdit.to) !== pendingInlineEdit.before) return;
+    view.dispatch({
+      selection: { anchor: pendingInlineEdit.from, head: pendingInlineEdit.to },
+      scrollIntoView: true,
+      effects: setInlineAIPreviewEffect.of(pendingInlineEdit),
+    });
+  }, [pendingInlineEdit, viewMode, editorMountTick]);
 
   useEffect(() => {
     document.addEventListener("selectionchange", handleSelectionChange);
@@ -4701,9 +4919,24 @@ export function Editor({
     customInstruction?: string
   ) => {
     if (!selectionRange) return;
-    const { text } = selectionRange;
+    const selection = selectionRange;
+    const { text } = selection;
+    const isPreviewSelection = selection.surface === "preview" || (viewMode === "preview" && selection.surface !== "editor");
+    const sourceRange = operation === "explain" ? null : isPreviewSelection
+      ? resolveInlineAISelection(content, text, selection.from)
+      : selection.to > selection.from
+        ? { from: selection.from, to: selection.to, sourceText: content.slice(selection.from, selection.to) }
+        : resolveInlineAISelection(content, text, selection.from);
+
+    if (operation !== "explain" && (!sourceRange || readOnly)) {
+      setInlineError(readOnly
+        ? "This note is read-only. Inline AI cannot change it."
+        : "Could not locate the selected text in this note. Select it in Edit mode and try again.");
+      return;
+    }
 
     setIsInlineQuerying(true);
+    setInlineError(null);
     setExplanation(null);
     setExplanationCoords(null);
 
@@ -4711,7 +4944,7 @@ export function Editor({
       const activeTab = tabs.find((t) => t.id === activeTabId);
       const noteTitle = activeTab?.name || activeTab?.path?.split("/").pop()?.replace(".md", "") || "";
       const result = await executeInlineAIOperation(
-        text,
+        sourceRange?.sourceText || text,
         operation,
         customInstruction,
         content || "",
@@ -4720,38 +4953,36 @@ export function Editor({
       if (operation === "explain") {
         setExplanation(result);
         setExplanationCoords({
-          x: selectionRange.rect.left + window.scrollX,
-          y: selectionRange.rect.bottom + window.scrollY + 8
+          x: selection.rect.left + window.scrollX,
+          y: selection.rect.bottom + window.scrollY + 8
         });
       } else {
+        if (activePathRef.current !== activePath) return;
         const view = viewRef.current;
-        if (view) {
+        if (view && view.state.doc.sliceString(sourceRange!.from, sourceRange!.to) === sourceRange!.sourceText) {
           view.dispatch({
             effects: setInlineAIPreviewEffect.of({
-              from: selectionRange.from,
-              to: selectionRange.to,
-              before: text,
+              from: sourceRange!.from,
+              to: sourceRange!.to,
+              before: sourceRange!.sourceText,
               after: result,
             }),
           });
-          setPendingInlineEdit({
-            operation,
-            before: text,
-            after: result,
-            from: selectionRange.from,
-            to: selectionRange.to,
-            rect: selectionRange.rect,
-          });
-        } else {
-          // If in preview or fallback mode, copy rewritten text to clipboard
-          await navigator.clipboard.writeText(result);
-          alert("Rewritten text copied to clipboard (editor view not focused).");
         }
+        setPendingInlineEdit({
+          operation,
+          before: sourceRange!.sourceText,
+          after: result,
+          from: sourceRange!.from,
+          to: sourceRange!.to,
+          rect: selection.rect,
+        });
+        if (viewMode === "preview") onViewModeChange("editor");
         setShowPromptInput(false);
         setCustomPromptText("");
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Inline AI operation failed.");
+      setInlineError(err instanceof Error ? err.message : "Inline AI operation failed.");
     } finally {
       setIsInlineQuerying(false);
     }
@@ -5004,37 +5235,94 @@ export function Editor({
     };
   }, []);
 
+  const previewHeadingLinesRef = useRef<number[]>([]);
+  const previewHeadingElementsRef = useRef<HTMLElement[]>([]);
+  useEffect(() => {
+    previewHeadingLinesRef.current = extractMarkdownHeadings(content).map(heading => heading.line);
+  }, [content]);
+
   useEffect(() => {
     if (isSpecialTab) {
       setIsNearNoteEnd(false);
       return;
     }
 
-    const handleScroll = () => {
-      updateEndSuggestionProximity();
-      if (activePathRef.current && viewRef.current) {
-        onViewStateChangeRef.current?.(activePathRef.current, {
-          scroll: viewRef.current.scrollDOM.scrollTop,
-        });
-      }
+    let scrollFrame = 0;
+    let scrollTarget: HTMLElement | null = null;
+    let lastPublishedLine = 0;
+    const publishLine = (line: number) => {
+      if (!isFocusedRef.current || !activePathRef.current || line === lastPublishedLine) return;
+      lastPublishedLine = line;
+      document.dispatchEvent(new CustomEvent("editor:scroll-line", { detail: { line, path: activePathRef.current } }));
     };
-    const editorScroller = viewRef.current?.scrollDOM as HTMLElement | null;
+    const updatePreviewHeadings = () => {
+      previewHeadingElementsRef.current = Array.from(previewRef.current?.querySelectorAll<HTMLElement>(
+        ".markdown-preview h1, .markdown-preview h2, .markdown-preview h3, .markdown-preview h4, .markdown-preview h5, .markdown-preview h6",
+      ) || []);
+    };
+    const handleScroll = (event: Event) => {
+      scrollTarget = event.currentTarget as HTMLElement;
+      if (scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        const target = scrollTarget;
+        if (!target) return;
+        updateEndSuggestionProximity();
+        if (isFocusedRef.current && activePathRef.current) {
+          let line = 1;
+          if (target === previewRef.current) {
+            const headings = previewHeadingElementsRef.current;
+            let low = 0;
+            let high = headings.length;
+            const threshold = target.scrollTop + 140;
+            while (low < high) {
+              const mid = (low + high) >>> 1;
+              if (headings[mid].offsetTop <= threshold) low = mid + 1;
+              else high = mid;
+            }
+            line = previewHeadingLinesRef.current[Math.max(0, low - 1)] || 1;
+          }
+          publishLine(line);
+        }
+        if (activePathRef.current) {
+          onViewStateChangeRef.current?.(activePathRef.current, {
+            scroll: target.scrollTop,
+          });
+        }
+      });
+    };
+    const editorView = viewRef.current;
     const previewScroller = previewRef.current;
 
-    editorScroller?.addEventListener("scroll", handleScroll, { passive: true });
+    const scrollTracker = editorView ? createEditorScrollTracker(editorView, (position) => {
+      if (viewRef.current !== editorView) return;
+      setIsNearNoteEnd(position.nearEnd);
+      publishLine(position.line);
+      if (activePathRef.current) {
+        onViewStateChangeRef.current?.(activePathRef.current, { scroll: position.scroll });
+      }
+    }, () => viewMode === "split" && isNearScrollEnd(previewScroller)) : undefined;
+    editorScrollTrackerRef.current = scrollTracker || null;
     previewScroller?.addEventListener("scroll", handleScroll, { passive: true });
+    updatePreviewHeadings();
+    const headingObserver = previewScroller ? new MutationObserver(updatePreviewHeadings) : null;
+    if (previewScroller) headingObserver?.observe(previewScroller, { childList: true, subtree: true });
 
     const rafId = window.requestAnimationFrame(updateEndSuggestionProximity);
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      editorScroller?.removeEventListener("scroll", handleScroll);
+      window.cancelAnimationFrame(scrollFrame);
+      headingObserver?.disconnect();
+      scrollTracker?.dispose();
+      if (editorScrollTrackerRef.current === scrollTracker) editorScrollTrackerRef.current = null;
       previewScroller?.removeEventListener("scroll", handleScroll);
     };
   }, [
     activeTabId,
     editorMountTick,
     isSpecialTab,
+    isNearScrollEnd,
     updateEndSuggestionProximity,
     viewMode,
   ]);
@@ -5201,10 +5489,10 @@ export function Editor({
               try {
                 imagePath = await onImagePaste(file);
               } catch (err) {
-                console.error("onImagePaste failed, fallback to data URL:", err);
+                console.error("Could not save pasted image:", err);
               }
             }
-            if (!imagePath) {
+            if (!onImagePaste) {
               imagePath = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(reader.result as string);
@@ -5247,10 +5535,10 @@ export function Editor({
             try {
               imagePath = await onImagePaste(file);
             } catch (err) {
-              console.error("onImagePaste failed, fallback to data URL:", err);
+              console.error("Could not save dropped image:", err);
             }
           }
-          if (!imagePath) {
+          if (!onImagePaste) {
             imagePath = await new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => resolve(reader.result as string);
@@ -5276,20 +5564,19 @@ export function Editor({
     [onImagePaste],
   );
 
-  // Add paste/drop listeners to editor
+  // CodeMirror's domEventHandlers own paste/drop. A second bubbling listener here
+  // inserted the same clipboard image twice.
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
 
-    editor.addEventListener("paste", handlePaste as any);
-    editor.addEventListener("drop", handleDrop as any);
-    editor.addEventListener("dragover", (e) => e.preventDefault());
+    const allowDrop = (event: DragEvent) => event.preventDefault();
+    editor.addEventListener("dragover", allowDrop);
 
     return () => {
-      editor.removeEventListener("paste", handlePaste as any);
-      editor.removeEventListener("drop", handleDrop as any);
+      editor.removeEventListener("dragover", allowDrop);
     };
-  }, [handlePaste, handleDrop]);
+  }, []);
 
   // Read mode image paste listener
   useEffect(() => {
@@ -5320,7 +5607,7 @@ export function Editor({
                 imagePath = await onImagePaste(file);
               } catch {}
             }
-            if (!imagePath) {
+            if (!onImagePaste) {
               imagePath = await new Promise<string>((resolve) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(reader.result as string);
@@ -5354,49 +5641,99 @@ export function Editor({
     contentRef.current = content;
   }, [content]);
 
-  // Initialize/update CodeMirror
+  const needsEditorView = !isSpecialTab && viewMode !== "preview";
+
+  // Initialize CodeMirror only while the editing surface is visible. Reading
+  // mode owns its image DOM; a hidden editor would decode the same media twice.
   useEffect(() => {
-    if (isSpecialTab) {
-      if (viewRef.current) {
-        viewRef.current.destroy();
-        viewRef.current = null;
-        obsidianEditorRef.current = null;
+    const trimViewCache = () => {
+      const cache = editorViewCacheRef.current;
+      while (cache.size > 8) {
+        const oldestPath = cache.keys().next().value!;
+        cache.get(oldestPath)?.dispose();
+        cache.delete(oldestPath);
       }
-      return;
-    }
+    };
+    // Retrieve the destination before enforcing the inactive-view limit.
+    // Cleanup briefly adds the outgoing view to the cache during a switch.
+    if (!needsEditorView) { trimViewCache(); return; }
     if (!editorRef.current) return;
 
-    // If view already exists, just update content
-    if (viewRef.current) {
-      // When Yjs CRDT collaboration is active, ytext is the authoritative source of truth.
-      // Do not dispatch full-document replacements on content prop updates,
-      // as ySync would interpret them as local user edits and duplicate content.
-      if (yCollabExtensionRef.current) {
-        return;
+    const activateView = (record: CachedEditorView, reused = false) => {
+      const { view, editor } = record;
+      view.dom.dataset.notePath = activePath || "";
+      if (view.dom.parentElement !== editorRef.current) editorRef.current?.append(view.dom);
+      view.dom.style.display = "";
+      viewRef.current = view;
+      obsidianEditorRef.current = editor;
+      viewHasUsedCRDTRef.current = Boolean(yCollabExtensionRef.current);
+      syncObsidianEditorContext();
+      toggleVimMode(view, readVimModeSetting());
+      if (reused) view.requestMeasure();
+      const stopGutterAlignment = observeEditorGutterAlignment(view, editorRef.current!);
+      let cancelWarmup: (() => void) | undefined;
+      const warmFrame = window.requestAnimationFrame(() => {
+        if (viewRef.current === view) cancelWarmup = warmEditorImages(view);
+      });
+      onEditorViewReady?.(view, activePath || undefined);
+      setEditorMountTick((tick) => tick + 1);
+
+      return () => {
+        stopGutterAlignment();
+        window.cancelAnimationFrame(warmFrame);
+        cancelWarmup?.();
+        if (activePath && !viewHasUsedCRDTRef.current) {
+          const cache = editorStateCacheRef.current;
+          cache.delete(activePath);
+          cache.set(activePath, { state: view.state, settings, readOnly });
+          if (cache.size > 8) cache.delete(cache.keys().next().value!);
+        }
+        const obsidianApp = (window as any).__oo_app;
+        if (obsidianApp?.workspace?.activeEditor?.editor === editor) {
+          obsidianApp.workspace.activeEditor = null;
+        }
+        viewRef.current = null;
+        obsidianEditorRef.current = null;
+        onEditorViewReady?.(null, activePath || undefined);
+
+        if (unmountingRef.current || viewHasUsedCRDTRef.current || !activePath) {
+          record.dispose();
+          return;
+        }
+        view.dom.style.display = "none";
+        view.dom.remove();
+        const cache = editorViewCacheRef.current;
+        cache.delete(activePath);
+        cache.set(activePath, record);
+      };
+    };
+
+    const cachedView = activePath ? editorViewCacheRef.current.get(activePath) : undefined;
+    if (cachedView) {
+      editorViewCacheRef.current.delete(activePath!);
+      trimViewCache();
+      if (!yCollabExtensionRef.current && cachedView.settings === settings &&
+          cachedView.readOnly === readOnly && cachedView.view.state.doc.toString() === content) {
+        return activateView(cachedView, true);
       }
-      const currentDoc = viewRef.current.state.doc.toString();
-      if (currentDoc !== content) {
-        viewRef.current.dispatch({
-          changes: {
-            from: 0,
-            to: currentDoc.length,
-            insert: content,
-          },
-          annotations: [
-            Transaction.userEvent.of("setContent"),
-            Transaction.addToHistory.of(false),
-          ],
-        });
-      }
-      return;
+      cachedView.dispose();
     }
+    trimViewCache();
 
     // Create new editor view
     const cachedState = activePathRef.current ? getViewStateRef.current?.(activePathRef.current) : undefined;
     const initialCursor = cachedState?.cursor ?? 0;
     const initialScroll = cachedState?.scroll ?? 0;
 
-    const state = EditorState.create({
+    const cachedEditorState = activePath ? editorStateCacheRef.current.get(activePath) : undefined;
+    const reusableState = !yCollabExtensionRef.current && cachedEditorState &&
+      cachedEditorState.settings === settings &&
+      cachedEditorState.readOnly === readOnly &&
+      cachedEditorState.state.doc.toString() === content
+      ? cachedEditorState.state
+      : null;
+    viewHasUsedCRDTRef.current = Boolean(yCollabExtensionRef.current);
+    const state = reusableState ?? EditorState.create({
       doc: content,
       selection: { anchor: Math.min(initialCursor, content.length) },
       extensions: [
@@ -5413,13 +5750,13 @@ export function Editor({
         markdown(),
         editorSettingsCompartmentRef.current.of(getEditorSettingsExtensions(settings)),
         syntaxHighlighting(markdownHighlightStyle),
-        linkAutocomplete([resourceSlashCompletion((app, view, from, to) => {
+        linkAutocomplete([formatSlashCompletion, resourceSlashCompletion((app, view, from, to) => {
           setResourceInsert({ view, from, to, text: view.state.doc.sliceString(from, to), path: activePathRef.current || "", providerId: app.id, serverId: app.serverId });
         }, () => resourceAppsRef.current)]),
         appResourceExtension(() => activePathRef.current || ""),
         linkAutocompleteTheme,
         editorBehaviorCompartmentRef.current.of(getEditorBehaviorExtensions(settings)),
-        wikiLinkPlugin(onLinkClick),
+        wikiLinkPlugin((linkName: string) => onLinkClickRef.current(linkName)),
         tagPlugin(),
         imageWidgetPlugin(handleOpenImageLightbox),
         // These fields are part of Obsidian's CM6 contract. Community editor
@@ -5453,20 +5790,35 @@ export function Editor({
         ),
         inlineAIPreviewField,
         EditorView.updateListener.of((update) => {
+          if (viewRef.current !== update.view || activePathRef.current !== activePath) return;
+          if (update.selectionSet && isFocusedRef.current) {
+            const selected = update.state.selection.main;
+            if (selected.empty) setSelectionRange(null);
+            else requestAnimationFrame(() => {
+              if (!viewRef.current || !isFocusedRef.current) return;
+              const current = viewRef.current.state.selection.main;
+              if (current.empty) return;
+              const start = viewRef.current.coordsAtPos(current.from);
+              const end = viewRef.current.coordsAtPos(current.to);
+              if (start && end) setSelectionRange({ from: current.from, to: current.to, text: viewRef.current.state.sliceDoc(current.from, current.to), rect: new DOMRect(Math.min(start.left, end.left), start.top, Math.abs(end.right - start.left), end.bottom - start.top) });
+            });
+          }
           if (update.selectionSet && activePathRef.current) {
             onViewStateChangeRef.current?.(activePathRef.current, {
               cursor: update.state.selection.main.head,
             });
-            try {
-              const pos = update.state.selection.main.head;
-              const line = update.state.doc.lineAt(pos).number;
-              document.dispatchEvent(
-                new CustomEvent("editor:cursor-line", {
-                  detail: { line, path: activePathRef.current },
-                })
-              );
-            } catch (err) {
-              console.error("Error dispatching cursor-line event:", err);
+            if (isFocusedRef.current) {
+              try {
+                const pos = update.state.selection.main.head;
+                const line = update.state.doc.lineAt(pos).number;
+                document.dispatchEvent(
+                  new CustomEvent("editor:cursor-line", {
+                    detail: { line, path: activePathRef.current },
+                  })
+                );
+              } catch (err) {
+                console.error("Error dispatching cursor-line event:", err);
+              }
             }
           }
           if ((update.selectionSet || update.docChanged || update.focusChanged) && activePathRef.current) {
@@ -5502,7 +5854,7 @@ export function Editor({
             // Read from refs to avoid stale closures -- the CM view is
             // created once per tab and these callbacks change when the
             // collab space becomes active asynchronously.
-            onContentChangeRef.current(update.state.doc.toString(), isUserEdit, activePathRef.current || undefined);
+            onContentChangeRef.current(update.state.doc.toString(), isUserEdit, activePath || undefined);
             if (isUserEdit) {
               // Record that a local edit just happened, so the content-sync
               // effect knows not to overwrite the CM doc with stale content.
@@ -5546,6 +5898,12 @@ export function Editor({
           }
         }),
         EditorView.domEventHandlers({
+          scroll(event, view) {
+            if (event.target === view.scrollDOM && viewRef.current === view) {
+              editorScrollTrackerRef.current?.schedule();
+            }
+            return false;
+          },
           paste(event, _view) {
             const items = event.clipboardData?.items;
             if (!items) return false;
@@ -5591,7 +5949,7 @@ export function Editor({
         EditorView.theme({
           "&": {
             height: "100%",
-            fontSize: "var(--editor-pane-font-size)",
+            fontSize: "var(--preview-font-size, var(--editor-font-size))",
             color: "var(--text-primary)",
             backgroundColor: "transparent",
             caretColor: "var(--editor-caret)",
@@ -5603,23 +5961,21 @@ export function Editor({
             boxSizing: "border-box",
             width: "100%",
             maxWidth: "100%",
-            "--font-family": "var(--font-sans, Inter, system-ui, sans-serif)",
-            "--font-mono": "var(--font-mono, monospace)",
             fontFamily: "var(--font-family)",
-            lineHeight: "1.3 !important",
+            lineHeight: "var(--editor-line-height, 1.5)",
           },
           ".cm-content": {
-            padding: "20px 40px",
+            padding: "80px 44px",
             boxSizing: "border-box",
             width: "100%",
             maxWidth: "var(--reading-view-width)",
             minWidth: "0",
             margin: "0 auto",
             caretColor: "var(--editor-caret)",
-            lineHeight: "1.3 !important",
+            lineHeight: "var(--editor-line-height, 1.5)",
           },
           ".cm-line": {
-            padding: "0 2px",
+            padding: "0",
             borderRadius: "4px",
             width: "100%",
             maxWidth: "100%",
@@ -5627,7 +5983,7 @@ export function Editor({
             overflowWrap: "anywhere",
             wordBreak: "break-word",
             caretColor: "var(--editor-caret)",
-            lineHeight: "1.3 !important",
+            lineHeight: "inherit",
           },
           ".cm-image-widget": {
             display: "block",
@@ -5635,24 +5991,50 @@ export function Editor({
             width: "100%",
             maxWidth: "100%",
             boxSizing: "border-box",
-            margin: "8px 0",
+            margin: "0",
             clear: "both",
           },
           ".cm-image-widget-stage": {
             display: "block",
             position: "relative",
             maxWidth: "100%",
+            width: "fit-content",
             boxSizing: "border-box",
             overflow: "hidden",
-            borderRadius: "var(--radius-md, 6px)",
           },
           ".cm-image-widget-image": {
             display: "block",
-            maxWidth: "100% !important",
+            maxWidth: "100%",
             height: "auto !important",
             boxSizing: "border-box",
-            borderRadius: "var(--radius-md, 6px)",
             userSelect: "none",
+          },
+          ".cm-image-widget-resize": {
+            position: "absolute",
+            right: "0",
+            bottom: "0",
+            width: "22px",
+            height: "22px",
+            padding: "0",
+            border: "0",
+            borderRadius: "6px 0 0 0",
+            background: "var(--bg-elevated)",
+            color: "var(--text-primary)",
+            cursor: "ew-resize",
+            opacity: "0",
+          },
+          ".cm-image-widget-resize::after": {
+            content: '""',
+            position: "absolute",
+            right: "5px",
+            bottom: "5px",
+            width: "8px",
+            height: "8px",
+            borderRight: "2px solid currentColor",
+            borderBottom: "2px solid currentColor",
+          },
+          ".cm-image-widget:hover .cm-image-widget-resize, .cm-image-widget-resize:focus-visible": {
+            opacity: "1",
           },
           ".cm-image-widget-meta": {
             display: "flex",
@@ -5661,9 +6043,21 @@ export function Editor({
             maxWidth: "100%",
             boxSizing: "border-box",
             gap: "8px",
-            marginTop: "4px",
+            position: "absolute",
+            left: "6px",
+            bottom: "6px",
+            width: "max-content !important",
+            padding: "4px 6px",
+            borderRadius: "var(--radius-sm, 4px)",
+            backgroundColor: "var(--bg-elevated)",
+            opacity: "0",
+            pointerEvents: "none",
             fontSize: "11px",
             color: "var(--text-muted)",
+          },
+          ".cm-image-widget:hover .cm-image-widget-meta, .cm-image-widget:focus-within .cm-image-widget-meta": {
+            opacity: "1",
+            pointerEvents: "auto",
           },
           ".cm-image-widget-delete": {
             background: "none",
@@ -5679,9 +6073,19 @@ export function Editor({
             color: "var(--text-danger, #ef4444)",
             background: "var(--bg-hover)",
           },
-          ".cm-line[class*='cm-heading-'] span": {
+          ".cm-line[class*='cm-heading-'] span:not(.cm-live-code):not(.cm-live-link):not(.cm-live-wikilink):not(.cm-live-highlight)": {
             fontFamily: "var(--font-family) !important",
-            fontWeight: "700 !important",
+            color: "inherit !important",
+            fontWeight: "inherit !important",
+          },
+          ".cm-line[class*='cm-heading-']": {
+            position: "relative",
+          },
+          ".cm-line[class*='cm-heading-'] > .cm-widgetBuffer": {
+            position: "absolute",
+            width: "0",
+            height: "0",
+            pointerEvents: "none",
           },
           ".cm-live-highlight, mark": {
             color: "#000000 !important",
@@ -5693,28 +6097,105 @@ export function Editor({
             textDecoration: "inherit !important",
           },
           ".cm-heading-1": {
-            paddingTop: "6px !important",
-            paddingBottom: "2px !important",
+            fontSize: "var(--h1-size, 2.7em)",
+            fontWeight: "var(--h1-weight, 650)",
+            color: "var(--h1-color, var(--text-primary))",
+            lineHeight: "var(--h1-line-height, 1.12)",
+            letterSpacing: "-0.035em",
+            paddingTop: "0",
+            paddingBottom: "26px",
           },
           ".cm-heading-2": {
-            paddingTop: "5px !important",
-            paddingBottom: "2px !important",
+            fontSize: "var(--h2-size, 1.53em)",
+            fontWeight: "var(--h2-weight, 600)",
+            color: "var(--h2-color, var(--text-primary))",
+            lineHeight: "var(--h2-line-height, 1.25)",
+            letterSpacing: "-0.018em",
+            paddingTop: "24px",
+            paddingBottom: "6px",
           },
           ".cm-heading-3": {
-            paddingTop: "4px !important",
-            paddingBottom: "1px !important",
+            fontSize: "var(--h3-size, 1.37em)",
+            fontWeight: "var(--h3-weight, 600)",
+            color: "var(--h3-color, var(--text-primary))",
+            lineHeight: "var(--h3-line-height, 1.3)",
+            paddingTop: "1.3rem",
+            paddingBottom: "0.6rem",
           },
           ".cm-heading-4": {
-            paddingTop: "3px !important",
-            paddingBottom: "1px !important",
+            fontSize: "var(--h4-size, 1.25em)",
+            fontWeight: "var(--h4-weight, 600)",
+            color: "var(--h4-color, var(--text-primary))",
+            lineHeight: "var(--h4-line-height, 1.4)",
+            paddingTop: "1.2rem",
+            paddingBottom: "0.5rem",
           },
           ".cm-heading-5": {
-            paddingTop: "2px !important",
-            paddingBottom: "1px !important",
+            fontSize: "var(--h5-size, 1.1em)",
+            fontWeight: "var(--h5-weight, 600)",
+            color: "var(--h5-color, var(--text-primary))",
+            lineHeight: "var(--h5-line-height, 1.4)",
+            paddingTop: "1rem",
+            paddingBottom: "0.5rem",
           },
           ".cm-heading-6": {
-            paddingTop: "2px !important",
-            paddingBottom: "1px !important",
+            fontSize: "var(--h6-size, 1em)",
+            fontWeight: "var(--h6-weight, 600)",
+            color: "var(--h6-color, var(--text-primary))",
+            lineHeight: "var(--h6-line-height, 1.4)",
+            paddingTop: "1rem",
+            paddingBottom: "0.5rem",
+          },
+          ".cm-heading-2.cm-live-after-p": {
+            paddingTop: "10px",
+          },
+          ".cm-heading-3.cm-live-after-p": {
+            paddingTop: "calc(1.3rem - 14px)",
+          },
+          ".cm-heading-4.cm-live-after-p": {
+            paddingTop: "calc(1.2rem - 14px)",
+          },
+          ".cm-heading-5.cm-live-after-p, .cm-heading-6.cm-live-after-p": {
+            paddingTop: "calc(1rem - 14px)",
+          },
+          ".cm-heading-2.cm-live-after-h1, .cm-heading-3.cm-live-after-h1, .cm-heading-4.cm-live-after-h1, .cm-heading-5.cm-live-after-h1, .cm-heading-6.cm-live-after-h1": {
+            paddingTop: "0",
+          },
+          ".cm-live-blank-line": {
+            display: "none",
+          },
+          ".cm-focused .cm-live-blank-active": {
+            display: "block",
+          },
+          ".cm-live-image-line": {
+            marginBottom: "14px",
+            position: "relative",
+          },
+          ".cm-live-image-line > .cm-widgetBuffer": {
+            position: "absolute",
+            width: "0",
+            height: "0",
+            pointerEvents: "none",
+          },
+          ".cm-live-rule-line": {
+            position: "relative",
+          },
+          ".cm-live-rule-line > .cm-widgetBuffer": {
+            position: "absolute",
+            width: "0",
+            height: "0",
+            pointerEvents: "none",
+          },
+          ".cm-live-horizontal-rule": {
+            border: "0",
+            borderTop: "var(--hr-thickness, 1px) solid var(--hr-color, var(--border-medium))",
+            margin: "1.5rem 0",
+          },
+          ".cm-live-paragraph-end": {
+            paddingBottom: "14px",
+          },
+          ".cm-live-paragraph-line": {
+            lineHeight: "var(--editor-line-height, 1.5)",
           },
           ".cm-cursorLayer .cm-cursor": {
             borderLeft: "2px solid var(--editor-caret)",
@@ -5778,15 +6259,15 @@ export function Editor({
           },
           ".cm-live-strong": {
             fontWeight: "700",
-            color: "var(--editor-emphasis)",
+            color: "inherit",
           },
           ".cm-live-emphasis": {
             fontStyle: "italic",
-            color: "var(--editor-emphasis)",
+            color: "inherit",
           },
           ".cm-live-strike": {
             textDecoration: "line-through",
-            color: "var(--editor-muted-token)",
+            color: "inherit",
           },
           ".cm-live-highlight": {
             backgroundColor: "#ffff00",
@@ -5795,31 +6276,54 @@ export function Editor({
             color: "#000000 !important",
           },
           ".cm-live-code": {
-            borderRadius: "var(--radius-sm)",
-            backgroundColor: "var(--bg-secondary)",
-            color: "var(--editor-code)",
+            borderRadius: "var(--radius-sm, 4px)",
+            backgroundColor: "var(--code-background, var(--bg-tertiary))",
+            color: "var(--code-normal, var(--text-primary))",
             fontFamily: "var(--font-mono)",
-            padding: "2px 6px",
+            padding: "0.2em 0.4em",
             fontSize: "0.9em",
-            border: "1px solid var(--border-subtle)",
           },
           ".cm-live-link, .cm-live-wikilink": {
-            color: "var(--editor-link)",
-            textDecoration: "none",
-            borderBottom: "1px dotted transparent",
+            color: "var(--text-primary)",
+            textDecoration: "underline",
+            textDecorationColor: "var(--text-muted)",
             cursor: "pointer",
           },
           ".cm-live-link:hover, .cm-live-wikilink:hover": {
-            color: "var(--editor-link-hover)",
-            borderBottomColor: "var(--editor-link-hover)",
+            color: "var(--text-primary)",
+            textDecorationColor: "var(--text-primary)",
           },
           ".cm-live-codeblock-line": {
             backgroundColor: "var(--bg-secondary)",
-            color: "var(--editor-code)",
+            color: "var(--text-primary)",
             fontFamily: "var(--font-mono)",
+            fontSize: "0.9em",
+            lineHeight: "1.6",
+            borderLeft: "1px solid var(--border-subtle)",
+            borderRight: "1px solid var(--border-subtle)",
+            paddingLeft: "var(--space-4, 16px)",
+            paddingRight: "var(--space-4, 16px)",
           },
-          ".cm-live-codeblock-line.cm-line": {
-            borderRadius: "0",
+          ".cm-live-codeblock-first": {
+            paddingTop: "var(--space-4, 16px)",
+            borderTop: "1px solid var(--border-subtle)",
+            borderTopLeftRadius: "6px",
+            borderTopRightRadius: "6px",
+            marginTop: "0",
+          },
+          ".cm-live-codeblock-last": {
+            paddingBottom: "var(--space-4, 16px)",
+            borderBottom: "1px solid var(--border-subtle)",
+            borderBottomLeftRadius: "6px",
+            borderBottomRightRadius: "6px",
+            marginBottom: "var(--space-4, 16px)",
+          },
+          ".cm-live-codeblock-fence": {
+            minHeight: "0",
+          },
+          ".cm-live-codeblock-fence-hidden": {
+            lineHeight: "0",
+            minHeight: "0",
           },
           ".cm-live-table-wrapper": {
             width: "100%",
@@ -5831,7 +6335,7 @@ export function Editor({
             width: "100%",
             borderCollapse: "collapse",
             fontFamily: "var(--font-family)",
-            fontSize: "var(--editor-pane-font-size)",
+            fontSize: "var(--preview-font-size, var(--editor-font-size))",
             color: "var(--text-primary)",
             border: "var(--table-border-width, 1px) solid var(--table-border-color, var(--border-medium))",
           },
@@ -5879,9 +6383,12 @@ export function Editor({
           },
           ".cm-live-list-marker": {
             display: "inline-block",
-            minWidth: "1.15em",
-            color: "var(--text-secondary)",
-            fontWeight: "600",
+            width: "1.5rem",
+            minWidth: "1.5rem",
+            marginLeft: "-1.5rem",
+            textAlign: "center",
+            color: "inherit",
+            fontWeight: "400",
           },
           ".cm-live-task-checkbox": {
             WebkitAppearance: "none",
@@ -5899,7 +6406,7 @@ export function Editor({
             verticalAlign: "middle",
             cursor: "default",
             opacity: "1",
-            pointerEvents: "none",
+            pointerEvents: "auto",
             transition: "background-color 120ms ease-in-out, border-color 120ms ease-in-out",
           },
           ".cm-live-task-checkbox:checked": {
@@ -5925,21 +6432,40 @@ export function Editor({
           },
           ".cm-live-list-line": {
             position: "relative",
+            marginBlock: "0.25rem",
           },
           ".cm-live-task-line": {
             position: "relative",
+            marginBlock: "0.25rem",
           },
-          ".cm-live-indent-1": { paddingLeft: "1.5em" },
-          ".cm-live-indent-2": { paddingLeft: "3.0em" },
-          ".cm-live-indent-3": { paddingLeft: "4.5em" },
-          ".cm-live-indent-4": { paddingLeft: "6.0em" },
-          ".cm-live-indent-5": { paddingLeft: "7.5em" },
-          ".cm-live-indent-6": { paddingLeft: "9.0em" },
+          ".cm-live-list-first": {
+            marginTop: "0.5rem",
+          },
+          ".cm-live-list-last": {
+            marginBottom: "0.5rem",
+          },
+          ".cm-live-indent-0": { paddingLeft: "1.5rem" },
+          ".cm-live-indent-1": { paddingLeft: "3.0rem" },
+          ".cm-live-indent-2": { paddingLeft: "4.5rem" },
+          ".cm-live-indent-3": { paddingLeft: "6.0rem" },
+          ".cm-live-indent-4": { paddingLeft: "7.5rem" },
+          ".cm-live-indent-5": { paddingLeft: "9.0rem" },
+          ".cm-live-indent-6": { paddingLeft: "10.5rem" },
           ".cm-live-blockquote-line": {
-            borderLeft: "3px solid var(--border-medium)",
+            borderLeft: "var(--blockquote-border-thickness, 3px) solid var(--blockquote-border-color, var(--interactive-accent))",
+            backgroundColor: "var(--blockquote-background, var(--bg-secondary))",
             color: "var(--text-secondary)",
-            paddingLeft: "0.8em",
+            paddingLeft: "1rem",
+            paddingRight: "1rem",
             fontStyle: "italic",
+          },
+          ".cm-live-blockquote-first": {
+            paddingTop: "0.5rem",
+            marginTop: "1rem",
+          },
+          ".cm-live-blockquote-last": {
+            paddingBottom: "0.5rem",
+            marginBottom: "1rem",
           },
           ".cm-searchMatch": {
             backgroundColor: "var(--editor-search-match)",
@@ -6016,15 +6542,12 @@ export function Editor({
       parent: editorRef.current,
     });
 
-    viewRef.current = view;
     if (comments.length > 0) {
       view.dispatch({
         effects: setCommentsEffect.of(comments),
       });
     }
     const obsidianEditor = new ObsidianEditor(view);
-    obsidianEditorRef.current = obsidianEditor;
-    syncObsidianEditorContext();
     const handleEditorFocusIn = () => {
       const workspace = (window as any).__oo_app?.workspace;
       const mainLeaf = workspace?.getMainLeaf?.();
@@ -6032,8 +6555,7 @@ export function Editor({
         workspace.setActiveLeaf(mainLeaf);
       }
     };
-    const editorEl = editorRef.current;
-    editorEl?.addEventListener('focusin', handleEditorFocusIn);
+    view.dom.addEventListener('focusin', handleEditorFocusIn);
     const handleNativeContextMenu = (e: MouseEvent) => {
       handleContextMenuRef.current?.(e);
     };
@@ -6045,9 +6567,18 @@ export function Editor({
         }
       }, 0);
     }
-    toggleVimMode(view, readVimModeSetting());
-    onEditorViewReady?.(view);
-    setEditorMountTick((tick) => tick + 1);
+    const record: CachedEditorView = {
+      view,
+      editor: obsidianEditor,
+      settings,
+      readOnly,
+      dispose: () => {
+        view.dom.removeEventListener('contextmenu', handleNativeContextMenu);
+        view.dom.removeEventListener('focusin', handleEditorFocusIn);
+        view.destroy();
+      },
+    };
+    const deactivateView = activateView(record);
 
     // Broadcast initial cursor position so remote users see our cursor
     // immediately without waiting for a manual selection change.
@@ -6057,22 +6588,14 @@ export function Editor({
       cursorCb({ from: sel.from, to: sel.to });
     }
 
-    return () => {
-      view.dom.removeEventListener('contextmenu', handleNativeContextMenu);
-      editorEl?.removeEventListener('focusin', handleEditorFocusIn);
-      const obsidianApp = (window as any).__oo_app;
-      if (obsidianApp?.workspace?.activeEditor?.editor === obsidianEditor) {
-        obsidianApp.workspace.activeEditor = null;
-      }
-      view.destroy();
-      viewRef.current = null;
-      obsidianEditorRef.current = null;
-      onEditorViewReady?.(null);
-    };
-  }, [activePath, isSpecialTab, readOnly, syncObsidianEditorContext]); // Recreate on file switches so undo history stays file-local.
+    return deactivateView;
+  }, [activePath, needsEditorView, readOnly, syncObsidianEditorContext]);
 
   useEffect(() => {
     const applyPluginExtensions = () => {
+      editorStateCacheRef.current.clear();
+      for (const cached of editorViewCacheRef.current.values()) cached.dispose();
+      editorViewCacheRef.current.clear();
       if (!viewRef.current) return;
       viewRef.current.dispatch({
         effects: pluginExtensionsCompartmentRef.current.reconfigure(
@@ -6083,6 +6606,26 @@ export function Editor({
     window.addEventListener('obsidian:editor-extensions-changed', applyPluginExtensions);
     return () => window.removeEventListener('obsidian:editor-extensions-changed', applyPluginExtensions);
   }, []);
+
+  useEffect(() => {
+    for (const cached of editorViewCacheRef.current.values()) cached.dispose();
+    editorViewCacheRef.current.clear();
+  }, [settings, readOnly]);
+
+  useEffect(() => {
+    const openPaths = new Set(tabs.map((tab) => tab.path));
+    for (const [path, cached] of editorViewCacheRef.current) {
+      if (openPaths.has(path)) continue;
+      cached.dispose();
+      editorViewCacheRef.current.delete(path);
+      editorStateCacheRef.current.delete(path);
+    }
+    // A view may already have been evicted while its undo state survived.
+    // Closing that tab must release the state independently of the view cache.
+    for (const path of editorStateCacheRef.current.keys()) {
+      if (!openPaths.has(path)) editorStateCacheRef.current.delete(path);
+    }
+  }, [tabs]);
 
   useEffect(() => {
     if (isSpecialTab) return;
@@ -6096,6 +6639,9 @@ export function Editor({
 
     const handleVimSettingChange = (event: Event) => {
       const customEvent = event as CustomEvent<{ enabled?: boolean }>;
+      editorStateCacheRef.current.clear();
+      for (const cached of editorViewCacheRef.current.values()) cached.dispose();
+      editorViewCacheRef.current.clear();
       applyVimSetting(!!customEvent.detail?.enabled);
     };
 
@@ -6128,6 +6674,9 @@ export function Editor({
 
     const handleSpellcheckSettingChange = (event: Event) => {
       const customEvent = event as CustomEvent<{ enabled?: boolean }>;
+      editorStateCacheRef.current.clear();
+      for (const cached of editorViewCacheRef.current.values()) cached.dispose();
+      editorViewCacheRef.current.clear();
       applySpellcheckSetting(!!customEvent.detail?.enabled);
     };
 
@@ -6224,6 +6773,7 @@ export function Editor({
   useEffect(() => {
     if (isSpecialTab) return;
     if (!viewRef.current) return;
+    if (viewRef.current.dom.dataset.notePath !== activePath) return;
 
     // When Yjs CRDT collaboration is active, ytext is the authoritative source of truth.
     // Do not dispatch full-document replacements on content prop updates.
@@ -6255,7 +6805,7 @@ export function Editor({
         ],
       });
     }
-  }, [content, isSpecialTab]);
+  }, [content, isSpecialTab, activePath]);
 
   useEffect(() => {
     if (isSpecialTab || !activePath || pendingViewStateRestorePathRef.current !== activePath) return;
@@ -6363,10 +6913,16 @@ export function Editor({
 
     const handleFormat = (e: Event) => {
       if (!isFocusedRef.current) return;
-      if (viewModeRef.current === "preview" || readOnlyRef.current) return;
-
+      if (readOnlyRef.current) return;
       const command = (e as CustomEvent<{ command: string }>).detail?.command;
-      if (!command) return;
+      if (!command || command === "more") return;
+      if (viewModeRef.current === "preview") {
+        const selection = selectionRangeRef.current;
+        const cursor = viewRef.current?.state.selection.main;
+        pendingFormatRef.current = { command, from: selection?.from ?? cursor?.from ?? 0, to: selection?.to ?? cursor?.to ?? 0 };
+        onViewModeChangeRef.current("editor");
+        return;
+      }
       switch (command) {
         case "bold":
           wrapSelection("**", "**", "bold text");
@@ -6382,6 +6938,12 @@ export function Editor({
           break;
         case "highlight":
           wrapSelection("==", "==", "highlight");
+          break;
+        case "code-block":
+          wrapSelection("\n```\n", "\n```\n", "code");
+          break;
+        case "math":
+          wrapSelection("$", "$", "expression");
           break;
         case "code":
           wrapSelection("`", "`", "code");
@@ -6565,7 +7127,15 @@ export function Editor({
     document.addEventListener("keydown", handleKeyDown);
 
     const handleGotoLine = (e: any) => {
+      if (!isFocusedRef.current) return;
       const line = e.detail;
+      if (viewModeRef.current === "preview" && previewRef.current && typeof line === "number") {
+        const sourceHeadings = extractMarkdownHeadings(contentRef.current).map(heading => heading.line);
+        const targetIndex = sourceHeadings.indexOf(line);
+        const target = previewRef.current.querySelectorAll(".markdown-preview h1, .markdown-preview h2, .markdown-preview h3, .markdown-preview h4, .markdown-preview h5, .markdown-preview h6")[targetIndex];
+        target?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
       const view = viewRef.current;
       if (view && typeof line === "number") {
         try {
@@ -7202,7 +7772,7 @@ export function Editor({
                   imagePath = await onImagePaste(file);
                 } catch {}
               }
-              if (!imagePath) {
+              if (!onImagePaste) {
                 imagePath = await new Promise<string>((resolve) => {
                   const reader = new FileReader();
                   reader.onload = () => resolve(reader.result as string);
@@ -7331,26 +7901,12 @@ export function Editor({
 
   const getClampedToolbarCoords = () => {
     if (!selectionRange) return { top: 0, left: 0 };
-    const toolbarHeight = showPromptInput ? 84 : 40;
-    const toolbarWidth = 480;
-
-    const y = selectionRange.rect.top < (showPromptInput ? 110 : 70)
-      ? selectionRange.rect.bottom + 8
-      : selectionRange.rect.top - (showPromptInput ? 92 : 46);
-
-    const minY = 50;
-    const maxY = Math.max(minY, window.innerHeight - toolbarHeight - 40);
-    const clampedY = Math.max(minY, Math.min(maxY, y));
-
-    const x = selectionRange.rect.left + (selectionRange.rect.width / 2) - (toolbarWidth / 2);
-    const minX = 10;
-    const maxX = Math.max(minX, window.innerWidth - toolbarWidth - 10);
-    const clampedX = Math.max(minX, Math.min(maxX, x));
-
-    return {
-      top: clampedY + window.scrollY,
-      left: clampedX + window.scrollX
-    };
+    const pane = containerRef.current?.getBoundingClientRect();
+    const position = positionSelectionPopover(selectionRange.rect, {
+      left: Math.max(0, pane?.left || 0), right: Math.min(window.innerWidth, pane?.right || window.innerWidth),
+      top: Math.max(51, pane?.top || 51), bottom: Math.min(window.innerHeight - 60, pane?.bottom || window.innerHeight - 60),
+    }, 236, showPromptInput ? 215 : 162);
+    return { left: position.left + window.scrollX, top: position.top + window.scrollY };
   };
 
   const getClampedLoadingCoords = () => {
@@ -7377,29 +7933,69 @@ export function Editor({
     };
   };
 
+  const selectionHeading = (() => {
+    const view = viewRef.current;
+    if (!selectionRange || !view || (selectionRange.from === 0 && selectionRange.to === 0)) return null;
+    const offset = Math.max(0, Math.min(selectionRange.from, view.state.doc.length));
+    const line = view.state.doc.lineAt(offset).text;
+    return line.match(/^(#{1,6})\s/)?.[1].length ?? null;
+  })();
+
   return (
     <>
       {resourceInsert && <AppResourcePicker providerId={resourceInsert.providerId} serverId={resourceInsert.serverId} onClose={() => setResourceInsert(null)} onSelect={insertAppResource} />}
       {githubIssueSelection !== null && <GithubIssueAction selection={githubIssueSelection} onClose={() => setGithubIssueSelection(null)} />}
       {!disableInlineAI && pendingInlineEdit && createPortal(
-        <div className={inlineAiDecisionFooterClass}>
-          <button className={inlineAiDecisionButtonClass} onClick={discardPendingInlineEdit}>
-            Deny
-          </button>
-          <button className={`${inlineAiDecisionButtonClass} ${inlineAiDecisionAcceptClass}`} onClick={applyPendingInlineEdit}>
-            Accept
-          </button>
+        <div className={`${inlineAiDecisionFooterClass} ${pendingInlineEdit.before.includes("\n") || pendingInlineEdit.after.includes("\n") ? "flex-col items-stretch w-[680px] max-w-[95vw]" : ""}`}>
+          {(pendingInlineEdit.before.includes("\n") || pendingInlineEdit.after.includes("\n")) && (
+            <div aria-label="Inline AI changes" className="max-h-[45vh] overflow-auto text-xs">
+              <div className="mb-2 font-semibold text-[var(--text-secondary)]">Preview</div>
+              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3">
+                <MarkdownPreview content={pendingInlineEdit.after} onLinkClick={onLinkClick} constrainWidth={false} />
+              </div>
+              <details className="mt-2 text-[var(--text-secondary)]">
+                <summary className="cursor-pointer">Show source changes</summary>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+              {(["before", "after"] as const).map((side) => (
+                <div key={side} className="min-w-0">
+                  <div className="mb-1 font-semibold text-[var(--text-secondary)]">{side === "before" ? "Original" : "Proposed"}</div>
+                  <div className="whitespace-pre-wrap break-words rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-2 text-[var(--text-primary)]">
+                    {getInlineAIReviewSegments(pendingInlineEdit.before, pendingInlineEdit.after, side).map((segment, index) => (
+                      <span key={index} className={segment.changed ? side === "before" ? "bg-red-500/25 line-through" : "bg-green-500/25" : ""}>{segment.text}</span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+                </div>
+              </details>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button className={inlineAiDecisionButtonClass} onClick={discardPendingInlineEdit}>
+              Deny
+            </button>
+            <button className={`${inlineAiDecisionButtonClass} ${inlineAiDecisionAcceptClass}`} onClick={applyPendingInlineEdit}>
+              Accept
+            </button>
+          </div>
         </div>,
         containerRef.current || document.body
       )}
 
-      {!disableInlineAI && selectionRange && !pendingInlineEdit && !isInlineQuerying && !explanation && !pendingComment && createPortal(
+      {isFocusedRef.current && !isSelecting && selectionRange && !pendingInlineEdit && !isInlineQuerying && !explanation && !pendingComment && createPortal(
         <div
-          className={inlineAiToolbarClass}
+          role="toolbar"
+          aria-label="Selection tools"
+          data-placement={getClampedToolbarCoords().top < selectionRange.rect.top ? "above" : "below"}
+          data-selection-top={selectionRange.rect.top}
+          data-selection-bottom={selectionRange.rect.bottom}
+          onKeyDown={event => { if (event.key === "Escape") { setSelectionRange(null); viewRef.current?.focus(); } }}
+          className="studio-selection-toolbar"
           style={{
             position: "absolute",
             ...getClampedToolbarCoords(),
             zIndex: 5000,
+            maxWidth: Math.max(180, Math.min(236, (containerRef.current?.getBoundingClientRect().width || window.innerWidth) - 16)),
           }}
           onContextMenu={handleContextMenu}
           onMouseDown={(e) => {
@@ -7417,7 +8013,21 @@ export function Editor({
             e.preventDefault();
           }}
         >
-          <div className={`${inlineAiButtonsRowClass}${showPromptInput ? ` ${inlineAiButtonsRowPromptClass}` : ""}`}>
+          {!readOnly && <FormattingToolbar compact selectionHeading={selectionHeading} />}
+          {!disableInlineAI && <details className="studio-ask-menu" onToggle={event => {
+            if (!event.currentTarget.open) { setAskMenuPosition(null); return; }
+            const card = event.currentTarget.closest<HTMLElement>(".studio-selection-toolbar");
+            const submenu = event.currentTarget.querySelector<HTMLElement>(":scope > div");
+            if (!card || !submenu) return;
+            setAskMenuPosition(positionAdjacentPopover(
+              card.getBoundingClientRect(),
+              { left: 0, top: 51, right: window.innerWidth, bottom: window.innerHeight - 60 },
+              submenu.getBoundingClientRect().width,
+              submenu.getBoundingClientRect().height,
+            ));
+          }}><summary>Ask Onyx</summary>
+          <div className={`${inlineAiButtonsRowClass}${showPromptInput ? ` ${inlineAiButtonsRowPromptClass}` : ""}`} style={{ position: "fixed", left: askMenuPosition?.left ?? -1000, top: askMenuPosition?.top ?? -1000, right: "auto", bottom: "auto", visibility: askMenuPosition ? "visible" : "hidden" }}>
+            <button className={inlineAiButtonClass} onClick={() => document.dispatchEvent(new CustomEvent("studio:open-ask"))}>Open Ask Onyx</button>
             <button className={inlineAiButtonClass} onClick={() => handleInlineAction("rewrite")}>
               Rewrite
             </button>
@@ -7437,7 +8047,8 @@ export function Editor({
               Prompt
             </button>
           </div>
-          {showPromptInput && (
+          </details>}
+          {showPromptInput && !disableInlineAI && (
             <div className={inlineAiPromptRowClass}>
               <input
                 type="text"
@@ -7487,24 +8098,21 @@ export function Editor({
         document.body
       )}
 
-      {!disableInlineAI && explanation && explanationCoords && createPortal(
+      {!disableInlineAI && (explanation || inlineError) && createPortal(
         <div
-          className={inlineAiExplanationClass}
-          style={{
-            position: "absolute",
-            top: explanationCoords.y,
-            left: Math.max(10, explanationCoords.x - 150),
-            zIndex: 5000,
-          }}
+          className={`${inlineAiExplanationClass} studio-inline-response`}
+          role={inlineError ? "alert" : "region"}
+          aria-label="Ask Onyx response"
         >
           <div className={inlineAiExplanationHeaderClass}>
-            <span>Explanation</span>
-            <button className={inlineAiExplanationCloseClass} onClick={() => setExplanation(null)}>
+            <span>Ask Onyx</span>
+            <button className={inlineAiExplanationCloseClass} aria-label="Close response" onClick={() => { setExplanation(null); setInlineError(null); }}>
               <X size={12} />
             </button>
           </div>
           <div className={inlineAiExplanationBodyClass}>
-            {explanation}
+            {selectionRange?.text && <div className="studio-selection-context"><span title={selectionRange.text}>Selected text · {selectionRange.text}</span></div>}
+            {inlineError || explanation}
           </div>
         </div>,
         document.body
@@ -7583,6 +8191,7 @@ export function Editor({
             {(viewMode === "editor" || viewMode === "split") && (
               <EditorCommentsLayer
                 view={viewRef.current}
+                sourceText={content}
                 comments={anchoredComments}
                 pendingComment={pendingCommentSurface === "editor" ? pendingComment : null}
                 activeCommentId={activeCommentId}
@@ -7601,6 +8210,7 @@ export function Editor({
             {(viewMode === "preview" || viewMode === "split") && (
               <EditorCommentsLayer
                 view={viewRef.current}
+                sourceText={content}
                 comments={anchoredComments}
                 pendingComment={pendingCommentSurface === "preview" ? pendingComment : null}
                 activeCommentId={activeCommentId}
@@ -7638,6 +8248,7 @@ export function Editor({
 
             {(viewMode === "preview" || viewMode === "split") && (
               <div
+                className="editor-preview-scroller"
                 ref={(el) => {
                   (previewRef as any).current = el;
                   if (previewEl !== el) {
@@ -7658,6 +8269,7 @@ export function Editor({
                 }}
               >
 
+                <PreviewErrorBoundary documentKey={activePath || activeTabId} onEdit={() => onViewModeChange("editor")}>
                 <MarkdownPreview
                   content={content}
                   documentId={activePath}
@@ -7674,6 +8286,7 @@ export function Editor({
                   onCommentClick={handleSelectComment}
                   onContentChange={(nextContent) => onContentChange(nextContent, true, activePathRef.current || undefined)}
                 />
+                </PreviewErrorBoundary>
               </div>
             )}
           </>

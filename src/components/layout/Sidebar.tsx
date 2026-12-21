@@ -19,7 +19,6 @@ import {
   ChevronLeft,
   Search,
   X,
-  ArrowUpDown,
   Palette,
   Image,
   FileCode,
@@ -32,6 +31,9 @@ import {
   MoreVertical,
   Copy,
   Home,
+  LocateFixed,
+  Upload,
+  GripVertical,
 } from "lucide-react";
 import { FileEntry } from "../../types";
 import { getNoteName } from "../../utils/helpers";
@@ -76,8 +78,11 @@ interface SidebarProps {
   onDuplicateGroup?: (id: string) => void;
   onToggleGroupAutoSave?: (id: string) => void;
   hasWallpaper?: boolean;
-  revealFolderRequest?: { path: string; nonce: number } | null;
+  revealFolderRequest?: { path: string; nonce: number; filePath?: string } | null;
   onRevealFolderHandled?: () => void;
+  onRevealCurrentNote?: (path: string) => void;
+  onUploadFiles?: (targetDir: string) => void;
+  onExternalDragUnavailable?: () => void;
 }
 
 type SortMode =
@@ -230,9 +235,9 @@ const sidebarCollapsedClass =
   "collapsed !m-0 hidden !w-0 !min-w-0 !max-w-0 !overflow-hidden !border-x-0 !p-0";
 const sidebarHeaderClass =
   "flex min-h-8 shrink-0 items-center justify-between gap-1 px-2 py-1";
-const sidebarActionsClass = "flex shrink-0 flex-nowrap items-center justify-end gap-px ml-auto";
+const sidebarActionsClass = "flex shrink-0 flex-nowrap items-center justify-end gap-1 ml-auto";
 const sidebarBtnClass =
-  "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--text-secondary)] transition-[var(--transition-fast)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
+  "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--text-secondary)] transition-[var(--transition-fast)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)]";
 const sidebarBtnActiveClass =
   "bg-[color-mix(in_srgb,var(--accent-primary)_12%,transparent)] text-[var(--accent-primary)]";
 const sidebarFilterClass =
@@ -243,7 +248,7 @@ const sidebarFilterInputClass =
 const sidebarFilterClearClass =
   "flex cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0.5 text-[var(--text-muted)] transition-[var(--transition-fast)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 const sidebarSortMenuClass =
-  "sort-menu absolute right-2 top-9 z-[2500] min-w-[184px] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-medium)] bg-[var(--bg-elevated)] py-1 shadow-[var(--shadow-md)]";
+  "sort-menu absolute right-2 top-[calc(100%+2px)] z-[2500] min-w-[184px] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-medium)] bg-[var(--bg-elevated)] py-1 shadow-[var(--shadow-md)]";
 const sidebarSortMenuItemClass =
   "flex w-full cursor-pointer items-center border-0 bg-transparent px-3 py-1.5 text-left text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 const sidebarSortMenuItemActiveClass =
@@ -403,6 +408,9 @@ function SidebarComponent({
   hasWallpaper = false,
   revealFolderRequest = null,
   onRevealFolderHandled,
+  onRevealCurrentNote,
+  onUploadFiles,
+  onExternalDragUnavailable,
 }: SidebarProps) {
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [collapsingDirs, setCollapsingDirs] = useState<Set<string>>(new Set());
@@ -491,6 +499,7 @@ function SidebarComponent({
 
   useEffect(() => {
     if (!showSortMenu) return;
+    sortMenuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"]')?.focus();
     const handleClick = (e: MouseEvent) => {
       if (
         !sortButtonRef.current?.contains(e.target as Node) &&
@@ -582,7 +591,8 @@ function SidebarComponent({
 
     setFilterQuery("");
     setSelectedFolder(targetPath);
-    setIsFoldersCollapsed(false);
+    setIsFoldersCollapsed(Boolean(revealFolderRequest.filePath));
+    if (revealFolderRequest.filePath) setCollapsedSections({});
 
     setExpandedDirs((previous) => {
       const next = new Set(previous);
@@ -601,10 +611,11 @@ function SidebarComponent({
     });
 
     const revealTarget = () => {
-      const folderItems = document.querySelectorAll<HTMLElement>("[data-sidebar-folder-path]");
-      const target = Array.from(folderItems).find(
-        (element) => element.dataset.sidebarFolderPath === targetPath,
-      );
+      const filePath = revealFolderRequest.filePath;
+      const items = document.querySelectorAll<HTMLElement>(filePath ? "[data-sidebar-note-path]" : "[data-sidebar-folder-path]");
+      const target = Array.from(items).find(element => filePath
+        ? element.dataset.sidebarNotePath === filePath
+        : element.dataset.sidebarFolderPath === targetPath);
       if (target) {
         target.scrollIntoView({ block: "nearest" });
         onRevealFolderHandled?.();
@@ -732,6 +743,28 @@ function SidebarComponent({
     setDraggingPath(null);
     setDragOverPath(null);
   };
+
+  const startExternalFileDrag = (path: string) => {
+    const api = getAPI();
+    if (typeof api.startFileDrag === "function") {
+      api.startFileDrag(path);
+    } else {
+      onExternalDragUnavailable?.();
+    }
+  };
+
+  // Keep the existing in-app move drag. Once it crosses the window edge,
+  // hand the same vault file to Electron for a native drag into File Manager.
+  useEffect(() => {
+    if (!draggingPath || !/\.(md|canvas|pdf)$/i.test(draggingPath)) return;
+    const onLeaveWindow = (event: DragEvent) => {
+      if (event.clientX > 0 && event.clientX < window.innerWidth && event.clientY > 0 && event.clientY < window.innerHeight) return;
+      startExternalFileDrag(draggingPath);
+      setDraggingPath(null);
+    };
+    document.addEventListener("dragleave", onLeaveWindow);
+    return () => document.removeEventListener("dragleave", onLeaveWindow);
+  }, [draggingPath, onExternalDragUnavailable]);
 
   const handleDrop = async (e: React.DragEvent, targetDir: string) => {
     e.preventDefault();
@@ -1010,7 +1043,7 @@ function SidebarComponent({
               isDragOver && "bg-[rgba(var(--accent-color-rgb,37,99,235),0.08)] shadow-[inset_0_0_0_1px_var(--accent-primary)]",
               entry.path === draggingPath && "opacity-40 scale-[0.98]"
             )}
-            style={{ paddingLeft: `${depth * 12 + 8}px` }}
+            style={{ paddingLeft: `${depth * 12 + 13}px` }}
             onClick={(e) => {
               if (isRenaming) {
                 e.stopPropagation();
@@ -1193,8 +1226,9 @@ function SidebarComponent({
                     ref={vaultButtonRef}
                     className={cx(vaultSelectorBtnClass, showVaultMenu && vaultSelectorActiveClass)}
                     onClick={() => setShowVaultMenu(!showVaultMenu)}
-                    title="Switch Vault"
-                    style={{ padding: '2px 6px', height: '28px' }}
+                    title="Switch vault"
+                    aria-label={`Switch vault, current ${vaultName}`}
+                    style={{ padding: '2px 6px', height: '32px' }}
                   >
                     <ChevronsUpDown size={16} className="vault-selector-icon" />
                     <span className={vaultSelectorNameClass} style={{ fontSize: '12px' }}>{vaultName}</span>
@@ -1245,34 +1279,58 @@ function SidebarComponent({
               
               <div className={sidebarActionsClass}>
                 <button
+                  type="button"
                   className={sidebarBtnClass}
                   onClick={() => onNewNote(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
-                  title="New Note"
+                  title="New note"
+                  aria-label="New note"
                 >
                   <Plus size={15} />
                 </button>
                 <button
+                  type="button"
                   className={sidebarBtnClass}
                   onClick={() => onNewFolder(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
-                  title="New Folder"
+                  title="New folder"
+                  aria-label="New folder"
                 >
                   <Folder size={15} />
                 </button>
+                {activeFilePath && !activeFilePath.startsWith("__") && onRevealCurrentNote && (
+                  <button
+                    type="button"
+                    className={sidebarBtnClass}
+                    title={`Reveal current note: ${activeFilePath}`}
+                    aria-label="Reveal current note in Library"
+                    onClick={() => onRevealCurrentNote(activeFilePath)}
+                  >
+                    <LocateFixed size={15} strokeWidth={1.6} />
+                  </button>
+                )}
                 <button
                   ref={sortButtonRef}
+                  type="button"
                   className={sidebarBtnClass}
                   onClick={() => setShowSortMenu((value) => !value)}
-                  title={`Sort: ${sortLabel}`}
+                  title={`Library options · Sorted by ${sortLabel}`}
+                  aria-label="Library options"
+                  aria-expanded={showSortMenu}
+                  aria-haspopup="menu"
                 >
-                  <ArrowUpDown size={16} strokeWidth={1.5} />
-                </button>
-                <button className={sidebarBtnClass} onClick={onRefresh} title="Refresh">
-                  <RefreshCw size={16} strokeWidth={1.5} />
+                  <MoreVertical size={17} strokeWidth={1.5} />
                 </button>
               </div>
               
               {showSortMenu && (
-                <div ref={sortMenuRef} className={sidebarSortMenuClass}>
+                <div ref={sortMenuRef} className={sidebarSortMenuClass} role="menu" aria-label="Library options" onKeyDown={event => {
+                  if (event.key === "Escape") { event.stopPropagation(); setShowSortMenu(false); sortButtonRef.current?.focus(); return; }
+                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                  const items = Array.from(sortMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]') || []);
+                  const index = items.indexOf(document.activeElement as HTMLElement);
+                  event.preventDefault();
+                  items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+                }}>
+                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Sort by</div>
                   {sortOptions.map((option) => (
                     <button
                       key={option.mode}
@@ -1282,17 +1340,34 @@ function SidebarComponent({
                         sortMode === option.mode && sidebarSortMenuItemActiveClass,
                       )}
                       aria-pressed={sortMode === option.mode}
+                      role="menuitemradio"
+                      aria-checked={sortMode === option.mode}
                       onClick={() => {
                         setSortMode(option.mode);
                         setShowSortMenu(false);
+                        sortButtonRef.current?.focus();
                       }}
                     >
                       <span className="min-w-0">{option.label}</span>
                     </button>
                   ))}
+                  <div className="mx-2 my-1 h-px bg-[var(--border-subtle)]" />
+                  <button type="button" role="menuitem" className={sidebarSortMenuItemClass} onClick={() => { setShowSortMenu(false); sortButtonRef.current?.focus(); onRefresh(); }}><RefreshCw size={14} className="mr-2" />Refresh Library</button>
                 </div>
               )}
             </div>
+
+            {onUploadFiles && (
+              <button
+                type="button"
+                className="studio-library-upload"
+                title="Import Markdown, Canvas, or PDF files from your computer"
+                onClick={() => onUploadFiles(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
+              >
+                <Upload size={15} strokeWidth={1.6} aria-hidden="true" />
+                <span>Upload files…</span>
+              </button>
+            )}
 
             {/* Apple Notes Content Wrapper */}
             <div className="nn-explorer-container flex-1">
@@ -1306,7 +1381,7 @@ function SidebarComponent({
                   <button
                     data-sidebar-folder-path=""
                     className={cx(
-                      "nn-folder-item",
+                      "nn-folder-item studio-library-root",
                       selectedFolder === "" && "active",
                       dragOverPath === "" && "bg-[rgba(var(--accent-color-rgb,37,99,235),0.08)] shadow-[inset_0_0_0_1px_var(--accent-primary)]"
                     )}
@@ -1322,11 +1397,11 @@ function SidebarComponent({
                     <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">Root Directory</span>
                   </button>
                   
-                  <div className="mx-2 my-2 h-px bg-[var(--border-subtle)]" />
+                  <div className="studio-library-divider h-px bg-[var(--border-subtle)]" />
                   
                   {/* Folders tree */}
                   <div className="sidebar-section">
-                    <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    <div className="studio-library-section-label py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       Folders
                     </div>
                     {processedTree.length > 0 ? (
@@ -1453,6 +1528,7 @@ function SidebarComponent({
                                 return (
                                   <div
                                     key={note.path}
+                                    data-sidebar-note-path={note.path}
                                     className={cx("nn-note-card", isActive && "active")}
                                     onClick={(e) => {
                                       if (isRenaming) {
@@ -1464,6 +1540,7 @@ function SidebarComponent({
                                     onContextMenu={(e) => handleContextMenu(e, note.path, false)}
                                     draggable={!isRenaming}
                                     onDragStart={(e) => handleDragStart(e, note.path)}
+                                    onDragEnd={handleDragEnd}
                                   >
                                     {isRenaming ? (
                                       <form onSubmit={handleRenameSubmit} onClick={(e) => e.stopPropagation()} style={{ width: '100%', marginBottom: '4px' }}>
@@ -1491,6 +1568,27 @@ function SidebarComponent({
                                       )}
                                       <div className="nn-card-date">{dateStr}</div>
                                     </div>
+                                    <button
+                                      type="button"
+                                      className="studio-file-drag-handle"
+                                      draggable
+                                      title={`Drag ${note.name} to your file manager; press Enter to show it there`}
+                                      aria-label={`Drag ${note.name} to file manager`}
+                                      onClick={event => event.stopPropagation()}
+                                      onKeyDown={event => {
+                                        if (event.key === "Enter") {
+                                          event.stopPropagation();
+                                          void getAPI().showItemInFolder(note.path);
+                                        }
+                                      }}
+                                      onDragStart={event => {
+                                        event.stopPropagation();
+                                        event.preventDefault();
+                                        startExternalFileDrag(note.path);
+                                      }}
+                                    >
+                                      <GripVertical size={14} strokeWidth={1.5} aria-hidden="true" />
+                                    </button>
                                     {(isCanvas || isStarred) && (
                                       <div className="nn-card-indicators">
                                         {isCanvas && <span className="nn-badge">Canvas</span>}

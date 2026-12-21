@@ -207,7 +207,7 @@ function StatusBarComponent({
             )}
 
             <span className={statusItemClass}>{wordCount} words</span>
-            <span className={statusItemClass}>{charCount} chars</span>
+            <span className={statusItemClass}>{activeTab.isModified ? "Unsaved" : "Saved"}</span>
           </>
         ) : (
           pluginStatusBarItems.length === 0 && (

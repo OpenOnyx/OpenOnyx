@@ -115,7 +115,7 @@ export class SupabaseProvider {
   // ── Public API ────────────────────────────────────────────────────────
 
   async connect(): Promise<void> {
-    if (this.destroyed || !isSupabaseConfigured) return;
+    if (this.destroyed || !isSupabaseConfigured || this.spaceId === 'local') return;
 
     // Resolve encryption status
     this.isPrivate = await this._checkPrivate();
@@ -236,19 +236,23 @@ export class SupabaseProvider {
   // ── Local update handling ─────────────────────────────────────────────
 
   private _onDocUpdate = (update: Uint8Array, origin: any): void => {
-    if (origin === 'remote' || this.destroyed) return;
+    if (origin === 'remote' || origin === 'init' || this.destroyed) return;
 
-    this.pendingUpdates.push(update);
-
-    if (!this.flushTimer) {
-      this.flushTimer = setTimeout(() => {
-        void this._flush();
-      }, SupabaseProvider.BATCH_INTERVAL_MS);
+    // Local canvases use Yjs for undo/persistence, without a remote channel.
+    // Buffering every edit for that absent channel retains updates indefinitely.
+    if (this.spaceId !== 'local') {
+      this.pendingUpdates.push(update);
+      if (!this.flushTimer) {
+        this.flushTimer = setTimeout(() => {
+          void this._flush();
+        }, SupabaseProvider.BATCH_INTERVAL_MS);
+      }
+      // Snapshot persistence only tracks cloud-synced spaces in IndexedDB.
+      this._scheduleSnapshotPersist();
     }
 
-    // Schedule filesystem write and snapshot persistence
+    // Schedule filesystem write
     this._scheduleFilesystemWrite();
-    this._scheduleSnapshotPersist();
   };
 
   private async _flush(): Promise<void> {

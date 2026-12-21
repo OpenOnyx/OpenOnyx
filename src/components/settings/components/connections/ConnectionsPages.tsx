@@ -1,5 +1,5 @@
 import { DriveAppPage } from "../../../apps/DriveAppPage";
-import type { DriveStatus } from "../../../../../electron/googleDriveTypes";
+import type { DriveStatus } from "../../../../types/desktop";
 import { GithubAppPage } from "../../../apps/GithubAppPage";
 import { githubPermissionTools } from "../../../../utils/githubProvider";
 import React, { useEffect, useMemo, useState } from "react";

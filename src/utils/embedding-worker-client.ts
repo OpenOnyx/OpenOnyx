@@ -16,19 +16,32 @@ export class EmbeddingWorkerClient {
   private worker?: WorkerPort;
   private nextId = 0;
   private pending = new Map<number, Pending>();
+  private idleTimer?: ReturnType<typeof setTimeout>;
   ready = false;
-  onState?: (state: 'loading' | 'downloading' | 'ready') => void;
+  onState?: (state: 'loading' | 'downloading' | 'ready' | 'unloaded') => void;
   constructor(
     private readonly createWorker: () => WorkerPort = () => new Worker(new URL('./embeddingWorker.ts', import.meta.url), { type: 'module', name: 'local-embeddings' }),
     private readonly resource: (request: Extract<EmbeddingWorkerResponse, { type: 'cache' }>) => Promise<string | ArrayBuffer | undefined> = modelCacheResource,
+    private readonly idleTimeoutMs = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window ? 30000 : 0,
   ) {}
 
   dispose(reason = new StaleEmbeddingError()): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    const wasReady = this.ready;
     this.worker?.terminate();
     this.worker = undefined;
     this.ready = false;
     for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(reason); }
     this.pending.clear();
+    if (wasReady) this.onState?.('unloaded');
+  }
+  private scheduleIdleUnload(): void {
+    if (!this.idleTimeoutMs || this.pending.size || !this.worker) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      if (!this.pending.size) this.dispose();
+    }, this.idleTimeoutMs);
   }
   invalidate(): void {
     // Retain a loaded model across vaults, but terminate a partial load whose
@@ -36,6 +49,8 @@ export class EmbeddingWorkerClient {
     if (!this.ready) this.dispose();
   }
   infer(texts: string[], generation: number, wasmPath: string): Promise<Float32Array> {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
     if (!this.worker) {
       const worker = this.createWorker();
       this.worker = worker;
@@ -57,6 +72,7 @@ export class EmbeddingWorkerClient {
         if (!pending) return;
         this.pending.delete(response.id);
         clearTimeout(pending.timer);
+        this.scheduleIdleUnload();
         if (response.generation !== pending.generation || response.generation !== embeddingScheduler.generation) { pending.reject(new StaleEmbeddingError()); return; }
         if (response.type === 'error') { pending.reject(new Error(response.error)); return; }
         recordEmbeddingMetric(response.cold ? 'modelColdLoadMs' : 'modelWarmLoadMs', response.loadMs);

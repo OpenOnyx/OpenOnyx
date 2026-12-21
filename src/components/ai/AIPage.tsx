@@ -288,6 +288,8 @@ const aiTypeBadgeClass = (type: EnrichedSuggestion["type"]) => {
 // ── Props ────────────────────────────────────────────────────────────────────
 
 interface AIPageProps {
+  selectionContext?: { text: string; path: string } | null;
+  onClearSelectionContext?: () => void;
   vaultPath: string | null;
   theme: Theme;
   fileTree: FileEntry[];
@@ -302,6 +304,8 @@ type AITab = "ask" | "suggestions" | "insights";
 const AI_TABS: AITab[] = ["ask", "suggestions", "insights"];
 
 export function AIPage({
+  selectionContext,
+  onClearSelectionContext,
   vaultPath,
   theme,
   fileTree,
@@ -348,7 +352,7 @@ export function AIPage({
     };
   }, []);
 
-  const hasApiKey = !!aiSettings.apiKey;
+  const hasApiKey = aiSettings.provider === "ollama" ? !!aiSettings.modelId : !!aiSettings.apiKey;
   const modelLabel = useMemo(() => {
     const modelId = aiSettings.modelId;
     return getModelsForProvider(aiSettings.provider).find((model) => model.id === modelId)?.shortLabel
@@ -717,7 +721,7 @@ export function AIPage({
   );
 
   const handleAskVault = useCallback(async () => {
-    const question = askQuery.trim();
+    const question = selectionContext?.text ? `${askQuery.trim()}\n\nSelected text from ${selectionContext.path}:\n${selectionContext.text}` : askQuery.trim();
     if (!question || isAsking) return;
 
     setIsAsking(true);
@@ -815,7 +819,7 @@ export function AIPage({
       setIsAsking(false);
       setAskStatus(null);
     }
-  }, [api, askQuery, fileTree, hasApiKey, isAsking, activeNotePath]);
+  }, [api, askQuery, fileTree, hasApiKey, isAsking, activeNotePath, selectionContext]);
 
   const displayedSources = askResult
     ? (askResult.citations.length ? askResult.citations : retrievedPassages)
@@ -928,7 +932,7 @@ export function AIPage({
   return (
     <>
       {/* Header */}
-      <div className={tm.header}>
+      <div className={`${tm.header} studio-ai-header`}>
         <div className={tm.titleBlock}>
           <div>
             <h2 className={tm.title}>Vault Intelligence</h2>
@@ -1004,6 +1008,7 @@ export function AIPage({
         {activeTab === "ask" && (
           <div id="ai-panel-ask" className={ai.askPanel} role="tabpanel" aria-labelledby="ai-tab-ask" aria-describedby="ai-panel-description-ask">
             <div className={ai.askLayout}>
+              {selectionContext?.text && <div className="studio-selection-context"><span title={selectionContext.text}>Selected text · {selectionContext.text}</span><button type="button" title="Clear selected text context" aria-label="Clear selected text context" onClick={onClearSelectionContext}><X size={14} /></button></div>}
               <form
                 className={ai.askForm}
                 onSubmit={(event) => {

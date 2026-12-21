@@ -1,4 +1,4 @@
-import type { DriveFile } from '../../electron/googleDriveTypes';
+import type { DriveFile } from '../types/desktop';
 import type { AppResourceProvider, DriveResource, DriveResourceType } from '../types/appResources';
 import { getAPI } from './api';
 import { parseExternalResource } from './appResources';

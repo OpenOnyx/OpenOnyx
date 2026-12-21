@@ -7,12 +7,7 @@
 
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { Search, ChevronDown, ChevronRight, ChevronsUpDown, ListCollapse } from "lucide-react";
-
-interface Heading {
-  level: number;
-  text: string;
-  line: number;
-}
+import { extractMarkdownHeadings, headingAtLine, type MarkdownHeading } from "../../utils/markdownHeadings";
 
 interface HeadingNode {
   id: string;
@@ -23,12 +18,16 @@ interface HeadingNode {
 }
 
 interface OutlinePaneProps {
+  compact?: boolean;
+  documentPath?: string;
   content: string;
   onHeadingClick: (line: number) => void;
   visible: boolean;
 }
 
 export function OutlinePane({
+  compact = false,
+  documentPath,
   content,
   onHeadingClick,
   visible,
@@ -36,30 +35,21 @@ export function OutlinePane({
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
-  const [activeLine, setActiveLine] = useState<number>(1);
-  const activeElementRef = useRef<HTMLDivElement | null>(null);
+  const activeLineRef = useRef(1);
+  const [, refreshActiveHeading] = useState(0);
+  const activeLine = activeLineRef.current;
+  const activeElementRef = useRef<HTMLElement | null>(null);
 
   // Extract headings from markdown content
-  const headings = useMemo(() => {
-    if (!content) return [];
-
-    const lines = content.split("\n");
-    const result: Heading[] = [];
-
-    lines.forEach((line, index) => {
-      // Match ATX headings (# Heading)
-      const match = line.match(/^(#{1,6})\s+(.+)$/);
-      if (match) {
-        result.push({
-          level: match[1].length,
-          text: match[2].replace(/[#*_`\[\]]/g, "").trim(),
-          line: index + 1,
-        });
-      }
-    });
-
-    return result;
-  }, [content]);
+  const headings = useMemo(() => extractMarkdownHeadings(content), [content]);
+  const headingsRef = useRef(headings);
+  headingsRef.current = headings;
+  const setActiveLine = React.useCallback((line: number) => {
+    const before = headingAtLine(headingsRef.current, activeLineRef.current);
+    activeLineRef.current = line;
+    const next = headingAtLine(headingsRef.current, line);
+    if (before !== next) refreshActiveHeading(value => value + 1);
+  }, []);
 
   // Build hierarchical tree from headings list
   const headingTree = useMemo(() => {
@@ -118,8 +108,10 @@ export function OutlinePane({
 
   // Synchronize cursor line with the active editor
   useEffect(() => {
+    setActiveLine(1);
     const app = (window as any).__oo_app;
-    const activeEditor = app?.workspace?.activeEditor?.editor;
+    const workspaceEditor = app?.workspace?.activeEditor;
+    const activeEditor = !documentPath || workspaceEditor?.file?.path === documentPath ? workspaceEditor?.editor : null;
     if (activeEditor && typeof activeEditor.getCursor === "function") {
       try {
         const cursor = activeEditor.getCursor();
@@ -133,29 +125,25 @@ export function OutlinePane({
 
     const handleCursorLine = (e: Event) => {
       const customEvent = e as CustomEvent<{ line: number; path: string }>;
-      if (customEvent.detail && typeof customEvent.detail.line === "number") {
+      if (customEvent.detail && typeof customEvent.detail.line === "number" && (!documentPath || customEvent.detail.path === documentPath)) {
         setActiveLine(customEvent.detail.line);
       }
     };
 
+    const handleScrollLine = (e: Event) => {
+      const detail = (e as CustomEvent<{ line: number; path: string }>).detail;
+      if (detail && (!documentPath || detail.path === documentPath)) setActiveLine(detail.line);
+    };
     document.addEventListener("editor:cursor-line", handleCursorLine as EventListener);
+    document.addEventListener("editor:scroll-line", handleScrollLine as EventListener);
     return () => {
       document.removeEventListener("editor:cursor-line", handleCursorLine as EventListener);
+      document.removeEventListener("editor:scroll-line", handleScrollLine as EventListener);
     };
-  }, []);
+  }, [documentPath, setActiveLine]);
 
   // Determine which heading is currently active based on editor cursor line
-  const activeHeading = useMemo(() => {
-    let active: Heading | null = null;
-    for (const h of headings) {
-      if (h.line <= activeLine) {
-        active = h;
-      } else {
-        break;
-      }
-    }
-    return active;
-  }, [headings, activeLine]);
+  const activeHeading = useMemo(() => headingAtLine(headings, activeLine), [headings, activeLine]);
 
   const activeNodeId = useMemo(() => {
     if (!activeHeading) return null;
@@ -165,11 +153,11 @@ export function OutlinePane({
     return index !== -1 ? `${activeHeading.line}-${index}` : null;
   }, [activeHeading, headings]);
 
-  // Scroll active heading into view smoothly
+  // Keep the current item visible inside a long outline.
   useEffect(() => {
-    if (activeElementRef.current) {
+    if (activeElementRef.current?.scrollIntoView) {
       activeElementRef.current.scrollIntoView({
-        behavior: "smooth",
+        behavior: "auto",
         block: "nearest",
       });
     }
@@ -212,6 +200,24 @@ export function OutlinePane({
   };
 
   if (!visible) return null;
+  if (compact) {
+    if (headings.length === 0) return null;
+    const baseLevel = Math.min(...headings.map(heading => heading.level));
+    const currentLine = headings.filter(heading => heading.line <= activeLine).at(-1)?.line ?? headings[0].line;
+    return <nav className="studio-outline" aria-label="Document outline">{headings.map(heading => {
+      const isCurrent = heading.line === currentLine;
+      return <button
+        type="button"
+        key={heading.line}
+        ref={isCurrent ? element => { activeElementRef.current = element; } : undefined}
+        aria-current={isCurrent ? "location" : undefined}
+        title={heading.text}
+        style={{ paddingLeft: `${12 + Math.min(heading.level - baseLevel, 3) * 12}px` }}
+        onClick={() => { setActiveLine(heading.line); onHeadingClick(heading.line); }}
+      >{heading.text}</button>;
+    })}</nav>;
+  }
+
 
   // Recursive Tree Node Renderer
   const renderTreeNode = (node: HeadingNode, activeId: string | null) => {
@@ -223,7 +229,7 @@ export function OutlinePane({
       <div key={node.id} className="flex flex-col">
         {/* Row Container */}
         <div
-          ref={isActive ? activeElementRef : null}
+          ref={isActive ? element => { activeElementRef.current = element; } : undefined}
           className={`flex items-center gap-1.5 px-2 py-0.5 rounded cursor-pointer transition-colors duration-100 select-none group relative
             ${
               isActive

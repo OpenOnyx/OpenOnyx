@@ -1,3 +1,5 @@
+import { convertFileSrc } from '@tauri-apps/api/core';
+
 /**
  * Resolves a local image path to an absolute file:// URI or vault:// protocol URL
  * relative to the current vault path.
@@ -24,6 +26,15 @@ export function resolveVaultImageSrc(src: string): string {
     return trimmed;
   }
 
+  // Tauri rewrites custom protocol URLs differently on Windows and Linux.
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && /^vault:\/\/local\//i.test(trimmed)) {
+    try {
+      return convertFileSrc(decodeURIComponent(trimmed.replace(/^vault:\/\/local\//i, '')), 'vault');
+    } catch {
+      return trimmed;
+    }
+  }
+
   // Return early if it's already an absolute URL, blob, data URI, file://, or vault://
   if (
     /^(https?|data|file|blob|vault):/i.test(trimmed) ||
@@ -39,6 +50,10 @@ export function resolveVaultImageSrc(src: string): string {
   let urlPath = trimmed;
   if (urlPath.startsWith('/')) {
     urlPath = urlPath.slice(1);
+  }
+
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    return convertFileSrc(urlPath, 'vault');
   }
 
   // URL encode the path segments to handle spaces properly

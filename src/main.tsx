@@ -10,6 +10,7 @@ import ReactDOM from "react-dom/client";
 import { installGlobalTooltips } from "./lib/tooltips";
 import { documentTailwindClasses } from "./styles/documentTailwindClasses";
 import { themeClasses } from "./styles/themeClasses";
+import { compactDocumentClassNames } from "./styles/documentStyleClasses";
 
 import "@fontsource/inter/300.css";
 import "@fontsource/inter/400.css";
@@ -28,11 +29,12 @@ import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
-import "katex/dist/katex.min.css";
 import "./tailwind.css";
 import "./styles/motion.css";
+import "./styles/studio.css";
 
-document.documentElement.className = `${document.documentElement.className} ${documentTailwindClasses} ${themeClasses}`.trim();
+if ('__TAURI_INTERNALS__' in window) document.documentElement.classList.add('tauri-desktop');
+document.documentElement.className = compactDocumentClassNames(document.documentElement.className, documentTailwindClasses, themeClasses);
 installGlobalTooltips();
 
 // Excalidraw copies body styles into an iframe when it reads Obsidian tokens.

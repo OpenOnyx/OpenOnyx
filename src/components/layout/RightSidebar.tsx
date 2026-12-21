@@ -54,6 +54,8 @@ function PluginViewHost({ view }: PluginViewHostProps) {
 }
 
 interface RightSidebarProps {
+  selectionContext?: { text: string; path: string } | null;
+  onClearSelectionContext?: () => void;
   activeTab: RightSidebarTabType;
   currentContent: string;
   allNoteNames: { name: string; path: string }[];
@@ -80,6 +82,8 @@ interface RightSidebarProps {
 }
 
 export function RightSidebar({
+  selectionContext,
+  onClearSelectionContext,
   activeTab,
   currentContent,
   allNoteNames,
@@ -97,6 +101,8 @@ export function RightSidebar({
   rightPluginViews = [],
   onClosePluginView,
 }: RightSidebarProps) {
+  const [hasOpenedAI, setHasOpenedAI] = React.useState(activeTab === "ai");
+  React.useEffect(() => { if (activeTab === "ai") setHasOpenedAI(true); }, [activeTab]);
   const activePluginView = rightPluginViews.find((v) => v.viewType === activeTab);
 
   return (
@@ -173,20 +179,21 @@ export function RightSidebar({
           </div>
         )}
 
-        {activeTab === "ai" && vaultPath && (
-          <div className="right-sidebar-view flex flex-col h-full overflow-hidden">
+        {(activeTab === "ai" || hasOpenedAI) && vaultPath && (
+          <div className="right-sidebar-view flex flex-col h-full overflow-hidden" style={{ display: activeTab === "ai" ? undefined : "none" }}>
             <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-[var(--text-muted)]">Loading AI...</div>}>
               <AIPage
                 vaultPath={vaultPath}
                 theme={theme || "dark"}
                 fileTree={fileTree}
                 activeNotePath={activeFilePath}
+                selectionContext={selectionContext}
+                onClearSelectionContext={onClearSelectionContext}
                 onOpenNote={(path) => {
                   void openFile(path);
                 }}
                 onClose={() => onClose?.()}
                 isFullScreen={false}
-                onToggleFullScreen={() => {}}
               />
             </React.Suspense>
           </div>

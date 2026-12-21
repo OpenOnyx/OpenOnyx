@@ -17,7 +17,7 @@ export function getCommentDisplayText(value: string): string {
     .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, "$1")
     .replace(/\[\[([^\]]+)\]\]/g, "$1")
     .replace(/<[^>]+>/g, "")
-    .replace(/^\s{0,3}(?:#{1,6}|>|[-+*]|\d+[.)])\s+/gm, "")
+    .replace(/^[ \t]*(?:#{1,6}|>|[-+*]|\d+[.)])[ \t]+/gm, "")
     .replace(/(\*\*|__|~~|==|`)/g, "")
     .replace(/\\([\\`*_[\]{}()#+.!~-])/g, "$1")
     .trim();

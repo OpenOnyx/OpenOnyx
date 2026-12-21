@@ -36,6 +36,8 @@ import {
 import { Modal } from "./components/modals/Modal";
 import { Ribbon } from "./components/layout/Ribbon";
 import { OutlinePane } from "./components/panels/OutlinePane";
+import { PanelResizeHandles, useFloatingPanel } from "./hooks/useFloatingPanel";
+import { GripVertical } from "lucide-react";
 import { TagPane } from "./components/panels/TagPane";
 import { OutgoingLinksPanel } from "./components/panels/OutgoingLinksPanel";
 import { PropertiesPanel } from "./components/panels/PropertiesPanel";
@@ -83,6 +85,9 @@ import { resetSynthesisCache } from "./utils/synthesis";
 import { clearCache as clearSpacesCache } from "./utils/spaces-store";
 import {
   BookOpen,
+  Pin,
+  PinOff,
+  X,
   Bookmark,
   ChevronRight,
   Clipboard,
@@ -109,7 +114,6 @@ import {
   findLeafById,
   collectAllTabs,
   insertTabIntoLeaf,
-  removeTabFromTree,
   setActiveTabInLeaf,
   moveTabInTree,
   splitLeaf,
@@ -118,6 +122,11 @@ import type { PluginCommand, PluginRibbonAction, PluginStatusBarItem, PluginRegi
 import { getNoteName, generateId, debounce, isDarkTheme } from "./utils/helpers";
 import { useAppCommands } from "./hooks/useAppCommands";
 import { useRenameNote } from "./hooks/useRenameNote";
+import { reconcilePaneTabs } from "./utils/reconcilePaneTabs";
+import { readOrCreateMarkdown } from "./utils/readOrCreateMarkdown";
+import { readStartupWorkspace, type StartupWorkspace } from "./utils/startupWorkspace";
+import { BoundedTextCache } from "./utils/boundedTextCache";
+import { useTauriVaultIndex } from "./hooks/useTauriVaultIndex";
 import { useVaultSession } from "./hooks/useVaultSession";
 import { useLayoutGroups } from "./hooks/useLayoutGroups";
 import { useInlineSuggestions } from "./hooks/useInlineSuggestions";
@@ -129,9 +138,9 @@ import {
   mergePaneTabsWithPreservedUngrouped,
 } from "./utils/tabGroups";
 import { getAPI } from "./utils/api";
-import { buildMarkdownPdfHtml, getPdfDefaultPath } from "./utils/pdfExport";
-import { PluginManager } from "./lib/pluginManager";
-import { OOApp } from "./lib/obsidian-api/app";
+import { importDocumentFile, pickDocumentFiles } from "./utils/documentImport";
+import type { PluginManager } from "./lib/pluginManager";
+import type { OOApp } from "./lib/obsidian-api/app";
 import { TFile } from "./lib/obsidian-api";
 import { PluginPermissionModal } from "./components/plugins/PluginPermissionModal";
 import { PluginViewPanel } from "./components/plugins/PluginViewPanel";
@@ -141,6 +150,8 @@ import {
   loadFTUXState,
   saveFTUXState,
 } from "./utils/ftux";
+import { canRunPluginTool, runPluginTool } from "./utils/pluginToolCommands";
+import { readStudioPreference, writeStudioPreference } from "./utils/studioTools";
 import { readData, writeData } from "./utils/disk-store";
 import { DragCtx, DragContextData } from "./context/DragContext";
 import { initializePersistedUserDatabase } from "./lib/userDatabase";
@@ -443,8 +454,14 @@ export default function App() {
   const [showVaultManager, setShowVaultManager] = useState(false);
   const [collabStatus, setCollabStatus] = useState<CollabStatus>({ state: 'idle' });
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
-  const [showSidebar, setShowSidebar] = useState(true);
-  const [showRightSidebar, setShowRightSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [libraryPinned, setLibraryPinned] = useState(() => readStudioPreference<boolean>("library-pinned", false) === true);
+  const [toolsPinned, setToolsPinned] = useState(() => readStudioPreference<boolean>("tools-pinned", false) === true);
+  useEffect(() => { writeStudioPreference("library-pinned", libraryPinned); }, [libraryPinned]);
+  useEffect(() => { writeStudioPreference("tools-pinned", toolsPinned); }, [toolsPinned]);
+  const libraryFloat = useFloatingPanel("library", "left", 300, 250);
+  const toolsFloat = useFloatingPanel("tools", "right", 330, 260);
+  const [showRightSidebar, setShowRightSidebar] = useState(false);
   const [renderRightSidebar, setRenderRightSidebar] = useState(true);
   const [isNativeFullScreen, setIsNativeFullScreen] = useState(false);
   const [showGraph, setShowGraph] = useState(false);
@@ -452,7 +469,7 @@ export default function App() {
   const [graphFullScreen, setGraphFullScreen] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
-  const [folderRevealRequest, setFolderRevealRequest] = useState<{ path: string; nonce: number } | null>(null);
+  const [folderRevealRequest, setFolderRevealRequest] = useState<{ path: string; nonce: number; filePath?: string } | null>(null);
   const [bookmarkStore, setBookmarkStore] = useState<{
     vaultPath: string | null;
     items: BookmarkEntry[];
@@ -471,14 +488,22 @@ export default function App() {
 
   const bookmarks = bookmarkStore.vaultPath === vaultPath ? bookmarkStore.items : [];
 
+  // Keep tool state alive across closing and reopening the floating surface.
+  useEffect(() => { if (showRightSidebar) setRenderRightSidebar(true); }, [showRightSidebar]);
+  const [askContext, setAskContext] = useState<{ text: string; path: string } | null>(null);
   useEffect(() => {
-    if (showRightSidebar) {
-      setRenderRightSidebar(true);
-      return;
-    }
-    const timer = window.setTimeout(() => setRenderRightSidebar(false), 200);
-    return () => window.clearTimeout(timer);
-  }, [showRightSidebar]);
+    const selection = (event: Event) => setAskContext((event as CustomEvent).detail);
+    const open = () => { document.dispatchEvent(new CustomEvent("studio:capture-selection")); setRightSidebarTab("ai"); setShowRightSidebar(true); };
+    document.addEventListener("studio:selection-context", selection);
+    document.addEventListener("studio:open-ask", open);
+    return () => { document.removeEventListener("studio:selection-context", selection); document.removeEventListener("studio:open-ask", open); };
+  }, []);
+  useEffect(() => {
+    if (showRightSidebar && !toolsPinned && window.innerWidth < 1000 && !libraryPinned) setShowSidebar(false);
+  }, [showRightSidebar, toolsPinned, libraryPinned]);
+  useEffect(() => {
+    if (showSidebar && !libraryPinned && window.innerWidth < 1000 && !toolsPinned) setShowRightSidebar(false);
+  }, [showSidebar, toolsPinned, libraryPinned]);
   const bookmarkGroups = useMemo(
     () => Array.from(new Set(bookmarks.map((bookmark) => bookmark.group).filter(Boolean))).sort(),
     [bookmarks],
@@ -649,6 +674,7 @@ export default function App() {
   const [pluginList, setPluginList] = useState<PluginRegistration[]>([]);
   const [pluginSettingTabs, setPluginSettingTabs] = useState<PluginSettingTabRegistration[]>([]);
   const pluginManagerRef = useRef<PluginManager | null>(null);
+  const [pluginRuntimeReady, setPluginRuntimeReady] = useState(false);
   const ooAppRef = useRef<OOApp | null>(null);
   const openFileRef = useRef<(path: string, mode?: ViewMode) => Promise<void>>(async () => {});
   const openGraphAsTabRef = useRef<(mode?: GraphMode) => void>(() => {});
@@ -794,7 +820,7 @@ export default function App() {
     };
 
     const onMove = (ev: MouseEvent) => {
-      const requestedWidth = ev.clientX - 48;
+      const requestedWidth = ev.clientX;
       // Keep enough room for the editor while allowing wide plugin layouts.
       // Notebook Navigator's dual-pane minimum can exceed 600px when its
       // navigation pane is resized or its UI scale is increased.
@@ -892,9 +918,9 @@ export default function App() {
     };
 
     const onMove = (ev: MouseEvent) => {
-      const ribbonWidth = 48; // Onyx-style launcher width
+      const ribbonWidth = 0; // The bottom dock does not consume horizontal space.
       const curLeftWidth = sidebarWidthRef.current;
-      const leftUsed = showSidebarRef.current ? curLeftWidth : 0;
+      const leftUsed = showSidebarRef.current && leftSidebarShellRef.current?.classList.contains("is-pinned") ? curLeftWidth : 0;
       const minCenterWidth = 40;
       const maxRightWidth = window.innerWidth - ribbonWidth - leftUsed - minCenterWidth;
 
@@ -971,6 +997,27 @@ export default function App() {
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const activeTabScrollFrameRef = useRef<number | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const protectedTabContentRef = useRef(new Set<string>());
+  protectedTabContentRef.current = new Set(tabs.filter(tab => tab.isModified || tab.id === activeTabId)
+    .map(tab => `${vaultPath}\0${tab.path}`));
+  const tabContentCacheRef = useRef(new BoundedTextCache({
+    maxBytes: 8 * 1024 * 1024, maxEntries: 32,
+    protect: key => protectedTabContentRef.current.has(key),
+  }));
+  const tabContentPrefetchRef = useRef<Map<string, Promise<string>>>(new Map());
+  useEffect(() => {
+    // Preserve the current vault's prefetched startup notes across its first
+    // commit, while removing every entry belonging to a previous vault.
+    for (const key of tabContentCacheRef.current.keys()) {
+      if (!vaultPath || !key.startsWith(`${vaultPath}\0`)) tabContentCacheRef.current.delete(key);
+    }
+  }, [vaultPath]);
+  const rememberTabContent = useCallback((path: string, content: string) => {
+    if (!vaultPath) return;
+    const cache = tabContentCacheRef.current;
+    const key = `${vaultPath}\0${path}`;
+    cache.set(key, content);
+  }, [vaultPath]);
   const [currentContent, setCurrentContent] = useState<string>("");
   const currentContentRef = useRef<string>("");
   const currentContentPathRef = useRef<string | null>(null);
@@ -1159,6 +1206,11 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    document.body.classList.toggle("has-wallpaper", Boolean(settings.backgroundImage));
+    return () => document.body.classList.remove("has-wallpaper");
+  }, [settings.backgroundImage]);
+
   const getViewState = useCallback((path: string) => {
     return scrollCursorCacheRef.current[path];
   }, []);
@@ -1308,27 +1360,8 @@ export default function App() {
     if (addedTabs.length === 0 && removedIds.length === 0) return;
 
     setPaneTree((prev) => {
-      let tree = prev;
-
-      // Remove tabs that were closed
-      for (const id of removedIds) {
-        const result = removeTabFromTree(tree, id);
-        if (!result) {
-          tree = createLeaf([]);
-          setFocusedLeafId(tree.id);
-          return tree;
-        }
-        tree = result;
-      }
-
-      // Add new tabs to the focused leaf
-      for (const tab of addedTabs) {
-        if (!findLeafWithTab(tree, tab.id)) {
-          const targetLeaf = findLeafById(tree, focusedLeafId) || findFirstLeaf(tree);
-          tree = insertTabIntoLeaf(tree, targetLeaf.id, tab);
-        }
-      }
-
+      const { tree, newFocusedLeafId } = reconcilePaneTabs(prev, removedIds, addedTabs, focusedLeafId);
+      if (newFocusedLeafId) setFocusedLeafId(newFocusedLeafId);
       return tree;
     });
   }, [tabs, focusedLeafId, activeGroupId, groups]);
@@ -1487,21 +1520,34 @@ export default function App() {
   }, []);
 
   // ── Initial Vault Load ──────────────────────────────
+  const [initialVaultChecked, setInitialVaultChecked] = useState(false);
   useEffect(() => {
+    let cancelled = false;
+    const cancelStartup = () => { cancelled = true; setInitialVaultChecked(true); };
+    if ('__TAURI_INTERNALS__' in window) window.addEventListener('openonyx:vault-changing', cancelStartup, { once: true });
     const checkInitialVault = async () => {
       try {
-        const path = await api.getVaultPath();
-        if (path) {
+        const snapshot = await readStartupWorkspace({
+          getVaultPath: api.getVaultPath,
+          readWorkspace: () => readData<StartupWorkspace>("workspace.json"),
+          readNote: api.readFile,
+          activePaths: collectAllActiveTabPaths,
+          restoreNotes: settings.defaultFileToOpen !== "new-tab",
+          isCurrent: path => !cancelled && (!(window as any).__oo_vault_path || (window as any).__oo_vault_path === path),
+        });
+        if (cancelled) return;
+        setInitialVaultChecked(true);
+        if (snapshot) {
+          const { vault: path, workspace: workspaceData, contents } = snapshot;
+          for (const [notePath, content] of contents) tabContentCacheRef.current.set(`${path}\0${notePath}`, content);
+          // A successful visible-note read proves this vault is not empty.
+          // Do not let the initial empty tree put onboarding in front of it.
+          const knownNotes = [...contents.keys()].filter(notePath => isHostEditableMarkdownPath(notePath) || isCanvasFile(notePath)).length;
+          if (knownNotes) setFtuxState(previous => ({ ...previous, notesCount: Math.max(previous.notesCount, knownNotes) }));
           setVaultPath(path);
           (window as any).__oo_vault_path = path;
-          setShowSidebar(true);
-          const tree = await api.getFileTree();
-          setFileTree(tree);
-          // Initializing background services for the auto-loaded vault
-          runVaultInit(tree);
-          
+          setShowSidebar(readStudioPreference<boolean>("library-pinned", false) === true);
           try {
-            const workspaceData = await readData<{ paneTree: PaneNode; activeTabId: string | null; focusedLeafId: string }>("workspace.json");
             if (settings.defaultFileToOpen !== "new-tab" && workspaceData && workspaceData.paneTree) {
               setPaneTree(workspaceData.paneTree);
               setTabs(collectAllTabs(workspaceData.paneTree));
@@ -1513,6 +1559,10 @@ export default function App() {
           } catch (err) {
             handleOpenNewTab();
           }
+          const tree = await api.getFileTree();
+          if (cancelled || (window as any).__oo_vault_path !== path) return;
+          setFileTree(tree);
+          if (!('__TAURI_INTERNALS__' in window)) runVaultInit(tree);
         }
 
         try {
@@ -1522,10 +1572,15 @@ export default function App() {
           console.warn("Failed to load previously opened vaults:", prevErr);
         }
       } catch (err) {
+        if (!cancelled) setInitialVaultChecked(true);
         console.error("Failed to auto-load vault:", err);
       }
     };
     void checkInitialVault();
+    return () => {
+      cancelled = true;
+      window.removeEventListener('openonyx:vault-changing', cancelStartup);
+    };
   }, []);
 
   // ── Workspace State Persistence ─────────────────────
@@ -2193,11 +2248,26 @@ export default function App() {
     const activeTab = tabs.find((t) => t.id === activeTabId);
     const activePath = activeTab?.path || null;
 
-    initializeVault(mdNotes, activePath, recentFiles, api);
+    await initializeVault(mdNotes, activePath, recentFiles, api);
   }, [collectAllMdMetadata, tabs, activeTabId, recentFiles]);
+
+  useTauriVaultIndex(vaultPath, fileTree, runVaultInit);
 
   const initializeRef = useRef(false);
   useEffect(startEmbeddingResponsivenessMonitor, []);
+  useEffect(() => {
+    // Navigation and scrolling need the same foreground priority as typing.
+    const foregroundInput = () => markEmbeddingTyping();
+    const options = { capture: true, passive: true };
+    window.addEventListener('pointerdown', foregroundInput, options);
+    window.addEventListener('wheel', foregroundInput, options);
+    window.addEventListener('keydown', foregroundInput, options);
+    return () => {
+      window.removeEventListener('pointerdown', foregroundInput, true);
+      window.removeEventListener('wheel', foregroundInput, true);
+      window.removeEventListener('keydown', foregroundInput, true);
+    };
+  }, []);
 
   // ── Sync global window property for plugin compatibility ─────
   useEffect(() => {
@@ -2225,11 +2295,17 @@ export default function App() {
 
   // ── Initialize Core Systems ────────────────────────
   useEffect(() => {
+    // Rust has already restored the selected vault. Re-selecting it here
+    // races initial note reads, resets watchers and duplicates startup I/O.
+    if ('__TAURI_INTERNALS__' in window) return;
     const init = async () => {
       // Always initialize plugin system (needed for marketplace even without vault)
-      if (!pluginManagerRef.current && !initializeRef.current) {
+      if (!('__TAURI_INTERNALS__' in window) && !pluginManagerRef.current && !initializeRef.current) {
         initializeRef.current = true;
         try {
+          const [{ OOApp }, { PluginManager }] = await Promise.all([
+            import("./lib/obsidian-api/app"), import("./lib/pluginManager"),
+          ]);
           const ooApp = new OOApp();
           ooAppRef.current = ooApp;
           
@@ -2306,6 +2382,7 @@ export default function App() {
           });
 
           console.log('[PluginSystem] Plugin manager initialized');
+          setPluginRuntimeReady(true);
         } catch (pluginErr) {
           console.warn('[PluginSystem] Initialization failed:', pluginErr);
         }
@@ -2330,7 +2407,7 @@ export default function App() {
 
   // ── Load Plugins when Vault is Active ────────────────
   useEffect(() => {
-    if (!vaultPath) return;
+    if (!vaultPath || !pluginRuntimeReady) return;
 
     const loadPlugins = async () => {
       const pm = pluginManagerRef.current;
@@ -2367,7 +2444,7 @@ export default function App() {
     };
 
     loadPlugins();
-  }, [vaultPath]);
+  }, [vaultPath, pluginRuntimeReady]);
 
   // ── Menu Event Handlers ─────────────────────────────
   useEffect(() => {
@@ -2379,6 +2456,7 @@ export default function App() {
     };
 
     api.onMenuEvent("menu:open-vault", handleOpenVault);
+    api.onMenuEvent("menu:import-files", () => window.dispatchEvent(new Event("oo:import-files")));
     api.onMenuEvent("menu:new-note", handleNewNote);
     api.onMenuEvent("menu:save", handleSave);
     api.onMenuEvent("menu:toggle-graph", openGraphFromMenu);
@@ -2391,6 +2469,7 @@ export default function App() {
     return () => {
       [
         "menu:open-vault",
+        "menu:import-files",
         "menu:new-note",
         "menu:save",
         "menu:toggle-graph",
@@ -2421,9 +2500,12 @@ export default function App() {
       } else if (ctrl && e.key === "n") {
         e.preventDefault();
         handleNewNote();
-      } else if (ctrl && e.key.toLowerCase() === "o" && settings.coreQuickSwitcher !== false) {
+      } else if (ctrl && shift && !e.altKey && e.key.toLowerCase() === "o" && settings.coreQuickSwitcher !== false) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent("oo:fuzzy-search"));
+      } else if (ctrl && !shift && !e.altKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        window.dispatchEvent(new Event("oo:import-files"));
       } else if (ctrl && e.key === "s") {
         e.preventDefault();
         handleSave();
@@ -2765,52 +2847,38 @@ export default function App() {
     }
   }, [api]);
 
-  // Load content and backlinks when activeTabId changes
+  // The visible leaf owns note loading. Avoid a second read for every tab switch.
   useEffect(() => {
     if (!activeTabId) {
       setCurrentContent("");
       setBacklinks([]);
-      return;
     }
-    const tab = tabs.find((t) => t.id === activeTabId);
-    if (!tab) return;
-    
-    // Ignore special tabs
-    if (
-      tab.path === "__new_tab__" ||
-      tab.path === GRAPH_TAB_PATH ||
-      tab.path === SPACES_TAB_PATH ||
-      tab.path.startsWith("__plugin__.")
-    ) {
-      setCurrentContent("");
-      setBacklinks([]);
-      return;
-    }
-    if (isCanvasFile(tab.path) || tab.path.toLowerCase().endsWith(".pdf")) {
-      setCurrentContent("");
-      setBacklinks([]);
-      return;
-    }
-    
-    let active = true;
-    const loadContent = async () => {
-      try {
-        const content = (await api.readFile(tab.path)) || "";
-        if (active) {
-          setCurrentContent(content);
-          currentContentRef.current = content;
-          currentContentPathRef.current = tab.path;
-          loadBacklinks(tab.path);
-        }
-      } catch (err) {
-        console.error("Error loading active tab content:", err);
+  }, [activeTabId]);
+
+  // Read open notes concurrently so their first selection can paint from memory.
+  useEffect(() => {
+    if (!vaultPath) return;
+    let cancelled = false;
+    const paths = [...new Set(tabs.map((tab) => tab.path))]
+      .filter(isHostEditableMarkdownPath)
+      .slice(0, 12);
+    for (const path of paths) {
+      const key = `${vaultPath}\0${path}`;
+      if (tabContentCacheRef.current.has(key)) continue;
+      let pending = tabContentPrefetchRef.current.get(key);
+      if (!pending) {
+        pending = api.readFile(path);
+        tabContentPrefetchRef.current.set(key, pending);
+        void pending.finally(() => tabContentPrefetchRef.current.delete(key)).catch(() => {});
       }
-    };
-    void loadContent();
-    return () => {
-      active = false;
-    };
-  }, [activeTabId, tabs, loadBacklinks]);
+      void pending.then((content) => {
+        if (!cancelled && typeof content === "string" && !tabContentCacheRef.current.has(key)) rememberTabContent(path, content);
+      }).catch(() => {
+        // The active leaf reports read errors when the user opens the note.
+      });
+    }
+    return () => { cancelled = true; };
+  }, [tabs, vaultPath, rememberTabContent]);
 
   const rememberRenameRedirect = useCallback((oldPath: string, newPath: string) => {
     const redirects = renameRedirectsRef.current;
@@ -2937,18 +3005,17 @@ export default function App() {
       // PDF bytes are read by the shared document viewer, never as Markdown.
       if (path.toLowerCase().endsWith(".pdf")) return "";
       const existing = app?.vault.getFileByPath(path);
-      if (existing || !path.toLowerCase().endsWith(".md")) {
-        return (await api.readFile(path)) || "";
-      }
       const noteTitle = getNoteName(path);
       const fallback = `# ${noteTitle}\n\n`;
-      await api.createFile(path, fallback);
-      if (collaborationEngine.activeSpaceId) {
-        await collaborationEngine.persistNoteEdit(path, fallback);
-        syncEngine.triggerPush();
+      const result = await readOrCreateMarkdown(api, path, Boolean(existing), fallback);
+      if (result.created) {
+        if (collaborationEngine.activeSpaceId) {
+          await collaborationEngine.persistNoteEdit(path, result.content);
+          syncEngine.triggerPush();
+        }
+        await refreshFileTree();
       }
-      await refreshFileTree();
-      return fallback;
+      return result.content;
     };
 
     // Track recent files (keep last 20)
@@ -3503,6 +3570,7 @@ export default function App() {
   const handleContentChangeGlobal = useCallback(
     (path: string, content: string, markModified = true) => {
       if (!isHostEditableMarkdownPath(path)) return;
+      rememberTabContent(path, content);
 
       // Keep currentContentRef updated synchronously
       const isCurrentActiveTabPath = (activeTab?.path === path) || (activeTabId && tabs.find((t) => t.id === activeTabId)?.path === path);
@@ -3551,7 +3619,7 @@ export default function App() {
         void indexMarkdownFileNow(path, content);
       }, 2000);
     },
-    [activeTabId, tabs, flushContentUpdate, loadBacklinks],
+    [activeTabId, tabs, flushContentUpdate, loadBacklinks, rememberTabContent],
   );
 
   // Auto-save with debounce
@@ -4202,6 +4270,17 @@ export default function App() {
     setModal,
   });
 
+  const revealNoteInLibrary = useCallback((path: string) => {
+    if (!path || path.startsWith("__")) return;
+    const slash = path.lastIndexOf("/");
+    const folder = slash < 0 ? "" : path.slice(0, slash);
+    setShowSidebar(true);
+    setShowSearch(false);
+    setShowBookmarks(false);
+    ooAppRef.current?.workspace?.revealDefaultView?.("left");
+    setFolderRevealRequest(previous => ({ path: folder, filePath: path, nonce: (previous?.nonce ?? 0) + 1 }));
+  }, []);
+
   const {
     handleDeleteFile,
     getAbsoluteVaultPath,
@@ -4251,6 +4330,7 @@ export default function App() {
     allNoteNames,
     noteContentCache,
     setNoteContentCache,
+    onRevealNoteInNavigation: revealNoteInLibrary,
   });
 
   const handleRevealFolderInNavigation = useCallback((path: string) => {
@@ -4266,6 +4346,87 @@ export default function App() {
   const handleRevealFolderHandled = useCallback(() => {
     setFolderRevealRequest(null);
   }, []);
+
+  const importInProgressRef = useRef(false);
+  const openFilesFromComputer = useCallback(async (targetDir = "") => {
+    if (!vaultPath || importInProgressRef.current) return;
+    importInProgressRef.current = true;
+    try {
+      const selected = await pickDocumentFiles();
+      if (!selected.length) return;
+      const imported: string[] = [];
+      let usedLegacyBridge = false;
+      for (const file of selected) {
+        const result = await importDocumentFile(file, targetDir, api);
+        imported.push(result.path);
+        usedLegacyBridge ||= result.usedLegacyBridge;
+      }
+      if (usedLegacyBridge) await api.rebuildIndex();
+      await refreshFileTree();
+      if (imported[0]) await openFile(imported[0]);
+      showToast(`${imported.length} file${imported.length === 1 ? "" : "s"} opened`, "success");
+    } catch (error) {
+      console.error("File import failed:", error);
+      await refreshFileTree();
+      showToast(error instanceof Error ? error.message : "Could not import files", "error");
+    } finally {
+      importInProgressRef.current = false;
+    }
+  }, [vaultPath, refreshFileTree, showToast, openFile]);
+
+  useEffect(() => {
+    const onOpenFiles = () => { void openFilesFromComputer(); };
+    window.addEventListener("oo:import-files", onOpenFiles);
+    return () => window.removeEventListener("oo:import-files", onOpenFiles);
+  }, [openFilesFromComputer]);
+
+  useEffect(() => {
+    if (!vaultPath) return;
+    const onDragOver = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      }
+    };
+    const onDrop = (event: DragEvent) => {
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (!files.length) return;
+      const supported = files.filter(file => /\.(md|canvas|pdf)$/i.test(file.name));
+      if (!supported.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (importInProgressRef.current) return;
+      importInProgressRef.current = true;
+      void (async () => {
+        try {
+          const imported: string[] = [];
+          let usedLegacyBridge = false;
+          for (const file of supported) {
+            const result = await importDocumentFile(file, "", api);
+            imported.push(result.path);
+            usedLegacyBridge ||= result.usedLegacyBridge;
+          }
+          if (usedLegacyBridge) await api.rebuildIndex();
+          await refreshFileTree();
+          if (imported[0]) await openFile(imported[0]);
+          showToast(`${imported.length} file${imported.length === 1 ? "" : "s"} imported`, "success");
+          if (supported.length !== files.length) showToast("Unsupported files were skipped", "info");
+        } catch (error) {
+          console.error("Dropped file import failed:", error);
+          await refreshFileTree();
+          showToast(error instanceof Error ? error.message : "Could not import dropped files", "error");
+        } finally {
+          importInProgressRef.current = false;
+        }
+      })();
+    };
+    document.addEventListener("dragover", onDragOver, true);
+    document.addEventListener("drop", onDrop, true);
+    return () => {
+      document.removeEventListener("dragover", onDragOver, true);
+      document.removeEventListener("drop", onDrop, true);
+    };
+  }, [vaultPath, refreshFileTree, showToast, openFile]);
 
   // ── Commands (for Command Palette) ──────────────────
   const commands = useAppCommands({
@@ -4341,6 +4502,7 @@ export default function App() {
   const handleActiveTabExportPdf = useCallback(async () => {
     if (!activeTab || !isHostEditableMarkdownPath(activeTab.path)) return;
     try {
+      const { buildMarkdownPdfHtml, getPdfDefaultPath } = await import("./utils/pdfExport");
       const resolvedVaultPath = await api.getVaultPath();
       const vaultFiles = resolvedVaultPath ? await api.getFileTree().catch(() => undefined) : undefined;
       const markdown = currentContentPathRef.current === activeTab.path
@@ -4933,8 +5095,10 @@ export default function App() {
 
     return (
       <LeafPaneEditor
+        key={vaultPath ?? ""}
         leaf={leaf}
         activeTab={leafActiveTab}
+        cachedContent={vaultPath ? tabContentCacheRef.current.get(`${vaultPath}\0${leafActiveTab.path}`) : undefined}
         theme={theme}
         settings={settings}
         allNoteNames={allNoteNames}
@@ -5097,7 +5261,8 @@ export default function App() {
     const activeIsGraph = activePath === GRAPH_TAB_PATH;
 
     return (
-      <div style={{ width: "100%", height: "100%", position: "relative" }}>
+      <div className="studio-leaf-outline-host" style={{ width: "100%", height: "100%", position: "relative" }}>
+        {leaf.id === focusedLeafId && activePath && !activePath.startsWith("__") && !activeIsSpaces && !activeIsGraph && !(showRightSidebar && rightSidebarTab === "outline") && <OutlinePane compact content={currentContentPathRef.current === activePath ? currentContent : ""} documentPath={activePath} visible onHeadingClick={line => document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: line }))} />}
         {/* Render active tab content (only if not special persistent tabs) */}
         {!activeIsSpaces && !activeIsGraph && (
           <div style={{ width: "100%", height: "100%" }}>
@@ -5157,13 +5322,13 @@ export default function App() {
     );
   }, [
     tabs, fileTree, closeTab, openFile,
-    renderActiveTabContent, handleLinkClick, renderGraphShell
+    renderActiveTabContent, handleLinkClick, renderGraphShell, focusedLeafId, currentContent, showRightSidebar, rightSidebarTab
   ]);
 
   return (
     <DragCtx.Provider value={{ dragCtx, setDragCtx }}>
       <div 
-        className={`app${settings.backgroundImage ? " has-wallpaper" : ""}`}
+        className={`app studio-app${settings.backgroundImage ? " has-wallpaper" : ""}${libraryPinned && showSidebar && toolsPinned && showRightSidebar ? " has-two-pinned-panels" : ""}`}
         style={{
           "--sidebar-width": `${sidebarWidth}px`,
           "--right-sidebar-width": `${rightSidebarWidth}px`,
@@ -5200,8 +5365,77 @@ export default function App() {
             }}
           />
         )}
+            <TitleBar
+              noteViewMode={activeTab?.path ? getViewState(activeTab.path)?.viewMode ?? settings.defaultView : "editor"}
+              theme={theme}
+              onToggleSidebar={() => setShowSidebar((s) => !s)}
+              showSidebar={showSidebar}
+              onToggleRightSidebar={() => setShowRightSidebar((s) => !s)}
+              showRightSidebar={showRightSidebar}
+              leftWidth={0}
+              onSearch={() => {
+                setShowSidebar(true);
+                setSearchInitialMode("search");
+                setShowBookmarks(false);
+                setShowSearch(true);
+              }}
+              onToggleExplorer={() => {
+                setShowSidebar(true);
+                setShowSearch(false);
+                setShowBookmarks(false);
+                ooAppRef.current?.workspace?.revealDefaultView?.('left');
+              }}
+              onToggleBookmarks={() => {
+                setShowSidebar(true);
+                setShowSearch(false);
+                setShowBookmarks(true);
+              }}
+              bookmarksActive={showBookmarks}
+              tabs={tabs}
+              activeTabId={activeTabId}
+              onTabSelect={handleTabSelect}
+              onTabClose={closeTab}
+              onNewTab={handleOpenNewTab}
+              onTabReorder={handleTabReorder}
+              tabScrollRef={tabScrollRef}
+              activeUsers={activeUsers}
+
+              groups={groups}
+              activeGroupId={activeGroupId}
+              hasUnsavedChanges={hasUnsavedChanges}
+              onRestoreGroup={handleRestoreGroup}
+              onSaveGroup={handleUpdateActiveGroup}
+              onRenameGroup={handleRenameGroup}
+              onChangeGroupColor={handleChangeGroupColor}
+              onToggleGroupAutoSave={handleToggleGroupAutoSave}
+              onDuplicateGroup={handleDuplicateGroup}
+              onDeleteGroup={handleDeleteGroup}
+              onCreateGroupFromTab={handleCreateGroupFromTab}
+              onAddTabToGroup={handleAddTabToGroup}
+              onRemoveTabFromGroup={(tabId) => handleAddTabToGroup(tabId, null)}
+              onMoveTabToGroup={handleAddTabToGroup}
+              collapsedGroupIds={collapsedGroupIds}
+              onToggleGroupCollapse={handleToggleGroupCollapse}
+              activeRightTab={rightSidebarTab}
+              setActiveRightTab={handleSelectRightTab}
+              leftPluginViews={leftPluginViews}
+              activeLeftViewType={activeLeftPluginView?.viewType || null}
+              onSelectLeftPluginView={(viewType) => {
+                const view = leftPluginViews.find(v => v.viewType === viewType);
+                if (view?.leaf) {
+                  void ooAppRef.current?.workspace?.revealLeaf?.(view.leaf);
+                  setShowSidebar(true);
+                  setShowSearch(false);
+                  setShowBookmarks(false);
+                }
+              }}
+              rightPluginViews={rightPluginViews}
+              rightSidebarWidth={rightSidebarWidth}
+              isFullScreen={isNativeFullScreen}
+            />
         <div className="relative z-[1] flex flex-row flex-1 min-h-0 overflow-hidden">
-        {vaultPath && !isFTUXZeroState && settings.showRibbon !== false && (
+        {vaultPath && !isFTUXZeroState && <div className="studio-bottom-veil" aria-hidden="true" />}
+        {vaultPath && !isFTUXZeroState && (
           <Ribbon
             onToggleExplorer={() => {
               setShowSidebar((s) => {
@@ -5247,6 +5481,7 @@ export default function App() {
               if (showRightSidebar && rightSidebarTab === "ai") {
                 setShowRightSidebar(false);
               } else {
+                document.dispatchEvent(new CustomEvent("studio:capture-selection"));
                 setRightSidebarTab("ai");
                 setShowRightSidebar(true);
               }
@@ -5257,6 +5492,18 @@ export default function App() {
             onCanvas={() => {
               if (settings.coreCanvas !== false) void handleToggleCanvas();
             }}
+            activeToolIds={[...(showSidebar ? [showSearch ? "search" : showBookmarks ? "bookmarks" : "library"] : []), ...(showRightSidebar ? [rightSidebarTab] : []), ...(activeTabIsGraph ? ["graph"] : []), ...(activeTabIsCanvas ? ["canvas"] : [])]}
+            extraTools={[
+              ...[ { id: "outline", label: "Outline", icon: "list" }, { id: "backlinks", label: "Backlinks", icon: "links-coming-in" }, { id: "outgoing", label: "Outgoing links", icon: "links-going-out" } ].map(tool => ({ ...tool, category: "Workspace", run: () => { setRightSidebarTab(tool.id); setShowRightSidebar(true); } })),
+              { id: "formatting", label: "Formatting toolbar", icon: "type", category: "Workspace", run: () => document.dispatchEvent(new CustomEvent("studio:toggle-formatting")) },
+              { id: "commands", label: "Command search", icon: "terminal", category: "Workspace", run: () => setShowCommandPalette(true) },
+              ...rightPluginViews.map(view => ({ id: `view:${view.viewType}`, label: view.displayText, icon: view.icon, category: "Plugins", run: () => { setRightSidebarTab(view.viewType); setShowRightSidebar(true); } })),
+              ...pluginCommands.map(command => ({
+                id: `command:${command.id}`, label: command.name, icon: command.icon || "terminal", category: "Commands",
+                disabled: !canRunPluginTool(command, ooAppRef.current?.workspace.activeEditor),
+                run: () => runPluginTool(command, ooAppRef.current?.workspace.activeEditor),
+              })),
+            ]}
             pluginRibbonActions={pluginRibbonActions}
             showSettingsButton
             hasWallpaper={Boolean(settings.backgroundImage)}
@@ -5275,11 +5522,29 @@ export default function App() {
         )}
         {vaultPath && !isFTUXZeroState && (
           <div
-            ref={leftSidebarShellRef}
-            className="left-sidebar-shell relative h-full min-w-0 shrink-0 overflow-hidden will-change-[width]"
-            style={{ width: showSidebar ? "var(--sidebar-width)" : 0 }}
+            ref={element => { leftSidebarShellRef.current = element; libraryFloat.attach(element); }}
+            className={`left-sidebar-shell studio-panel ${libraryPinned ? "is-pinned" : "is-floating"} ${showSidebar ? "is-open" : ""}`}
+            aria-label="Library"
+            aria-hidden={!showSidebar}
+            inert={!showSidebar}
+            onKeyDown={event => { if (event.key === "Escape") { setShowSidebar(false); document.querySelector<HTMLElement>('[aria-label="Library"].studio-dock-button')?.focus(); } }}
+            onPointerDown={() => { if (!libraryPinned) libraryFloat.bringToFront(); }}
+            style={libraryPinned ? { width: showSidebar ? "var(--sidebar-width)" : 0 } : { left: libraryFloat.geometry.x, top: libraryFloat.geometry.y, width: libraryFloat.geometry.width, height: libraryFloat.geometry.height, zIndex: libraryFloat.zIndex }}
           >
-            <div className="h-full w-full">
+            <div
+              className="studio-panel-header"
+              tabIndex={libraryPinned ? -1 : 0}
+              aria-label="Move Library panel; Alt+arrows move, Alt+Shift+arrows resize"
+              onKeyDown={libraryFloat.onHeaderKeyDown}
+              onPointerDown={event => { if (!libraryPinned) libraryFloat.start(event); }}
+            >
+              <GripVertical size={16} strokeWidth={1.5} className="studio-panel-grip" aria-hidden="true" />
+              <span>{showSearch ? "Search" : showBookmarks ? "Bookmarks" : "Library"}</span>
+              <button type="button" aria-label={libraryPinned ? "Unpin Library" : "Pin Library"} title={libraryPinned ? "Unpin Library" : "Pin Library"} onClick={() => setLibraryPinned(value => !value)}>{libraryPinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
+              <button type="button" aria-label="Close Library" title="Close Library" onClick={() => setShowSidebar(false)}><X size={17} /></button>
+            </div>
+            {!libraryPinned && <PanelResizeHandles onStart={libraryFloat.start} />}
+            <div className="studio-panel-content">
               {showBookmarks ? (
                 <BookmarksPanel
                   bookmarks={bookmarks}
@@ -5306,12 +5571,16 @@ export default function App() {
                     onModeChange={setSearchInitialMode}
                   />
                 </React.Suspense>
-              ) : (
+              ) : null}
+              <div className="h-full" style={{ display: showSearch || showBookmarks ? "none" : undefined }}>
                 <Sidebar
                   visible={true}
                   fileTree={fileTree}
                   showAllFileTypes={settings.showAllFileTypes}
                   activeFilePath={activeTab?.path || null}
+                  onRevealCurrentNote={revealNoteInLibrary}
+                  onUploadFiles={openFilesFromComputer}
+                  onExternalDragUnavailable={() => showToast("Restart OpenOnyx to enable dragging files to your file manager", "info")}
                   starredNotes={starredNotes}
                   onFileSelect={openFile}
                   onNewNote={handleNewNote}
@@ -5361,9 +5630,9 @@ export default function App() {
                   revealFolderRequest={folderRevealRequest}
                   onRevealFolderHandled={handleRevealFolderHandled}
                 />
-              )}
+              </div>
             </div>
-            {showSidebar && (
+            {showSidebar && libraryPinned && (
               <div
                 className={resizerClass}
                 onMouseDown={startSidebarDrag}
@@ -5383,77 +5652,11 @@ export default function App() {
             className="app-body flex flex-col flex-1 min-w-0 overflow-hidden"
             ref={appBodyRef}
           >
-            <TitleBar
-              theme={theme}
-              onToggleSidebar={() => setShowSidebar((s) => !s)}
-              showSidebar={showSidebar}
-              onToggleRightSidebar={() => setShowRightSidebar((s) => !s)}
-              showRightSidebar={showRightSidebar}
-              leftWidth={0}
-              onSearch={() => {
-                setShowSidebar(true);
-                setSearchInitialMode("search");
-                setShowBookmarks(false);
-                setShowSearch(true);
-              }}
-              onToggleExplorer={() => {
-                setShowSidebar(true);
-                setShowSearch(false);
-                setShowBookmarks(false);
-                ooAppRef.current?.workspace?.revealDefaultView?.('left');
-              }}
-              onToggleBookmarks={() => {
-                setShowSidebar(true);
-                setShowSearch(false);
-                setShowBookmarks(true);
-              }}
-              bookmarksActive={showBookmarks}
-              tabs={tabs}
-              activeTabId={activeTabId}
-              onTabSelect={handleTabSelect}
-              onTabClose={closeTab}
-              onNewTab={handleOpenNewTab}
-              onTabReorder={handleTabReorder}
-              tabScrollRef={tabScrollRef}
-              activeUsers={activeUsers}
-              
-              groups={groups}
-              activeGroupId={activeGroupId}
-              hasUnsavedChanges={hasUnsavedChanges}
-              onRestoreGroup={handleRestoreGroup}
-              onSaveGroup={handleUpdateActiveGroup}
-              onRenameGroup={handleRenameGroup}
-              onChangeGroupColor={handleChangeGroupColor}
-              onToggleGroupAutoSave={handleToggleGroupAutoSave}
-              onDuplicateGroup={handleDuplicateGroup}
-              onDeleteGroup={handleDeleteGroup}
-              onCreateGroupFromTab={handleCreateGroupFromTab}
-              onAddTabToGroup={handleAddTabToGroup}
-              onRemoveTabFromGroup={(tabId) => handleAddTabToGroup(tabId, null)}
-              onMoveTabToGroup={handleAddTabToGroup}
-              collapsedGroupIds={collapsedGroupIds}
-              onToggleGroupCollapse={handleToggleGroupCollapse}
-              activeRightTab={rightSidebarTab}
-              setActiveRightTab={handleSelectRightTab}
-              leftPluginViews={leftPluginViews}
-              activeLeftViewType={activeLeftPluginView?.viewType || null}
-              onSelectLeftPluginView={(viewType) => {
-                const view = leftPluginViews.find(v => v.viewType === viewType);
-                if (view?.leaf) {
-                  void ooAppRef.current?.workspace?.revealLeaf?.(view.leaf);
-                  setShowSidebar(true);
-                  setShowSearch(false);
-                  setShowBookmarks(false);
-                }
-              }}
-              rightPluginViews={rightPluginViews}
-              rightSidebarWidth={rightSidebarWidth}
-              isFullScreen={isNativeFullScreen}
-            />
+
             <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-              <div className={`editor-column flex flex-col flex-1 min-w-0 overflow-hidden ${settings.backgroundImage ? '' : 'bg-[var(--bg-primary)]'}`}>
+              <div className={`editor-column relative flex flex-col flex-1 min-w-0 overflow-hidden ${settings.backgroundImage ? '' : 'bg-[var(--bg-primary)]'}`}>
                 {vaultPath && !isFTUXZeroState && activeTab?.path && activeTab.path !== "__new_tab__" && !activeTab.path.startsWith("__") && (
-                  <FormattingToolbar />
+                  <FormattingToolbar pinnable />
                 )}
                 {globalFileMenuPosition && activeTab?.path && (
                   <div
@@ -5516,7 +5719,9 @@ export default function App() {
             height: "100%",
           }}
         >
-          {showVaultEntryTransitionScene ? (
+          {!vaultPath && !initialVaultChecked ? (
+            <div role="status" className="grid h-full w-full place-items-center text-sm text-[var(--text-muted)]">Opening OpenOnyx...</div>
+          ) : showVaultEntryTransitionScene ? (
             <div
               className={`vault-entry-transition-scene phase-${vaultEntryTransitionPhase}`}
             >
@@ -5672,13 +5877,16 @@ export default function App() {
         {/* Right Sidebar Container */}
         {vaultPath && !isFTUXZeroState && (
           <div
-            ref={rightSidebarShellRef}
-            className={`right-sidebar-shell relative flex h-full min-w-0 shrink-0 flex-row overflow-hidden will-change-[width] ${showRightSidebar ? "is-open" : ""}`}
-            style={{ width: showRightSidebar ? "var(--right-sidebar-width)" : 0 }}
+            ref={element => { rightSidebarShellRef.current = element; toolsFloat.attach(element); }}
+            className={`right-sidebar-shell studio-panel ${toolsPinned ? "is-pinned" : "is-floating"} ${rightSidebarTab === "outline" ? "is-outline" : ""} ${showRightSidebar ? "is-open" : ""}`}
+            aria-label={rightSidebarTab === "ai" ? "Ask Onyx" : "Note tools"}
+            onKeyDown={event => { if (event.key === "Escape") { setShowRightSidebar(false); document.querySelector<HTMLElement>('[aria-label="Ask Onyx"].studio-dock-button')?.focus(); } }}
+            onPointerDown={() => { if (!toolsPinned) toolsFloat.bringToFront(); }}
+            style={toolsPinned ? { width: showRightSidebar ? "var(--right-sidebar-width)" : 0 } : { left: toolsFloat.geometry.x, top: toolsFloat.geometry.y, width: toolsFloat.geometry.width, height: toolsFloat.geometry.height, zIndex: toolsFloat.zIndex }}
             aria-hidden={!showRightSidebar}
             inert={!showRightSidebar}
           >
-            {showRightSidebar && (
+            {showRightSidebar && toolsPinned && (
               <div
                 className={rightResizerClass}
                 onMouseDown={startRightSidebarDrag}
@@ -5691,9 +5899,24 @@ export default function App() {
                 }}
               />
             )}
-            <div className="flex h-full min-w-0 w-full flex-row overflow-hidden">
+            <div
+              className="studio-panel-header"
+              tabIndex={toolsPinned ? -1 : 0}
+              aria-label="Move tools panel; Alt+arrows move, Alt+Shift+arrows resize"
+              onKeyDown={toolsFloat.onHeaderKeyDown}
+              onPointerDown={event => { if (!toolsPinned) toolsFloat.start(event); }}
+            >
+              <GripVertical size={16} strokeWidth={1.5} className="studio-panel-grip" aria-hidden="true" />
+              <span>{rightSidebarTab === "ai" ? "Ask Onyx" : rightSidebarTab === "outline" ? "Outline" : rightSidebarTab === "backlinks" ? "Backlinks" : rightSidebarTab === "outgoing" ? "Outgoing links" : rightPluginViews.find(view => view.viewType === rightSidebarTab)?.displayText || "Tools"}</span>
+              <button type="button" aria-label={toolsPinned ? "Unpin panel" : "Pin panel"} title={toolsPinned ? "Unpin panel" : "Pin panel"} onClick={() => setToolsPinned(value => !value)}>{toolsPinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
+              <button type="button" aria-label="Close panel" title="Close panel" onClick={() => setShowRightSidebar(false)}><X size={17} /></button>
+            </div>
+            {!toolsPinned && <PanelResizeHandles onStart={toolsFloat.start} />}
+            <div className="studio-panel-content">
               {renderRightSidebar && (
                 <RightSidebar
+                  selectionContext={askContext}
+                  onClearSelectionContext={() => setAskContext(null)}
                   activeTab={rightSidebarTab}
                   currentContent={currentContent}
                   allNoteNames={allNoteNames}

@@ -68,12 +68,40 @@ import {
 import { generateId, isDarkTheme } from "../../utils/helpers";
 import { getSmartEmbed, getDisplayDomain, cleanEmbedUrl } from "../../utils/urlHelper";
 import { getAPI } from "../../utils/api";
+import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
+import {
+  rectIntersects,
+  shouldUseOverviewCanvas,
+  portXY,
+  clampEdgeWidth,
+  clampEdgeStretch,
+  edgeGeometry,
+  pickStretchHandle,
+  cubicBezierPoint,
+  edgeMidpoint,
+  colorWithAlpha,
+  hitTestNodeAtPoint,
+  hitTestEdgeAtPoint,
+  readCanvasThemePalette,
+  drawCanvasScene,
+  drawMiniMapCanvas,
+  EDGE_MIN_WIDTH,
+  EDGE_MAX_WIDTH,
+  EDGE_DEFAULT_WIDTH,
+  EDGE_MIN_STRETCH,
+  EDGE_MAX_STRETCH,
+  EDGE_DEFAULT_STRETCH,
+  type EdgeStretchHandle,
+  type EdgeGeometry,
+  type CanvasThemePalette,
+} from "./canvasRenderer2d";
 import { MarkdownPreview } from "../editor/MarkdownPreview";
 import {
   parseCanvasDocument,
   serializeCanvasDocument,
   type CanvasDiagnostics,
 } from "./canvasDocument";
+import { selectCanvasPreviews, useCanvasPreviews } from "./canvasPreviews";
 import * as Y from "yjs";
 import { sha256Hex } from "../../utils/collabDocument";
 import { v4 as uuidv4 } from "uuid";
@@ -94,15 +122,11 @@ const PAN_VELOCITY_MAX_SAMPLE_MS = 80;
 const PAN_INERTIA_DECAY = 0.9;
 const PAN_INERTIA_MIN_SPEED = 0.02;
 const HISTORY_LIMIT = 60;
-const CULLING_PADDING = 320;
-const MIN_MD_EMBED_PREVIEW_ZOOM = 1.05;
-const FULL_MD_EMBED_PREVIEW_ZOOM = 1.4;
-const MAX_SELECTED_MD_PREVIEWS = 2;
-const MAX_MD_EMBED_PREVIEWS = 8;
-const MIN_MD_PREVIEW_SCREEN_WIDTH = 240;
-const MIN_MD_PREVIEW_SCREEN_HEIGHT = 140;
+const CULLING_PADDING = 520;
+const EMPTY_STRING_SET = new Set<string>();
+const EMPTY_NODE_OVERRIDES = new Map<string, Partial<CanvasNode>>();
 const MD_PREVIEW_RESUME_DELAY_MS = 160;
-const MD_PREVIEW_REFRESH_INTERVAL_MS = 1200;
+const EMPTY_REMOTE_SELECTORS: Array<{ name: string; color: string }> = [];
 const CANVAS_SCRIBBLES_KEY = "openonyxScribblesV1";
 const CANVAS_CUSTOMIZATION_KEY = "openonyxCanvasCustomizationV1";
 const CANVAS_VIEWPORT_KEY = "openonyxCanvasViewportV1";
@@ -113,12 +137,6 @@ const DEFAULT_DOT_OPACITY_MULTIPLIER = 1;
 const MIN_SCRIBBLE_POINT_DIST = 0.8;
 const MIN_LASSO_POINT_DIST = 1.2;
 const ERASER_RADIUS_PX = 14;
-const EDGE_MIN_WIDTH = 1;
-const EDGE_MAX_WIDTH = 14;
-const EDGE_DEFAULT_WIDTH = 2;
-const EDGE_MIN_STRETCH = 0.1;
-const EDGE_MAX_STRETCH = 5;
-const EDGE_DEFAULT_STRETCH = 1;
 
 const embeddedMarkdownCache = new Map<string, string>();
 
@@ -167,205 +185,16 @@ interface Snap {
   edges: CanvasEdge[];
   scribbles: CanvasScribbleStroke[];
 }
-const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
+const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
-function rectIntersects(
-  a: { x: number; y: number; width: number; height: number },
-  b: { x: number; y: number; width: number; height: number },
-) {
-  return (
-    a.x < b.x + b.width &&
-    a.x + a.width > b.x &&
-    a.y < b.y + b.height &&
-    a.y + a.height > b.y
-  );
-}
-
-/* ─────── Edge helpers ─────── */
-function bestSides(a: CanvasNode, b: CanvasNode): [EdgeSide, EdgeSide] {
-  const dx = b.x + b.width / 2 - (a.x + a.width / 2);
-  const dy = b.y + b.height / 2 - (a.y + a.height / 2);
-  if (Math.abs(dx) > Math.abs(dy))
-    return dx > 0 ? ["right", "left"] : ["left", "right"];
-  return dy > 0 ? ["bottom", "top"] : ["top", "bottom"];
-}
-
-function portXY(n: CanvasNode, s: EdgeSide) {
-  switch (s) {
-    case "top":
-      return { x: n.x + n.width / 2, y: n.y };
-    case "bottom":
-      return { x: n.x + n.width / 2, y: n.y + n.height };
-    case "left":
-      return { x: n.x, y: n.y + n.height / 2 };
-    case "right":
-      return { x: n.x + n.width, y: n.y + n.height / 2 };
+function arraysEqual(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
   }
-}
-
-function cpOffset(s: EdgeSide, dist: number) {
-  switch (s) {
-    case "top":
-      return { dx: 0, dy: -dist };
-    case "bottom":
-      return { dx: 0, dy: dist };
-    case "left":
-      return { dx: -dist, dy: 0 };
-    case "right":
-      return { dx: dist, dy: 0 };
-  }
-}
-
-function clampEdgeWidth(value?: number) {
-  const width =
-    typeof value === "number" && Number.isFinite(value)
-      ? value
-      : EDGE_DEFAULT_WIDTH;
-  return Math.max(EDGE_MIN_WIDTH, Math.min(EDGE_MAX_WIDTH, width));
-}
-
-function clampEdgeStretch(value?: number) {
-  const stretch =
-    typeof value === "number" && Number.isFinite(value)
-      ? value
-      : EDGE_DEFAULT_STRETCH;
-  return Math.max(EDGE_MIN_STRETCH, Math.min(EDGE_MAX_STRETCH, stretch));
-}
-
-type EdgeStretchHandle = "from" | "to";
-
-interface EdgeGeometry {
-  p1: CanvasScribblePoint;
-  p2: CanvasScribblePoint;
-  cp1: CanvasScribblePoint;
-  cp2: CanvasScribblePoint;
-  baseDist: number;
-  fromStretch: number;
-  toStretch: number;
-}
-
-function edgeSideStretch(edge: CanvasEdge, side: EdgeStretchHandle) {
-  if (side === "from") {
-    return clampEdgeStretch(edge.fromStretch ?? edge.stretch);
-  }
-  return clampEdgeStretch(edge.toStretch ?? edge.stretch);
-}
-
-function edgeGeometry(
-  edge: CanvasEdge,
-  nodeMap: Map<string, CanvasNode>,
-): EdgeGeometry | null {
-  const a = nodeMap.get(edge.fromNode);
-  const b = nodeMap.get(edge.toNode);
-  if (!a || !b) return null;
-
-  const [fs0, ts0] = bestSides(a, b);
-  const fs = edge.fromSide || fs0;
-  const ts = edge.toSide || ts0;
-  const p1 = portXY(a, fs);
-  const p2 = portXY(b, ts);
-  const baseDist = Math.max(80, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.45);
-  const defaultFromStretch = edgeSideStretch(edge, "from");
-  const defaultToStretch = edgeSideStretch(edge, "to");
-  const c1 = cpOffset(fs, baseDist * defaultFromStretch);
-  const c2 = cpOffset(ts, baseDist * defaultToStretch);
-  const fromDx =
-    typeof edge.fromControlDx === "number" && Number.isFinite(edge.fromControlDx)
-      ? edge.fromControlDx
-      : c1.dx;
-  const fromDy =
-    typeof edge.fromControlDy === "number" && Number.isFinite(edge.fromControlDy)
-      ? edge.fromControlDy
-      : c1.dy;
-  const toDx =
-    typeof edge.toControlDx === "number" && Number.isFinite(edge.toControlDx)
-      ? edge.toControlDx
-      : c2.dx;
-  const toDy =
-    typeof edge.toControlDy === "number" && Number.isFinite(edge.toControlDy)
-      ? edge.toControlDy
-      : c2.dy;
-  const cp1 = { x: p1.x + fromDx, y: p1.y + fromDy };
-  const cp2 = { x: p2.x + toDx, y: p2.y + toDy };
-
-  return {
-    p1,
-    p2,
-    cp1,
-    cp2,
-    baseDist,
-    fromStretch: Math.hypot(fromDx, fromDy) / baseDist,
-    toStretch: Math.hypot(toDx, toDy) / baseDist,
-  };
-}
-
-function pickStretchHandle(
-  point: CanvasScribblePoint,
-  geometry: EdgeGeometry,
-): EdgeStretchHandle {
-  const fromDist = Math.hypot(point.x - geometry.cp1.x, point.y - geometry.cp1.y);
-  const toDist = Math.hypot(point.x - geometry.cp2.x, point.y - geometry.cp2.y);
-  return fromDist <= toDist ? "from" : "to";
-}
-
-function cubicBezierPoint(
-  p0: CanvasScribblePoint,
-  p1: CanvasScribblePoint,
-  p2: CanvasScribblePoint,
-  p3: CanvasScribblePoint,
-  t: number,
-) {
-  const it = 1 - t;
-  const it2 = it * it;
-  const t2 = t * t;
-  return {
-    x: it2 * it * p0.x + 3 * it2 * t * p1.x + 3 * it * t2 * p2.x + t2 * t * p3.x,
-    y: it2 * it * p0.y + 3 * it2 * t * p1.y + 3 * it * t2 * p2.y + t2 * t * p3.y,
-  };
-}
-
-function edgeMidpoint(
-  edge: CanvasEdge,
-  nodeMap: Map<string, CanvasNode>,
-): { x: number; y: number } | null {
-  const geometry = edgeGeometry(edge, nodeMap);
-  if (!geometry) return null;
-
-  return cubicBezierPoint(
-    geometry.p1,
-    geometry.cp1,
-    geometry.cp2,
-    geometry.p2,
-    0.5,
-  );
-}
-
-function colorWithAlpha(color: string, alpha: number): string {
-  const a = Math.max(0, Math.min(1, alpha));
-  if (color.startsWith("#")) {
-    let h = color.slice(1);
-    if (h.length === 3)
-      h = h
-        .split("")
-        .map((ch) => ch + ch)
-        .join("");
-    if (h.length === 6) {
-      const r = parseInt(h.slice(0, 2), 16);
-      const g = parseInt(h.slice(2, 4), 16);
-      const b = parseInt(h.slice(4, 6), 16);
-      return `rgba(${r}, ${g}, ${b}, ${a})`;
-    }
-  }
-  const rgb = color.match(/^rgba?\(([^)]+)\)$/i);
-  if (rgb) {
-    const parts = rgb[1].split(",").map((s) => s.trim());
-    if (parts.length >= 3) {
-      return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${a})`;
-    }
-  }
-  return color;
+  return true;
 }
 
 function sanitizeCanvasScribbles(value: unknown): CanvasScribbleStroke[] {
@@ -743,9 +572,68 @@ export function CanvasView({
     ],
   );
 
+  const remoteSelectorsByNodeId = useMemo(() => {
+    if (remoteAwareness.length === 0) return null;
+    const map = new Map<string, Array<{ name: string; color: string }>>();
+    for (const state of remoteAwareness) {
+      if (!state.selectedNodeIds?.length) continue;
+      const selector = {
+        name: state.user?.name || "Anonymous",
+        color: state.user?.color || "var(--color-accent)",
+      };
+      for (const id of state.selectedNodeIds) {
+        const list = map.get(id);
+        if (list) list.push(selector);
+        else map.set(id, [selector]);
+      }
+    }
+    return map;
+  }, [remoteAwareness]);
+
   /* refs */
   const wrapRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+  const multiBoxElRef = useRef<HTMLDivElement>(null);
+  const vectorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hasCanvas2DRef = useRef<boolean>(false);
+  const [hasCanvas2D, setHasCanvas2D] = useState(false);
+  const setVectorCanvasRef = useCallback((el: HTMLCanvasElement | null) => {
+    vectorCanvasRef.current = el;
+    if (el) {
+      const supported = Boolean(el.getContext?.("2d"));
+      hasCanvas2DRef.current = supported;
+      setHasCanvas2D((prev) => (prev === supported ? prev : supported));
+    }
+  }, []);
+  const dragOverridesRef = useRef<Map<string, Partial<CanvasNode>>>(new Map());
+  const scribbleMoveDeltaRef = useRef<{ dx: number; dy: number } | null>(null);
+  const nodeMapRef = useRef<Map<string, CanvasNode>>(new Map());
+  const visibleNodesRef = useRef<CanvasNode[]>([]);
+  const isOverviewLodRef = useRef<boolean>(false);
+  const alignLinesRef = useRef<{ x: number[]; y: number[] }>({ x: [], y: [] });
+  const redrawVectorCanvasRef = useRef<(viewport: CanvasViewport) => void>(() => {});
+  const dotsElRef = useRef<HTMLDivElement>(null);
+  const dotGridConfigRef = useRef<{
+    grid: boolean;
+    color: string;
+    opacityMultiplier: number;
+  }>({
+    grid: true,
+    color: "",
+    opacityMultiplier: DEFAULT_DOT_OPACITY_MULTIPLIER,
+  });
+  const handleEdgeSelectRef = useRef<
+    (ed: CanvasEdge, ev: React.MouseEvent) => void
+  >(() => {});
+  const stableEdgeSelect = useCallback(
+    (ed: CanvasEdge, ev: React.MouseEvent) => {
+      handleEdgeSelectRef.current(ed, ev);
+    },
+    [],
+  );
+  const lastPersistedVpRef = useRef<{ path: string; value: string } | null>(
+    null,
+  );
   const editRef = useRef<HTMLTextAreaElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
   const recentMenuRef = useRef<HTMLDivElement>(null);
@@ -934,7 +822,7 @@ export function CanvasView({
     const z = viewport.zoom;
     const invZ = 1 / z;
 
-    // Set transform on the canvas layer
+    // Set transform on the canvas layer (avoid translate3d to prevent pre-scale multi-GB texture promotion on huge canvases)
     const el = transformElRef.current;
     if (el) {
       el.style.transform = `translate(${viewport.x}px,${viewport.y}px) scale(${z})`;
@@ -945,33 +833,27 @@ export function CanvasView({
     const wrap = wrapRef.current;
     if (wrap) {
       wrap.style.setProperty('--zoom-mult', String(Math.min(1.35, Math.max(0.85, invZ))));
-      wrap.style.setProperty('--group-label-zoom-mult', String(Math.min(14, Math.max(1, invZ))));
+      wrap.style.setProperty('--group-label-zoom-mult', String(Math.min(3.5, Math.max(1, invZ))));
     }
 
-    // Update dot grid pattern directly via DOM
-    const pattern = document.getElementById("cvDot");
-    if (pattern) {
-      let mult = 1;
-      if (z < 0.15) mult = 8;
-      else if (z < 0.35) mult = 4;
-      else if (z < 0.7) mult = 2;
-      const gap = GRID_SIZE * mult * z;
-      const ox = viewport.x - gap / 2;
-      const oy = viewport.y - gap / 2;
-      pattern.setAttribute("x", String(ox));
-      pattern.setAttribute("y", String(oy));
-      pattern.setAttribute("width", String(gap));
-      pattern.setAttribute("height", String(gap));
-      const circle = pattern.firstElementChild;
-      if (circle) {
-        circle.setAttribute("cx", String(gap / 2));
-        circle.setAttribute("cy", String(gap / 2));
-        const r = Math.max(0.55, Math.min(0.85, 0.65 * Math.sqrt(z)));
-        circle.setAttribute("r", String(r));
-        const baseOp = Math.max(0, Math.min(0.12, (gap - 6) / 20));
-        circle.setAttribute("opacity", String(baseOp));
-      }
+    // Update CSS radial-gradient dot grid directly on the DOM without SVG pattern re-rasterization
+    const dots = dotsElRef.current;
+    const dotConfig = dotGridConfigRef.current;
+    if (dots && dotConfig.grid) {
+      const dotStyle = computeDotGridStyle(
+        z,
+        viewport.x,
+        viewport.y,
+        dotConfig.color,
+        dotConfig.opacityMultiplier,
+      );
+      dots.style.opacity = String(dotStyle.opacity);
+      dots.style.backgroundImage = dotStyle.backgroundImage;
+      dots.style.backgroundSize = dotStyle.backgroundSize;
+      dots.style.backgroundPosition = dotStyle.backgroundPosition;
     }
+
+    redrawVectorCanvasRef.current(viewport);
   }, []);
 
   const scheduleVpSync = useCallback(() => {
@@ -983,7 +865,7 @@ export function CanvasView({
       const dx = Math.abs(cur.x - last.x);
       const dy = Math.abs(cur.y - last.y);
       const dz = Math.abs(cur.zoom - last.zoom);
-      if (dx > 40 || dy > 40 || dz > 0.03) {
+      if (dx > 140 || dy > 140 || dz > 0.12) {
         lastCullVpRef.current = { ...cur };
         setVp({ ...cur });
       }
@@ -1365,9 +1247,17 @@ export function CanvasView({
         const customization = sanitizeCanvasCustomization(
           metadata[CANVAS_CUSTOMIZATION_KEY],
         );
-        const savedViewport = sanitizeCanvasViewport(
+        let savedViewport = sanitizeCanvasViewport(
           metadata[CANVAS_VIEWPORT_KEY],
         );
+        // Viewports are intentionally excluded from shared Yjs metadata.
+        // Restore the local JSON value instead of fitting every card on reopen.
+        try {
+          const localDocument = JSON.parse(await getAPI().readFile(canvasFilePath));
+          savedViewport = sanitizeCanvasViewport(localDocument[CANVAS_VIEWPORT_KEY]) || savedViewport;
+        } catch {
+          // The hydrated document can still be displayed if the local read fails.
+        }
 
         if (cancelled) return;
         setNodes(nextNodes);
@@ -1448,9 +1338,9 @@ export function CanvasView({
         setSelEdges(new Set());
         setHist([
           {
-            nodes: clone(nextNodes),
-            edges: clone(nextEdges),
-            scribbles: clone(nextScribbles),
+            nodes: [...nextNodes],
+            edges: [...nextEdges],
+            scribbles: [...nextScribbles],
           },
         ]);
         setHistIdx(0);
@@ -1527,13 +1417,16 @@ export function CanvasView({
         defaultScribbleWidth: scribbleWidth === DEFAULT_SCRIBBLE_WIDTH ? undefined : scribbleWidth,
       });
 
-      docRef.current?.transact(() => {
-        if (customization) {
-          metadataMap.set(CANVAS_CUSTOMIZATION_KEY, customization);
-        } else {
-          metadataMap.delete(CANVAS_CUSTOMIZATION_KEY);
-        }
-      });
+      const existingCust = metadataMap.get(CANVAS_CUSTOMIZATION_KEY);
+      if (JSON.stringify(existingCust ?? null) !== JSON.stringify(customization ?? null)) {
+        docRef.current?.transact(() => {
+          if (customization) {
+            metadataMap.set(CANVAS_CUSTOMIZATION_KEY, customization);
+          } else if (metadataMap.has(CANVAS_CUSTOMIZATION_KEY)) {
+            metadataMap.delete(CANVAS_CUSTOMIZATION_KEY);
+          }
+        });
+      }
     }
   }, [
     canvasBackgroundColor,
@@ -1549,6 +1442,18 @@ export function CanvasView({
   // Save viewport changes locally to disk (never synced to Y.Doc)
   useEffect(() => {
     if (!canvasFilePath || loadingCanvasRef.current) return;
+    const nextVp = {
+      x: Number.isFinite(vp.x) ? vp.x : 0,
+      y: Number.isFinite(vp.y) ? vp.y : 0,
+      zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number.isFinite(vp.zoom) ? vp.zoom : 1)),
+    };
+    const serialized = JSON.stringify(nextVp);
+    if (
+      lastPersistedVpRef.current?.path === canvasFilePath &&
+      lastPersistedVpRef.current.value === serialized
+    ) {
+      return;
+    }
 
     const timer = setTimeout(async () => {
       try {
@@ -1556,15 +1461,16 @@ export function CanvasView({
         const raw = await api.readFile(canvasFilePath);
         if (raw) {
           const parsed = JSON.parse(raw);
-          parsed[CANVAS_VIEWPORT_KEY] = {
-            x: Number.isFinite(vp.x) ? vp.x : 0,
-            y: Number.isFinite(vp.y) ? vp.y : 0,
-            zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number.isFinite(vp.zoom) ? vp.zoom : 1)),
-          };
+          if (JSON.stringify(parsed[CANVAS_VIEWPORT_KEY]) === serialized) {
+            lastPersistedVpRef.current = { path: canvasFilePath, value: serialized };
+            return;
+          }
+          parsed[CANVAS_VIEWPORT_KEY] = nextVp;
           await api.writeFile(canvasFilePath, JSON.stringify(parsed, null, 2));
+          lastPersistedVpRef.current = { path: canvasFilePath, value: serialized };
         }
       } catch {}
-    }, 500);
+    }, 1500);
 
     return () => clearTimeout(timer);
   }, [vp, canvasFilePath]);
@@ -2243,61 +2149,117 @@ export function CanvasView({
         e.preventDefault();
         return;
       }
-      if (e.button === 0 && tool === "select") {
+      if (e.button === 0 && (tool === "select" || tool === "edge")) {
         const p = s2c(e.clientX, e.clientY);
-        const hitScribbleId = firstStrokeIdNearPoint(
-          scribblesRef.current,
-          p,
-          10 / Math.max(vpRef.current.zoom, 0.25)
-        );
+        if (isOverviewLodRef.current) {
+          const hitCard = hitTestNodeAtPoint(
+            nodesRef.current,
+            p,
+            dragOverridesRef.current,
+            "card",
+          );
+          if (hitCard) {
+            onNodeDownRef.current(e, hitCard.id);
+            return;
+          }
+        }
+        if (tool === "select") {
+          const hitScribbleId = firstStrokeIdNearPoint(
+            scribblesRef.current,
+            p,
+            10 / Math.max(vpRef.current.zoom, 0.25)
+          );
 
-        if (hitScribbleId) {
-          const nextSelected = new Set(selectedScribbleIdsRef.current);
-          if (e.ctrlKey || e.metaKey) {
-            if (nextSelected.has(hitScribbleId)) {
-              nextSelected.delete(hitScribbleId);
+          if (hitScribbleId) {
+            const nextSelected = new Set(selectedScribbleIdsRef.current);
+            if (e.ctrlKey || e.metaKey) {
+              if (nextSelected.has(hitScribbleId)) {
+                nextSelected.delete(hitScribbleId);
+              } else {
+                nextSelected.add(hitScribbleId);
+              }
             } else {
-              nextSelected.add(hitScribbleId);
+              if (!nextSelected.has(hitScribbleId)) {
+                nextSelected.clear();
+                nextSelected.add(hitScribbleId);
+              }
             }
-          } else {
-            if (!nextSelected.has(hitScribbleId)) {
-              nextSelected.clear();
-              nextSelected.add(hitScribbleId);
+            setSelectedScribbleIds(nextSelected);
+            selectedScribbleIdsRef.current = nextSelected;
+            setSelNodes(new Set());
+            setSelEdges(new Set());
+            setEdgeMenuClickAnchor(null);
+            setColorPickerFor(null);
+
+            const origin: Record<string, CanvasScribblePoint[]> = {};
+            scribblesRef.current.forEach((stroke) => {
+              if (!nextSelected.has(stroke.id)) return;
+              origin[stroke.id] = stroke.points.map((pt) => ({
+                x: pt.x,
+                y: pt.y,
+              }));
+            });
+            scribbleMoveOriginRef.current = origin;
+            scribbleMoveChangedRef.current = false;
+            setDrag({
+              type: "scribble-move",
+              startX: e.clientX,
+              startY: e.clientY,
+            });
+            e.preventDefault();
+            return;
+          }
+
+          if (hasCanvas2DRef.current) {
+            const hitEdge = hitTestEdgeAtPoint(
+              edgesRef.current,
+              nodeMapRef.current,
+              p,
+              vpRef.current.zoom,
+              dragOverridesRef.current,
+            );
+            if (hitEdge) {
+              stopPanInertia();
+              setColorPickerFor(null);
+              setEdgeColorPickerFor(null);
+              setEdgeWidthPickerFor(null);
+              setEdgeMenuClickAnchor({
+                edgeId: hitEdge.edge.id,
+                x: p.x,
+                y: p.y,
+                handle: hitEdge.handle,
+              });
+              setSelNodes(new Set());
+              setSelEdges(new Set([hitEdge.edge.id]));
+              setSelectedScribbleIds(new Set());
+              setLassoPoints([]);
+              lassoPointsRef.current = [];
+              e.preventDefault();
+              return;
             }
           }
-          setSelectedScribbleIds(nextSelected);
-          selectedScribbleIdsRef.current = nextSelected;
+
+          if (isOverviewLodRef.current) {
+            const hitGroup = hitTestNodeAtPoint(
+              nodesRef.current,
+              p,
+              dragOverridesRef.current,
+              "group",
+            );
+            if (hitGroup) {
+              onNodeDownRef.current(e, hitGroup.id);
+              return;
+            }
+          }
+
+          setDrag({ type: "select", startX: p.x, startY: p.y });
           setSelNodes(new Set());
           setSelEdges(new Set());
           setEdgeMenuClickAnchor(null);
+          setSelectedScribbleIds(new Set());
+          setLassoPoints([]);
           setColorPickerFor(null);
-
-          const origin: Record<string, CanvasScribblePoint[]> = {};
-          scribblesRef.current.forEach((stroke) => {
-            if (!nextSelected.has(stroke.id)) return;
-            origin[stroke.id] = stroke.points.map((pt) => ({
-              x: pt.x,
-              y: pt.y,
-            }));
-          });
-          scribbleMoveOriginRef.current = origin;
-          scribbleMoveChangedRef.current = false;
-          setDrag({
-            type: "scribble-move",
-            startX: e.clientX,
-            startY: e.clientY,
-          });
-          e.preventDefault();
-          return;
         }
-
-        setDrag({ type: "select", startX: p.x, startY: p.y });
-        setSelNodes(new Set());
-        setSelEdges(new Set());
-        setEdgeMenuClickAnchor(null);
-        setSelectedScribbleIds(new Set());
-        setLassoPoints([]);
-        setColorPickerFor(null);
       }
     },
     [
@@ -2611,7 +2573,8 @@ export function CanvasView({
               const dw = draggedNode?.width || 0;
               const dh = draggedNode?.height || 0;
 
-              snap0.forEach((other) => {
+              const candidates = visibleNodesRef.current;
+              candidates.forEach((other) => {
                 if (drag.movingIds?.has(other.id)) return;
 
                 const checkAlign = (
@@ -2675,42 +2638,52 @@ export function CanvasView({
               });
             }
           }
-          setAlignLines({ x: ax, y: ay });
-
-          const nodesMap = nodesMapRef.current;
-          if (nodesMap) {
-            docRef.current?.transact(() => {
-              drag.movingIds?.forEach((nid) => {
-                const nodeMap = nodesMap.get(nid);
-                if (nodeMap instanceof Y.Map && !nodeMap.get("locked")) {
-                  const orig = originById[nid] || { x: nodeMap.get("x"), y: nodeMap.get("y") };
-                  nodeMap.set("x", orig.x + bestDx);
-                  nodeMap.set("y", orig.y + bestDy);
-                }
-              });
-            }, 'local-drag');
+          if (
+            !arraysEqual(alignLinesRef.current.x, ax) ||
+            !arraysEqual(alignLinesRef.current.y, ay)
+          ) {
+            const nextAlign = { x: ax, y: ay };
+            alignLinesRef.current = nextAlign;
+            setAlignLines(nextAlign);
           }
 
-          const scribbleOrigin = scribbleMoveOriginRef.current;
-          const scribblesMap = scribblesMapRef.current;
-          if (Object.keys(scribbleOrigin).length > 0 && scribblesMap) {
+          const overrides = dragOverridesRef.current;
+          drag.movingIds?.forEach((nid) => {
+            const node = nodeMapRef.current.get(nid);
+            if (!node || node.locked) return;
+            const orig = originById[nid] || { x: node.x, y: node.y };
+            overrides.set(nid, { x: orig.x + bestDx, y: orig.y + bestDy });
+          });
+
+          const transformEl = transformElRef.current;
+          if (transformEl) {
+            const children = transformEl.children;
+            for (let i = 0; i < children.length; i += 1) {
+              const child = children[i] as HTMLElement;
+              const id = child.dataset?.id;
+              if (!id) continue;
+              const patch = overrides.get(id);
+              if (patch) {
+                if (typeof patch.x === "number") child.style.left = `${patch.x}px`;
+                if (typeof patch.y === "number") child.style.top = `${patch.y}px`;
+              }
+            }
+          }
+          if (multiBoxElRef.current && drag.selectionBounds) {
+            multiBoxElRef.current.style.left = `${drag.selectionBounds.x + bestDx}px`;
+            multiBoxElRef.current.style.top = `${drag.selectionBounds.y + bestDy}px`;
+          }
+
+          if (Object.keys(scribbleMoveOriginRef.current).length > 0) {
             if (
               !scribbleMoveChangedRef.current &&
               (Math.abs(bestDx) > 0.02 || Math.abs(bestDy) > 0.02)
             ) {
               scribbleMoveChangedRef.current = true;
             }
-            docRef.current?.transact(() => {
-              for (const [strokeId, basePoints] of Object.entries(scribbleOrigin)) {
-                const strokeMap = scribblesMap.get(strokeId);
-                if (strokeMap instanceof Y.Map) {
-                  const pointsArr = new Y.Array();
-                  pointsArr.push(basePoints.map((p) => ({ x: p.x + bestDx, y: p.y + bestDy })));
-                  strokeMap.set("points", pointsArr);
-                }
-              }
-            }, 'local-drag');
+            scribbleMoveDeltaRef.current = { dx: bestDx, dy: bestDy };
           }
+          redrawVectorCanvasRef.current(vpRef.current);
           break;
         }
         case "edge": {
@@ -2868,24 +2841,44 @@ export function CanvasView({
 
             const sx = base.width > 0 ? nw / base.width : 1;
             const sy = base.height > 0 ? nh / base.height : 1;
+            const overrides = dragOverridesRef.current;
 
-            const nodesMap = nodesMapRef.current;
-            if (nodesMap) {
-              docRef.current?.transact(() => {
-                drag.selectionOriginById && Object.keys(drag.selectionOriginById).forEach((nid) => {
-                  const nodeMap = nodesMap.get(nid);
-                  if (nodeMap instanceof Y.Map && !nodeMap.get("locked")) {
-                    const origin = drag.selectionOriginById?.[nid];
-                    if (origin) {
-                      nodeMap.set("x", nx + (origin.x - base.x) * sx);
-                      nodeMap.set("y", ny + (origin.y - base.y) * sy);
-                      nodeMap.set("width", Math.max(MIN_NODE_WIDTH, origin.width * sx));
-                      nodeMap.set("height", Math.max(MIN_NODE_HEIGHT, origin.height * sy));
-                    }
-                  }
+            Object.keys(drag.selectionOriginById).forEach((nid) => {
+              const node = nodeMapRef.current.get(nid);
+              const origin = drag.selectionOriginById?.[nid];
+              if (node && !node.locked && origin) {
+                overrides.set(nid, {
+                  x: nx + (origin.x - base.x) * sx,
+                  y: ny + (origin.y - base.y) * sy,
+                  width: Math.max(MIN_NODE_WIDTH, origin.width * sx),
+                  height: Math.max(MIN_NODE_HEIGHT, origin.height * sy),
                 });
-              }, 'local-drag');
+              }
+            });
+
+            const transformEl = transformElRef.current;
+            if (transformEl) {
+              const children = transformEl.children;
+              for (let i = 0; i < children.length; i += 1) {
+                const child = children[i] as HTMLElement;
+                const id = child.dataset?.id;
+                if (!id) continue;
+                const patch = overrides.get(id);
+                if (patch) {
+                  if (typeof patch.x === "number") child.style.left = `${patch.x}px`;
+                  if (typeof patch.y === "number") child.style.top = `${patch.y}px`;
+                  if (typeof patch.width === "number") child.style.width = `${patch.width}px`;
+                  if (typeof patch.height === "number") child.style.height = `${patch.height}px`;
+                }
+              }
             }
+            if (multiBoxElRef.current) {
+              multiBoxElRef.current.style.left = `${nx}px`;
+              multiBoxElRef.current.style.top = `${ny}px`;
+              multiBoxElRef.current.style.width = `${nw}px`;
+              multiBoxElRef.current.style.height = `${nh}px`;
+            }
+            redrawVectorCanvasRef.current(vpRef.current);
             break;
           }
 
@@ -2920,17 +2913,23 @@ export function CanvasView({
             ny = base.y + (base.height - nh);
           }
 
-          const nodesMap = nodesMapRef.current;
-          if (nodesMap && drag.nodeId) {
-            const nodeMap = nodesMap.get(drag.nodeId);
-            if (nodeMap instanceof Y.Map && !nodeMap.get("locked")) {
-              docRef.current?.transact(() => {
-                nodeMap.set("x", nx);
-                nodeMap.set("y", ny);
-                nodeMap.set("width", nw);
-                nodeMap.set("height", nh);
-              }, 'local-drag');
+          if (drag.nodeId) {
+            dragOverridesRef.current.set(drag.nodeId, { x: nx, y: ny, width: nw, height: nh });
+            const transformEl = transformElRef.current;
+            if (transformEl) {
+              const children = transformEl.children;
+              for (let i = 0; i < children.length; i += 1) {
+                const child = children[i] as HTMLElement;
+                if (child.dataset?.id === drag.nodeId) {
+                  child.style.left = `${nx}px`;
+                  child.style.top = `${ny}px`;
+                  child.style.width = `${nw}px`;
+                  child.style.height = `${nh}px`;
+                  break;
+                }
+              }
             }
+            redrawVectorCanvasRef.current(vpRef.current);
           }
           break;
         }
@@ -3163,8 +3162,51 @@ export function CanvasView({
         edgeStretchChangedRef.current = false;
       }
 
+      if (drag.type === "node" || drag.type === "resize") {
+        const committedOverrides = new Map(dragOverridesRef.current);
+        const scribbleDelta = scribbleMoveDeltaRef.current;
+        const scribbleOrigin = scribbleMoveOriginRef.current;
+        dragOverridesRef.current.clear();
+        scribbleMoveDeltaRef.current = null;
+        if (committedOverrides.size > 0 || scribbleDelta) {
+          const nodesMap = nodesMapRef.current;
+          const scribblesMap = scribblesMapRef.current;
+          docRef.current?.transact(() => {
+            if (nodesMap) {
+              committedOverrides.forEach((patch, nid) => {
+                const nodeMap = nodesMap.get(nid);
+                if (nodeMap instanceof Y.Map && !nodeMap.get("locked")) {
+                  if (typeof patch.x === "number") nodeMap.set("x", patch.x);
+                  if (typeof patch.y === "number") nodeMap.set("y", patch.y);
+                  if (typeof patch.width === "number") nodeMap.set("width", patch.width);
+                  if (typeof patch.height === "number") nodeMap.set("height", patch.height);
+                }
+              });
+            }
+            if (scribbleDelta && scribblesMap && Object.keys(scribbleOrigin).length > 0) {
+              for (const [strokeId, basePoints] of Object.entries(scribbleOrigin)) {
+                const strokeMap = scribblesMap.get(strokeId);
+                if (strokeMap instanceof Y.Map) {
+                  const pointsArr = new Y.Array();
+                  pointsArr.push(
+                    basePoints.map((p) => ({
+                      x: p.x + scribbleDelta.dx,
+                      y: p.y + scribbleDelta.dy,
+                    })),
+                  );
+                  strokeMap.set("points", pointsArr);
+                }
+              }
+            }
+          });
+        }
+      }
+
       setDrag({ type: "none", startX: 0, startY: 0 });
-      setAlignLines({ x: [], y: [] });
+      if (alignLinesRef.current.x.length > 0 || alignLinesRef.current.y.length > 0) {
+        alignLinesRef.current = { x: [], y: [] };
+        setAlignLines(alignLinesRef.current);
+      }
       setSelBox(null);
     };
     window.addEventListener("mousemove", onMove);
@@ -3526,7 +3568,7 @@ export function CanvasView({
             ? "grab"
             : "default";
   const uiZoomMult = Math.min(1.35, Math.max(0.85, 1 / vp.zoom));
-  const groupLabelZoomMult = Math.min(14, Math.max(1, 1 / vp.zoom));
+  const groupLabelZoomMult = Math.min(3.5, Math.max(1, 1 / vp.zoom));
   const invZoom = 1 / vp.zoom;
   const canvasTextZoomMult = Math.min(3, Math.max(1, 1 + (invZoom - 1) * 0.28));
 
@@ -3553,6 +3595,7 @@ export function CanvasView({
     nodes.forEach((n) => m.set(n.id, n));
     return m;
   }, [nodes]);
+  nodeMapRef.current = nodeMap;
 
   const visibleWorldRect = useMemo(() => {
     const x = -vp.x / vp.zoom - CULLING_PADDING;
@@ -3572,6 +3615,29 @@ export function CanvasView({
       ),
     [nodes, visibleWorldRect],
   );
+  visibleNodesRef.current = visibleNodes;
+
+  const isOverviewLod = shouldUseOverviewCanvas(
+    hasCanvas2D,
+    visibleNodes.length,
+    vp.zoom,
+  );
+  isOverviewLodRef.current = isOverviewLod;
+
+  const skipDomNodeIds = useMemo(() => {
+    if (!isOverviewLod) return EMPTY_STRING_SET;
+    const ids = new Set<string>(selNodes);
+    if (editingId) ids.add(editingId);
+    return ids;
+  }, [isOverviewLod, selNodes, editingId]);
+
+  const domVisibleNodes = useMemo(
+    () =>
+      isOverviewLod
+        ? visibleNodes.filter((n) => skipDomNodeIds.has(n.id))
+        : visibleNodes,
+    [isOverviewLod, visibleNodes, skipDomNodeIds],
+  );
 
   const visibleNodeIds = useMemo(
     () => new Set(visibleNodes.map((n) => n.id)),
@@ -3580,81 +3646,85 @@ export function CanvasView({
 
   const visibleEdges = useMemo(
     () =>
-      edges.filter(
-        (e) => visibleNodeIds.has(e.fromNode) || visibleNodeIds.has(e.toNode),
-      ),
-    [edges, visibleNodeIds],
+      hasCanvas2D
+        ? []
+        : edges.filter(
+            (e) => visibleNodeIds.has(e.fromNode) || visibleNodeIds.has(e.toNode),
+          ),
+    [hasCanvas2D, edges, visibleNodeIds],
   );
 
-  const markdownPreviewNodeIds = useMemo(() => {
-    const selectedIds: string[] = [];
-    const selectedSet = new Set<string>();
-    const viewportCenterX = visibleWorldRect.x + visibleWorldRect.width / 2;
-    const viewportCenterY = visibleWorldRect.y + visibleWorldRect.height / 2;
+  const [themePalette, setThemePalette] = useState<CanvasThemePalette>(() =>
+    readCanvasThemePalette(null, !isDarkTheme(theme)),
+  );
+  useLayoutEffect(() => {
+    setThemePalette(readCanvasThemePalette(wrapRef.current, !isDarkTheme(theme)));
+  }, [theme, canvasBackgroundColor, canvasDotColor, defaultNodeColor, defaultEdgeColor, scribbleColor]);
 
-    visibleNodes.forEach((node) => {
-      if (node.type !== "file" || !selNodes.has(node.id)) return;
-      const filePath = (node as CanvasFileNode).file || "";
-      if (!filePath.toLowerCase().endsWith(".md")) return;
-      if (selectedIds.length >= MAX_SELECTED_MD_PREVIEWS) return;
-      selectedSet.add(node.id);
-      selectedIds.push(node.id);
-    });
-
-    if (suspendMarkdownPreviews || vp.zoom < MIN_MD_EMBED_PREVIEW_ZOOM) {
-      return selectedSet;
+  redrawVectorCanvasRef.current = (viewport: CanvasViewport) => {
+    const canvas = vectorCanvasRef.current;
+    if (!canvas || !hasCanvas2DRef.current) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr =
+      typeof window !== "undefined"
+        ? Math.max(1, Math.min(2, window.devicePixelRatio || 1))
+        : 1;
+    const targetW = Math.max(1, Math.round(areaSize.width * dpr));
+    const targetH = Math.max(1, Math.round(areaSize.height * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
-
-    if (vp.zoom >= FULL_MD_EMBED_PREVIEW_ZOOM) {
-      visibleNodes.forEach((node) => {
-        if (node.type !== "file") return;
-        const filePath = (node as CanvasFileNode).file || "";
-        if (!filePath.toLowerCase().endsWith(".md")) return;
-        selectedSet.add(node.id);
-      });
-      return selectedSet;
-    }
-
-    const ids = [...selectedIds];
-    const candidates = visibleNodes
-      .filter((node) => {
-        if (node.type !== "file") return false;
-        if (selectedSet.has(node.id)) return false;
-        const filePath = (node as CanvasFileNode).file || "";
-        if (!filePath.toLowerCase().endsWith(".md")) return false;
-        const screenWidth = node.width * vp.zoom;
-        const screenHeight = node.height * vp.zoom;
-        return (
-          screenWidth >= MIN_MD_PREVIEW_SCREEN_WIDTH &&
-          screenHeight >= MIN_MD_PREVIEW_SCREEN_HEIGHT
-        );
-      })
-      .sort((a, b) => {
-        const acx = a.x + a.width / 2;
-        const acy = a.y + a.height / 2;
-        const bcx = b.x + b.width / 2;
-        const bcy = b.y + b.height / 2;
-        const ad =
-          Math.abs(acx - viewportCenterX) + Math.abs(acy - viewportCenterY);
-        const bd =
-          Math.abs(bcx - viewportCenterX) + Math.abs(bcy - viewportCenterY);
-        return ad - bd;
-      });
-
-    candidates.forEach((node) => {
-      if (ids.length >= MAX_MD_EMBED_PREVIEWS) return;
-      ids.push(node.id);
-      selectedSet.add(node.id);
+    const liveOverviewLod = shouldUseOverviewCanvas(
+      hasCanvas2DRef.current,
+      visibleNodesRef.current.length,
+      viewport.zoom,
+    );
+    drawCanvasScene(ctx, dpr, {
+      viewport,
+      areaSize,
+      nodes,
+      nodeMap,
+      edges,
+      scribbles,
+      selectedEdges: selEdges,
+      selectedScribbles: selectedScribbleIds,
+      skipDomNodeIds,
+      drawOverviewNodes: liveOverviewLod,
+      overrides: dragOverridesRef.current.size
+        ? dragOverridesRef.current
+        : EMPTY_NODE_OVERRIDES,
+      palette: themePalette,
+      cullingPadding: CULLING_PADDING,
     });
+  };
 
-    return selectedSet;
+  useLayoutEffect(() => {
+    redrawVectorCanvasRef.current(vpRef.current);
   }, [
-    visibleNodes,
-    selNodes,
-    vp.zoom,
-    visibleWorldRect,
-    suspendMarkdownPreviews,
+    renderVp,
+    areaSize,
+    nodes,
+    nodeMap,
+    edges,
+    scribbles,
+    selEdges,
+    selectedScribbleIds,
+    skipDomNodeIds,
+    isOverviewLod,
+    themePalette,
+    hasCanvas2D,
   ]);
+
+  const markdownPreviewCandidates = useMemo(() => selectCanvasPreviews(
+    visibleNodes, selNodes, vp.zoom,
+    { x: visibleWorldRect.x + visibleWorldRect.width / 2, y: visibleWorldRect.y + visibleWorldRect.height / 2 },
+    suspendMarkdownPreviews,
+  ), [visibleNodes, selNodes, vp.zoom, visibleWorldRect, suspendMarkdownPreviews]);
+  const markdownPreviewNodeIds = useCanvasPreviews(
+    `${vaultPath}\0${canvasFilePath}`, markdownPreviewCandidates, suspendMarkdownPreviews,
+  );
 
   const selectedNodesArray = useMemo(
     () => nodes.filter((n) => selNodes.has(n.id)),
@@ -3804,6 +3874,41 @@ export function CanvasView({
     );
   }
 
+  const effectiveDotColor =
+    canvasDotColor ||
+    (!isDarkTheme(theme)
+      ? "rgba(0, 0, 0, 0.5)"
+      : "rgba(255, 255, 255, 0.25)");
+  dotGridConfigRef.current = {
+    grid,
+    color: effectiveDotColor,
+    opacityMultiplier: canvasDotOpacityMultiplier,
+  };
+
+  handleEdgeSelectRef.current = (ed, ev) => {
+    ev.stopPropagation();
+    commitPendingEdgeLabel();
+    const clickPoint = s2c(ev.clientX, ev.clientY);
+    const geometry = edgeGeometry(ed, nodeMap);
+    const handle = geometry
+      ? pickStretchHandle(clickPoint, geometry)
+      : "from";
+    setColorPickerFor(null);
+    setEdgeColorPickerFor(null);
+    setEdgeWidthPickerFor(null);
+    setEdgeMenuClickAnchor({
+      edgeId: ed.id,
+      x: clickPoint.x,
+      y: clickPoint.y,
+      handle,
+    });
+    setSelNodes(new Set());
+    setSelEdges(new Set([ed.id]));
+    setSelectedScribbleIds(new Set());
+    setLassoPoints([]);
+    lassoPointsRef.current = [];
+  };
+
   return (
     <div
       className="cv"
@@ -3822,20 +3927,39 @@ export function CanvasView({
         ref={areaRef}
         className="cv-area"
         onMouseDown={onAreaDown}
+        onDoubleClick={(e) => {
+          if (!isOverviewLodRef.current) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest(".cv-node")) return;
+          const hit = hitTestNodeAtPoint(
+            nodesRef.current,
+            s2c(e.clientX, e.clientY),
+            dragOverridesRef.current,
+          );
+          if (hit) startEditRef.current(hit.id);
+        }}
         onContextMenu={(e) => e.preventDefault()}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleCanvasDrop}
       >
-        {/* Dot-pattern background (SVG stays in viewport space) */}
+        {/* Dot-pattern background (CSS radial gradient composited cleanly without SVG pattern rasterization) */}
         {grid && (
           <DotGrid
+            dotsRef={dotsElRef}
             zoom={renderVp.zoom}
             offX={renderVp.x}
             offY={renderVp.y}
-            color={canvasDotColor || (!isDarkTheme(theme) ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.25)")}
+            color={effectiveDotColor}
             opacityMultiplier={canvasDotOpacityMultiplier}
           />
         )}
+
+        {/* Viewport-sized 2D canvas for edges, scribbles, and overview cards/groups */}
+        <canvas
+          ref={setVectorCanvasRef}
+          className="cv-vectors-canvas"
+          aria-hidden="true"
+        />
 
         {/* Transform group */}
         <div
@@ -3843,141 +3967,129 @@ export function CanvasView({
           ref={transformElRef}
           style={undefined}
         >
-          {/* SVG edges */}
-          <svg className="cv-edges">
-            {visibleEdges.map((ed) => (
-              <EdgePath
-                key={ed.id}
-                edge={ed}
-                nodeMap={nodeMap}
-                selected={selEdges.has(ed.id)}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  commitPendingEdgeLabel();
-                  const clickPoint = s2c(ev.clientX, ev.clientY);
-                  const geometry = edgeGeometry(ed, nodeMap);
-                  const handle = geometry
-                    ? pickStretchHandle(clickPoint, geometry)
-                    : "from";
-                  setColorPickerFor(null);
-                  setEdgeColorPickerFor(null);
-                  setEdgeWidthPickerFor(null);
-                  setEdgeMenuClickAnchor({
-                    edgeId: ed.id,
-                    x: clickPoint.x,
-                    y: clickPoint.y,
-                    handle,
-                  });
-                  setSelNodes(new Set());
-                  setSelEdges(new Set([ed.id]));
-                  setSelectedScribbleIds(new Set());
-                  setLassoPoints([]);
-                  lassoPointsRef.current = [];
-                }}
-              />
-            ))}
-            {edgeMenuAnchor && firstSelEdge && !edgeLocked && (
-              <g
-                className="cv-edge-stretch-handle"
-                transform={`translate(${edgeMenuAnchor.x},${edgeMenuAnchor.y})`}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  commitPendingEdgeLabel();
-                  const geometry = edgeGeometry(firstSelEdge, nodeMap);
-                  if (!geometry) return;
-                  const handle: EdgeStretchHandle =
-                    edgeMenuClickAnchor?.edgeId === firstSelEdge.id
-                      ? edgeMenuClickAnchor.handle
-                      : "from";
-                  const origin = handle === "from" ? geometry.p1 : geometry.p2;
-                  const controlStart = {
-                    x: edgeMenuAnchor.x,
-                    y: edgeMenuAnchor.y,
-                  };
-                  edgeStretchChangedRef.current = false;
-                  setDrag({
-                    type: "edge-stretch",
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    edgeId: firstSelEdge.id,
-                    edgeStretchHandle: handle,
-                    edgeStretchOrigin: origin,
-                    edgeStretchControlStart: controlStart,
-                  });
-                }}
-              >
-                <title>Drag to stretch edge</title>
-                <circle className="cv-edge-stretch-ring" r={8} />
-                <circle className="cv-edge-stretch-dot" r={3.2} />
-              </g>
-            )}
-            {tempEdge && <TempEdgePath from={tempEdge} />}
-            {drag.type === "node" &&
-              alignLines.x.map((x, i) => (
-                <line
-                  key={`ax-${i}`}
-                  x1={x}
-                  y1={-100000}
-                  x2={x}
-                  y2={100000}
-                  stroke="var(--accent-color)"
-                  strokeWidth={1 / vp.zoom}
-                  strokeDasharray="4 4"
-                  opacity={0.6}
-                />
-              ))}
-            {drag.type === "node" &&
-              alignLines.y.map((y, i) => (
-                <line
-                  key={`ay-${i}`}
-                  x1={-100000}
-                  y1={y}
-                  x2={100000}
-                  y2={y}
-                  stroke="var(--accent-color)"
-                  strokeWidth={1 / vp.zoom}
-                  strokeDasharray="4 4"
-                  opacity={0.6}
-                />
-              ))}
-          </svg>
+          {/* SVG overlay: only renders full edge list when 2D canvas is unavailable, plus active interactive handles */}
+          {(!hasCanvas2D ||
+            (edgeMenuAnchor && firstSelEdge && !edgeLocked) ||
+            tempEdge ||
+            (drag.type === "node" &&
+              (alignLines.x.length > 0 || alignLines.y.length > 0))) && (
+            <svg className="cv-edges">
+              {!hasCanvas2D &&
+                visibleEdges.map((ed) => (
+                  <MemoEdgePath
+                    key={ed.id}
+                    edge={ed}
+                    nodeMap={nodeMap}
+                    selected={selEdges.has(ed.id)}
+                    onSelect={stableEdgeSelect}
+                  />
+                ))}
+              {edgeMenuAnchor && firstSelEdge && !edgeLocked && (
+                <g
+                  className="cv-edge-stretch-handle"
+                  transform={`translate(${edgeMenuAnchor.x},${edgeMenuAnchor.y})`}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    commitPendingEdgeLabel();
+                    const geometry = edgeGeometry(firstSelEdge, nodeMap);
+                    if (!geometry) return;
+                    const handle: EdgeStretchHandle =
+                      edgeMenuClickAnchor?.edgeId === firstSelEdge.id
+                        ? edgeMenuClickAnchor.handle
+                        : "from";
+                    const origin = handle === "from" ? geometry.p1 : geometry.p2;
+                    const controlStart = {
+                      x: edgeMenuAnchor.x,
+                      y: edgeMenuAnchor.y,
+                    };
+                    edgeStretchChangedRef.current = false;
+                    setDrag({
+                      type: "edge-stretch",
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      edgeId: firstSelEdge.id,
+                      edgeStretchHandle: handle,
+                      edgeStretchOrigin: origin,
+                      edgeStretchControlStart: controlStart,
+                    });
+                  }}
+                >
+                  <title>Drag to stretch edge</title>
+                  <circle className="cv-edge-stretch-ring" r={8} />
+                  <circle className="cv-edge-stretch-dot" r={3.2} />
+                </g>
+              )}
+              {tempEdge && <TempEdgePath from={tempEdge} />}
+              {drag.type === "node" &&
+                alignLines.x.map((x, i) => (
+                  <line
+                    key={`ax-${i}`}
+                    x1={x}
+                    y1={-100000}
+                    x2={x}
+                    y2={100000}
+                    stroke="var(--accent-color)"
+                    strokeWidth={1 / vp.zoom}
+                    strokeDasharray="4 4"
+                    opacity={0.6}
+                  />
+                ))}
+              {drag.type === "node" &&
+                alignLines.y.map((y, i) => (
+                  <line
+                    key={`ay-${i}`}
+                    x1={-100000}
+                    y1={y}
+                    x2={100000}
+                    y2={y}
+                    stroke="var(--accent-color)"
+                    strokeWidth={1 / vp.zoom}
+                    strokeDasharray="4 4"
+                    opacity={0.6}
+                  />
+                ))}
+            </svg>
+          )}
 
-          <svg className="cv-scribbles">
-            {scribbles.map((stroke) => {
-              const d = pointsToStrokePath(stroke.points);
-              if (!d) return null;
-              const selected = selectedScribbleIds.has(stroke.id);
-              return (
+          {(!hasCanvas2D || activeScribble) && (
+            <svg className="cv-scribbles">
+              {!hasCanvas2D &&
+                scribbles.map((stroke) => {
+                  const d = pointsToStrokePath(stroke.points);
+                  if (!d) return null;
+                  const selected = selectedScribbleIds.has(stroke.id);
+                  return (
+                    <path
+                      key={stroke.id}
+                      d={d}
+                      fill="none"
+                      stroke={
+                        selected
+                          ? "var(--cv-sel)"
+                          : stroke.color || "var(--cv-scribble)"
+                      }
+                      strokeWidth={stroke.width + (selected ? 1.15 : 0)}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={selected ? 1 : 0.92}
+                    />
+                  );
+                })}
+              {activeScribble ? (
                 <path
-                  key={stroke.id}
-                  d={d}
+                  ref={activeScribblePathRef}
+                  d={pointsToStrokePath(activeScribble.points)}
                   fill="none"
-                  stroke={
-                    selected
-                      ? "var(--cv-sel)"
-                      : stroke.color || "var(--cv-scribble)"
-                  }
-                  strokeWidth={stroke.width + (selected ? 1.15 : 0)}
+                  stroke={activeScribble.color || "var(--cv-scribble)"}
+                  strokeWidth={activeScribble.width}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity={selected ? 1 : 0.92}
+                  opacity={0.92}
                 />
-              );
-            })}
-            {activeScribble ? (
-              <path
-                ref={activeScribblePathRef}
-                d={pointsToStrokePath(activeScribble.points)}
-                fill="none"
-                stroke={activeScribble.color || "var(--cv-scribble)"}
-                strokeWidth={activeScribble.width}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={0.92}
-              />
-            ) : null}
-          </svg>
+              ) : null}
+            </svg>
+          )}
 
           {lassoPoints.length > 1 ? (
             <svg className="cv-lasso-overlay">
@@ -4018,6 +4130,7 @@ export function CanvasView({
           {/* Multi-selection transform box */}
           {selectionBounds && (
             <div
+              ref={multiBoxElRef}
               className="cv-multi-box"
               style={{
                 left: selectionBounds.x,
@@ -4038,7 +4151,7 @@ export function CanvasView({
           )}
 
           {/* Nodes */}
-          {visibleNodes.map((n) => (
+          {domVisibleNodes.map((n) => (
             <MemoNodeCard
               key={n.id}
               nodeId={n.id}
@@ -4056,12 +4169,9 @@ export function CanvasView({
               onEditBlur={commitEdit}
               onEditKeyDown={handleNodeEditKeyDown}
               onUpdateNode={updateNode}
-              remoteSelectors={remoteAwareness
-                .filter((state) => state.selectedNodeIds?.includes(n.id))
-                .map((state) => ({
-                  name: state.user?.name || "Anonymous",
-                  color: state.user?.color || "var(--color-accent)",
-                }))}
+              remoteSelectors={
+                remoteSelectorsByNodeId?.get(n.id) ?? EMPTY_REMOTE_SELECTORS
+              }
             />
           ))}
         </div>
@@ -4795,6 +4905,7 @@ export function CanvasView({
           nodes={nodes}
           world={minimapWorldBounds}
           viewport={visibleWorldRect}
+          isLight={!isDarkTheme(theme)}
           onNavigate={(x, y) => {
             setViewportImmediate((prev) => ({
               ...prev,
@@ -4991,19 +5102,18 @@ export function CanvasView({
    ═══════════════════════════════════════════════════════════ */
 
 /* ── Dot grid ── */
-function DotGrid({
-  zoom,
-  offX,
-  offY,
-  color,
-  opacityMultiplier,
-}: {
-  zoom: number;
-  offX: number;
-  offY: number;
-  color?: string;
-  opacityMultiplier: number;
-}) {
+function computeDotGridStyle(
+  zoom: number,
+  offX: number,
+  offY: number,
+  color: string | undefined,
+  opacityMultiplier: number,
+): {
+  opacity: number;
+  backgroundImage: string;
+  backgroundSize: string;
+  backgroundPosition: string;
+} {
   // Dynamic grid scaling to avoid Moire patterns and dense grid lines when zooming out
   let multiplier = 1;
   if (zoom < 0.15) {
@@ -5014,46 +5124,66 @@ function DotGrid({
     multiplier = 2;
   }
 
-  const step = GRID_SIZE * multiplier;
-  const gap = step * zoom;
-
-  // Ultra-calm, subtle, crisp dot radius in screen pixels that matches Obsidian's look
-  // Larger dots for better visibility, especially on light themes
+  const gap = GRID_SIZE * multiplier * zoom;
   const dotRadius = Math.max(0.8, Math.min(1.2, 0.9 * Math.sqrt(zoom)));
-
-  // Calculate dynamic opacity based on screen gap (much lower opacity to look calm and elegant)
   const baseOpacity = Math.max(0, Math.min(0.4, (gap - 4) / 15));
-  const finalOpacity = baseOpacity * clampDotOpacityMultiplier(opacityMultiplier);
+  const opacity = baseOpacity * clampDotOpacityMultiplier(opacityMultiplier);
 
-  if (finalOpacity <= 0.005) return null;
+  if (opacity <= 0.005) {
+    return {
+      opacity: 0,
+      backgroundImage: "none",
+      backgroundSize: `${gap}px ${gap}px`,
+      backgroundPosition: "0px 0px",
+    };
+  }
 
-  // Use raw offX/offY directly to completely eliminate modulo-rounding jumpiness during panning/zooming.
-  // Center-offsetting by half the gap ensures exact alignment with node grid coordinates (0, 20, 40...)
-  const ox = offX - gap / 2;
-  const oy = offY - gap / 2;
+  const dotColor = color || "var(--cv-theme-dot, var(--cv-dot))";
+  return {
+    opacity,
+    backgroundImage: `radial-gradient(circle, ${dotColor} ${dotRadius}px, transparent ${dotRadius + 0.35}px)`,
+    backgroundSize: `${gap}px ${gap}px`,
+    backgroundPosition: `${offX - gap / 2}px ${offY - gap / 2}px`,
+  };
+}
+
+function DotGrid({
+  dotsRef,
+  zoom,
+  offX,
+  offY,
+  color,
+  opacityMultiplier,
+}: {
+  dotsRef?: React.RefObject<HTMLDivElement | null>;
+  zoom: number;
+  offX: number;
+  offY: number;
+  color?: string;
+  opacityMultiplier: number;
+}) {
+  const dotStyle = computeDotGridStyle(
+    zoom,
+    offX,
+    offY,
+    color,
+    opacityMultiplier,
+  );
 
   return (
-    <svg className="cv-dots" style={{ pointerEvents: "none" }}>
-      <defs>
-        <pattern
-          id="cvDot"
-          width={gap}
-          height={gap}
-          patternUnits="userSpaceOnUse"
-          x={ox}
-          y={oy}
-        >
-          <circle
-            cx={gap / 2}
-            cy={gap / 2}
-            r={dotRadius}
-            fill={color || "var(--cv-theme-dot, var(--cv-dot))"}
-            opacity={finalOpacity}
-          />
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#cvDot)" />
-    </svg>
+    <div
+      ref={dotsRef}
+      className="cv-dots"
+      aria-hidden="true"
+      style={{
+        pointerEvents: "none",
+        opacity: dotStyle.opacity,
+        backgroundImage: dotStyle.backgroundImage,
+        backgroundSize: dotStyle.backgroundSize,
+        backgroundPosition: dotStyle.backgroundPosition,
+        backgroundRepeat: "repeat",
+      }}
+    />
   );
 }
 
@@ -5145,12 +5275,12 @@ function EdgePath({
   edge,
   nodeMap,
   selected,
-  onClick,
+  onSelect,
 }: {
   edge: CanvasEdge;
   nodeMap: Map<string, CanvasNode>;
   selected: boolean;
-  onClick: (e: React.MouseEvent) => void;
+  onSelect: (edge: CanvasEdge, e: React.MouseEvent) => void;
 }) {
   const geometry = edgeGeometry(edge, nodeMap);
   if (!geometry) return null;
@@ -5170,7 +5300,7 @@ function EdgePath({
         stroke="transparent"
         strokeWidth={Math.max(20, edgeWidth * 6)}
         style={{ cursor: "pointer" }}
-        onClick={onClick}
+        onClick={(e) => onSelect(edge, e)}
       />
       <path
         d={d}
@@ -5199,6 +5329,8 @@ function EdgePath({
     </g>
   );
 }
+
+const MemoEdgePath = React.memo(EdgePath);
 
 function TempEdgePath({
   from,
@@ -5252,22 +5384,27 @@ function CanvasMiniMap({
   nodes,
   world,
   viewport,
+  isLight,
   onNavigate,
 }: {
   nodes: CanvasNode[];
   world: { x: number; y: number; width: number; height: number };
   viewport: { x: number; y: number; width: number; height: number };
+  isLight: boolean;
   onNavigate: (x: number, y: number) => void;
 }) {
   const w = 180;
   const h = 130;
+  const miniCanvasRef = useRef<HTMLCanvasElement>(null);
   const sx = w / Math.max(1, world.width);
   const sy = h / Math.max(1, world.height);
 
-  const toMini = (x: number, y: number) => ({
-    x: (x - world.x) * sx,
-    y: (y - world.y) * sy,
-  });
+  useEffect(() => {
+    const el = miniCanvasRef.current;
+    if (el) {
+      drawMiniMapCanvas(el, nodes, world, w, h, isLight);
+    }
+  }, [nodes, world, isLight]);
 
   const onMiniDown = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -5287,36 +5424,37 @@ function CanvasMiniMap({
 
   return (
     <div className="cv-minimap-wrap">
-      <svg className="cv-minimap" width={w} height={h} onMouseDown={onMiniDown}>
-        <rect x={0} y={0} width={w} height={h} className="cv-minimap-bg" />
-        {nodes.map((node) => {
-          const p = toMini(node.x, node.y);
-          return (
-            <rect
-              key={node.id}
-              x={p.x}
-              y={p.y}
-              width={Math.max(1.5, node.width * sx)}
-              height={Math.max(1.5, node.height * sy)}
-              className={`cv-minimap-node${node.locked ? " locked" : ""}`}
-            />
-          );
-        })}
-        <rect
-          x={viewportMini.x}
-          y={viewportMini.y}
-          width={Math.max(8, viewportMini.width)}
-          height={Math.max(8, viewportMini.height)}
-          className="cv-minimap-viewport"
+      <div style={{ position: "relative", width: w, height: h }}>
+        <canvas
+          ref={miniCanvasRef}
+          className="cv-minimap-canvas"
+          style={{ width: w, height: h, display: "block" }}
+          aria-hidden="true"
         />
-      </svg>
+        <svg
+          className="cv-minimap"
+          width={w}
+          height={h}
+          onMouseDown={onMiniDown}
+          style={{ position: "absolute", inset: 0 }}
+        >
+          <rect x={0} y={0} width={w} height={h} className="cv-minimap-bg" />
+          <rect
+            x={viewportMini.x}
+            y={viewportMini.y}
+            width={Math.max(8, viewportMini.width)}
+            height={Math.max(8, viewportMini.height)}
+            className="cv-minimap-viewport"
+          />
+        </svg>
+      </div>
     </div>
   );
 }
 
 function EmbeddedFileNode({
   node,
-  vaultPath,
+  vaultPath: _vaultPath,
   enableMarkdownPreview,
 }: {
   node: CanvasFileNode;
@@ -5324,12 +5462,11 @@ function EmbeddedFileNode({
   enableMarkdownPreview: boolean;
 }) {
   const [content, setContent] = useState<string | null>(null);
-  const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(node.file);
+  const isImage = /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(node.file);
   const isMarkdown = node.file.toLowerCase().endsWith(".md");
 
   useEffect(() => {
     let mounted = true;
-    let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
     if (!isMarkdown || !enableMarkdownPreview) {
       return () => {
@@ -5373,28 +5510,63 @@ function EmbeddedFileNode({
       setContent((prev) => (prev === nextContent ? prev : nextContent));
     };
 
+    const onFileWritten = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail;
+      if (detail?.path === node.file) {
+        void refreshContent();
+      }
+    };
+
+    const onFileDeleted = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail;
+      if (detail?.path === node.file) {
+        embeddedMarkdownCache.delete(node.file);
+        if (mounted) setContent(null);
+      }
+    };
+
+    const api = getAPI();
+    const unsubscribeVaultChanges = api.onVaultFileChanges?.((changes) => {
+      if (changes.some((change) => change.path === node.file)) {
+        void refreshContent();
+      }
+    });
+
     window.addEventListener(
       "openonyx:note-content-changed",
       onNoteContentChanged as EventListener,
     );
+    window.addEventListener(
+      "openonyx:file-written",
+      onFileWritten as EventListener,
+    );
+    window.addEventListener(
+      "openonyx:file-deleted",
+      onFileDeleted as EventListener,
+    );
 
-    refreshContent();
-    refreshTimer = setInterval(refreshContent, MD_PREVIEW_REFRESH_INTERVAL_MS);
+    void refreshContent();
 
     return () => {
       mounted = false;
-      if (refreshTimer !== null) {
-        clearInterval(refreshTimer);
-      }
+      unsubscribeVaultChanges?.();
       window.removeEventListener(
         "openonyx:note-content-changed",
         onNoteContentChanged as EventListener,
+      );
+      window.removeEventListener(
+        "openonyx:file-written",
+        onFileWritten as EventListener,
+      );
+      window.removeEventListener(
+        "openonyx:file-deleted",
+        onFileDeleted as EventListener,
       );
     };
   }, [node.file, isMarkdown, enableMarkdownPreview]);
 
   if (isImage) {
-    const imgSrc = `file://${vaultPath}/${node.file}`;
+    const imgSrc = resolveVaultImageSrc(node.file);
     return (
       <div
         className="cv-node-body cv-embedded-image"
@@ -5649,7 +5821,7 @@ function NodeCard({
           />
         ) : (
           <div className="cv-node-body cv-text-md-preview" data-cv-no-drag="true" style={{ overflowY: "auto", height: "100%" }}>
-            {(node as CanvasTextNode).text ? (
+            {(node as CanvasTextNode).text ? enableMarkdownPreview ? (
               <MarkdownPreview
                 content={(node as CanvasTextNode).text || ""}
                 onLinkClick={() => {}}
@@ -5658,6 +5830,8 @@ function NodeCard({
                   onUpdateNode?.(node.id, { text: newText });
                 }}
               />
+            ) : (
+              <span className="cv-text-summary">{(node as CanvasTextNode).text.slice(0, 400)}</span>
             ) : (
               <span className="cv-placeholder">Double-click to edit…</span>
             )}

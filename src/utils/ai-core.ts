@@ -12,7 +12,7 @@
  * All outputs are cached. The system works fully without an API key.
  */
 
-import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError } from "./ai-settings";
+import { loadAIConfig, getBaseUrl, getProviderHeaders, parseProviderError, fetchProvider } from "./ai-settings";
 import { readData, writeData, createDebouncedWriter } from "./disk-store";
 import { MERMAID_FORMATTING_RULES } from "./spaces-rag";
 
@@ -99,7 +99,7 @@ async function callLLM(
   temperature = 0.2,
 ): Promise<string> {
   const config = loadAIConfig();
-  if (!config) throw new Error("No API key configured.");
+  if (!config) throw new Error("Configure an AI provider and model in AI Settings.");
 
   const baseUrl = getBaseUrl(config);
   const requestBody = JSON.stringify({
@@ -116,7 +116,7 @@ async function callLLM(
   // choices array while warming up or switching models. Retry those transient
   // responses instead of making the user click Ask repeatedly.
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(`${baseUrl}/chat/completions`, {
+    const response = await fetchProvider(config, `${baseUrl}/chat/completions`, {
       method: "POST",
       headers: getProviderHeaders(config),
       body: requestBody,

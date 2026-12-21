@@ -171,6 +171,8 @@ export class GraphRenderer {
   private pointerDownHandler: ((e: PointerEvent) => void) | null = null;
   private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
   private pointerUpHandler: ((e: PointerEvent) => void) | null = null;
+  private pointerLeaveHandler: ((e: Event) => void) | null = null;
+  private activePointerId: number | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -236,10 +238,10 @@ export class GraphRenderer {
     this.canvas.addEventListener("pointerdown", this.pointerDownHandler);
     this.canvas.addEventListener("pointermove", this.pointerMoveHandler);
     this.canvas.addEventListener("pointerup", this.pointerUpHandler);
-    this.canvas.addEventListener(
-      "pointerleave",
-      this.handlePointerLeave.bind(this),
-    );
+    this.pointerLeaveHandler = this.handlePointerLeave.bind(this);
+    this.canvas.addEventListener("pointerleave", this.pointerLeaveHandler);
+    this.canvas.addEventListener("pointercancel", this.pointerLeaveHandler);
+    window.addEventListener("blur", this.pointerLeaveHandler);
   }
 
   private startAnimationLoop(): void {
@@ -362,6 +364,8 @@ export class GraphRenderer {
   }
 
   private handlePointerDown(e: PointerEvent): void {
+    if (e.button !== 0 || this.activePointerId !== null) return;
+    this.activePointerId = e.pointerId;
     const rect = this.getRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -380,6 +384,7 @@ export class GraphRenderer {
   }
 
   private handlePointerMove(e: PointerEvent): void {
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
     const rect = this.getRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -417,6 +422,7 @@ export class GraphRenderer {
   }
 
   private handlePointerUp(e: PointerEvent): void {
+    if (this.activePointerId === null || e.pointerId !== this.activePointerId) return;
     const rect = this.getRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -438,11 +444,7 @@ export class GraphRenderer {
         this.render();
         this.onNodeClick?.(this.dragNode.id);
       }
-    } else if (
-      !this.isPanning ||
-      (Math.abs(x - this.lastPointerPos.x) < 5 &&
-        Math.abs(y - this.lastPointerPos.y) < 5)
-    ) {
+    } else if (movedDistance <= clickThreshold) {
       const node = this.getNodeAtPosition(x, y);
       if (node) {
         this.selectedNodeId = node.id;
@@ -468,12 +470,19 @@ export class GraphRenderer {
     this.isDragging = false;
     this.isPanning = false;
     this.dragNode = null;
+    this.activePointerId = null;
   }
 
-  private handlePointerLeave(): void {
+  private handlePointerLeave(event?: Event): void {
+    if (event && 'pointerId' in event && this.activePointerId !== null &&
+        (event as PointerEvent).pointerId !== this.activePointerId) return;
+    if (this.isDragging && this.dragNode) {
+      this.onNodeDrag?.(this.dragNode.id, this.dragNode.x, this.dragNode.y, false);
+    }
     this.isPanning = false;
     this.isDragging = false;
     this.dragNode = null;
+    this.activePointerId = null;
     if (this.hoveredNodeId) {
       this.hoveredNodeId = null;
       this.render();
@@ -1139,8 +1148,9 @@ export class GraphRenderer {
   }
 
   destroy(): void {
-    if (this.animationFrame) {
+    if (this.animationFrame !== null) {
       cancelAnimationFrame(this.animationFrame);
+      this.animationFrame = null;
     }
 
     if (this.wheelHandler) {
@@ -1155,6 +1165,15 @@ export class GraphRenderer {
     if (this.pointerUpHandler) {
       this.canvas.removeEventListener("pointerup", this.pointerUpHandler);
     }
+    if (this.pointerLeaveHandler) {
+      this.canvas.removeEventListener("pointerleave", this.pointerLeaveHandler);
+      this.canvas.removeEventListener("pointercancel", this.pointerLeaveHandler);
+      window.removeEventListener("blur", this.pointerLeaveHandler);
+    }
+    this.activePointerId = null;
+    this.isDragging = false;
+    this.isPanning = false;
+    this.dragNode = null;
 
     this.nodes.clear();
     this.edges = [];

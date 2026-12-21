@@ -1,15 +1,17 @@
 /**
  * API Bridge
  *
- * Provides a unified API interface that uses the real Electron API
- * when running inside Electron, or falls back to a browser-compatible
- * mock for development and testing.
+ * Provides a unified API interface that uses the native Tauri Rust backend
+ * when running inside Tauri, or falls back to a browser-compatible mock
+ * for browser-only development and unit testing.
  */
 
 import { createMockAPI } from "./mockAPI";
 import { requestFileMetadata } from "./filesystem-ipc";
+import { createTauriPreviewApi } from "../desktop/tauri-preview-api";
+import type { DesktopAPI } from "../types/desktop";
 
-type API = typeof window.electronAPI;
+type API = DesktopAPI;
 
 let _api: API | null = null;
 let _rawApi: API | null = null;
@@ -38,7 +40,9 @@ function observeFileChanges(api: API): API {
       return success;
     },
     async createFile(filePath: string, content?: string): Promise<void> {
+      const vault = (window as any).__oo_vault_path;
       const existed = await api.fileExists(filePath).catch(() => false);
+      if ((window as any).__oo_vault_path !== vault) throw new Error('Vault changed before file creation');
       await api.createFile(filePath, content);
       if (existed) return;
       const detail = { path: filePath, content: content || "", created: true };
@@ -46,7 +50,9 @@ function observeFileChanges(api: API): API {
       dispatchFileChange("openonyx:file-written", detail);
     },
     async writeFile(filePath: string, content: string): Promise<void> {
+      const vault = (window as any).__oo_vault_path;
       const existed = await api.fileExists(filePath).catch(() => true);
+      if ((window as any).__oo_vault_path !== vault) throw new Error('Vault changed before file save');
       await api.writeFile(filePath, content);
       const detail = { path: filePath, content, created: !existed };
       if (!existed) {
@@ -62,10 +68,20 @@ function observeFileChanges(api: API): API {
 }
 
 export function getAPI(): API {
+  // Never fall back to the in-memory browser mock inside Tauri.
+  if ('__TAURI_INTERNALS__' in window) {
+    if (!window.electronAPI) {
+      _rawApi = createTauriPreviewApi();
+      window.electronAPI = _rawApi;
+      _api = observeFileChanges(_rawApi);
+    } else if (_rawApi !== window.electronAPI) {
+      _rawApi = window.electronAPI;
+      _api = observeFileChanges(window.electronAPI);
+    }
+    return _api!;
+  }
+
   if (window.electronAPI) {
-    // Electron replaces this bridge when a renderer reloads. Refresh the
-    // cached reference so plugin and vault operations never target a stale
-    // preload object.
     if (_rawApi !== window.electronAPI) {
       _rawApi = window.electronAPI;
       _api = observeFileChanges(window.electronAPI);

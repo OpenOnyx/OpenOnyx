@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from "react";
+import { positionAdjacentPopover } from "../../utils/selectionPopover";
 import { createPortal } from "react-dom";
 import {
   Bold,
@@ -21,12 +22,14 @@ import {
   Highlighter,
   RemoveFormatting,
   ChevronDown,
+  ChevronRight,
   Type,
   AlignLeft,
   AlignCenter,
   AlignRight,
   AlignJustify,
   MoreHorizontal,
+  Sigma,
 } from "lucide-react";
 
 const toolbarClass =
@@ -74,6 +77,7 @@ function ToolBtn({ title, command, onClick, children, wide }: ToolBtnProps) {
       type="button"
       className={wide ? btnWideClass : btnClass}
       title={title}
+      aria-label={title}
       onClick={() => {
         if (onClick) onClick();
         else if (command) dispatchFormat(command);
@@ -84,10 +88,33 @@ function ToolBtn({ title, command, onClick, children, wide }: ToolBtnProps) {
   );
 }
 
-export function FormattingToolbar() {
+export function FormattingToolbar({ compact = false, pinnable = false, selectionHeading }: { compact?: boolean; pinnable?: boolean; selectionHeading?: number | null } = {}) {
+  const [pinned, setPinned] = useState(() => { try { return localStorage.getItem("openonyx.studio.formatting") === "true"; } catch { return false; } });
+  const [expanded, setExpanded] = useState(false);
+  const [overflowPosition, setOverflowPosition] = useState({ left: 8, top: 60, width: 236 });
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const overflowRef = useRef<HTMLDivElement>(null);
+  const overflowButtonRef = useRef<HTMLButtonElement>(null);
+  const positionOverflow = (button: HTMLButtonElement) => {
+    const anchor = button.closest<HTMLElement>(".studio-selection-toolbar");
+    const rect = anchor?.getBoundingClientRect() || button.getBoundingClientRect();
+    const width = 236;
+    const height = overflowRef.current?.getBoundingClientRect().height || Math.min(370, window.innerHeight - 128);
+    setOverflowPosition({
+      ...positionAdjacentPopover(rect, { left: 0, top: 51, right: window.innerWidth, bottom: window.innerHeight - 60 }, width, height),
+      width,
+    });
+  };
+  useEffect(() => {
+    const toggle = () => setPinned(value => { try { localStorage.setItem("openonyx.studio.formatting", String(!value)); } catch {} return !value; });
+    document.addEventListener("studio:toggle-formatting", toggle);
+    return () => document.removeEventListener("studio:toggle-formatting", toggle);
+  }, []);
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
   const [activeHeading, setActiveHeading] = useState<number | null>(null);
+  const currentHeading = selectionHeading === undefined ? activeHeading : selectionHeading;
+  const currentStyleLabel = currentHeading ? `Heading ${currentHeading}` : "Normal text";
 
   const headingRef = useRef<HTMLButtonElement>(null);
   const fontSizeRef = useRef<HTMLButtonElement>(null);
@@ -98,10 +125,23 @@ export function FormattingToolbar() {
   const closeMenu = () => setOpenMenu(null);
   const toggleMenu = (menu: ToolbarMenu, button: HTMLButtonElement | null, width = 150) => {
     if (!button) return;
+    if (compact && menu === "heading") {
+      const card = button.closest<HTMLElement>(".studio-selection-toolbar");
+      if (card) {
+        setMenuPosition(positionAdjacentPopover(
+          card.getBoundingClientRect(),
+          { left: 0, top: 51, right: window.innerWidth, bottom: window.innerHeight - 60 },
+          160,
+          160,
+        ));
+        setOpenMenu((current) => current === menu ? null : menu);
+        return;
+      }
+    }
     const rect = button.getBoundingClientRect();
     setMenuPosition({
       left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-      top: Math.min(rect.bottom + 4, window.innerHeight - 8),
+      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 210)),
     });
     setOpenMenu((current) => current === menu ? null : menu);
   };
@@ -113,18 +153,25 @@ export function FormattingToolbar() {
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node;
+      if (target instanceof Element && target.closest("[data-selection-menu]")) return;
       if (
+        toolbarRef.current?.contains(target) ||
+        overflowRef.current?.contains(target) ||
         menuRef.current?.contains(target) ||
         headingRef.current?.contains(target) ||
         fontSizeRef.current?.contains(target) ||
         alignRef.current?.contains(target)
       ) return;
       closeMenu();
+      setExpanded(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeMenu();
+      if (event.key === "Escape") { closeMenu(); setExpanded(false); }
     };
-    const handleWindowChange = () => closeMenu();
+    const handleWindowChange = (event: Event) => {
+      if (event.type === "scroll" && event.target instanceof Element && event.target.closest("[data-selection-menu]")) return;
+      closeMenu(); setExpanded(false);
+    };
     document.addEventListener("mousedown", handleOutsideClick);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("resize", handleWindowChange);
@@ -150,12 +197,26 @@ export function FormattingToolbar() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!openMenu) return;
+    const frame = requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [openMenu]);
+
   const menu = openMenu ? createPortal(
     <div
       ref={menuRef}
       className={menuClass}
-      style={{ left: menuPosition.left, top: menuPosition.top, minWidth: 140, boxShadow: "0 4px 12px rgba(0, 0, 0, 0.25)" }}
+      style={{ left: menuPosition.left, top: menuPosition.top, minWidth: compact ? 160 : 140, boxShadow: "0 4px 12px rgba(0, 0, 0, 0.25)" }}
       role="menu"
+      data-selection-menu
+      onMouseDown={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("button") || []);
+        const index = items.indexOf(document.activeElement as HTMLButtonElement);
+        event.preventDefault(); items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+      }}
     >
       {openMenu === "heading" && [
         { label: "Heading 1", cmd: "heading-1", level: 1 },
@@ -168,7 +229,7 @@ export function FormattingToolbar() {
           key={opt.cmd}
           type="button"
           role="menuitem"
-          className={`${menuItemClass} ${activeHeading === opt.level ? "text-[var(--color-accent)] bg-[var(--bg-hover)]" : ""}`}
+          className={`${menuItemClass} ${currentHeading === opt.level ? "text-[var(--color-accent)] bg-[var(--bg-hover)]" : ""}`}
           onClick={() => runMenuCommand(opt.cmd)}
         >
           {opt.label}
@@ -203,8 +264,66 @@ export function FormattingToolbar() {
     document.body,
   ) : null;
 
+  useEffect(() => {
+    if (!expanded || !overflowButtonRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (overflowButtonRef.current) positionOverflow(overflowButtonRef.current);
+      overflowRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expanded]);
+
+  if (pinnable && !pinned) return null;
+  if (compact) return <div ref={toolbarRef} className="studio-primary-formatting" role="toolbar" aria-label="Formatting" onMouseDown={event => event.preventDefault()}>
+    <button type="button" ref={headingRef} className="studio-selection-text-style" title={`Text style: ${currentStyleLabel}`} aria-label={`Text style: ${currentStyleLabel}`} aria-haspopup="menu" aria-expanded={openMenu === "heading"} onClick={() => { setExpanded(false); toggleMenu("heading", headingRef.current); }}>
+      <Type size={16} strokeWidth={1.7} /><span>{currentStyleLabel}</span><ChevronRight size={14} strokeWidth={1.7} />
+    </button>
+    <div className="studio-selection-format-grid">
+      <ToolBtn title="Text color" command="text-color"><span className="studio-selection-color-icon">A</span></ToolBtn>
+      <ToolBtn title="Bold (Ctrl+B)" command="bold"><Bold size={16} /></ToolBtn>
+      <ToolBtn title="Italic (Ctrl+I)" command="italic"><Italic size={16} /></ToolBtn>
+      <ToolBtn title="Underline" command="underline"><Underline size={16} /></ToolBtn>
+      <ToolBtn title="Clear formatting" command="clear-format"><RemoveFormatting size={16} /></ToolBtn>
+      <ToolBtn title="Link" command="link"><Link2 size={16} /></ToolBtn>
+      <ToolBtn title="Strikethrough" command="strikethrough"><Strikethrough size={16} /></ToolBtn>
+      <ToolBtn title="Inline code" command="code"><Code size={16} /></ToolBtn>
+      <ToolBtn title="Math" command="math"><Sigma size={16} /></ToolBtn>
+      <button type="button" ref={overflowButtonRef} className={btnClass} title="Formatting options" aria-label="Formatting options" aria-expanded={expanded} aria-haspopup="dialog" onClick={event => { closeMenu(); positionOverflow(event.currentTarget); setExpanded(value => !value); }}><MoreHorizontal size={17} /></button>
+    </div>
+    {menu}
+    {expanded && createPortal(<div ref={overflowRef} className="studio-format-overflow" role="dialog" aria-label="Additional formatting" data-selection-menu style={{ left: overflowPosition.left, top: overflowPosition.top, width: overflowPosition.width }} onMouseDown={event => event.preventDefault()} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setExpanded(false); overflowButtonRef.current?.focus(); } }}>
+      <div className="studio-format-overflow-label">Insert and format</div>
+      {[
+        { label: "Highlight", command: "highlight", icon: Highlighter },
+        { label: "Bullet list", command: "bullet-list", icon: List },
+        { label: "Numbered list", command: "numbered-list", icon: ListOrdered },
+        { label: "Blockquote", command: "blockquote", icon: Quote },
+        { label: "Code block", command: "code-block", icon: Code },
+        { label: "Image", command: "image", icon: Image },
+        { label: "Table", command: "table", icon: Table },
+      ].map(({ label, command, icon: Icon }) => <button key={command} type="button" onClick={() => { dispatchFormat(command); setExpanded(false); }}><Icon size={15} strokeWidth={1.7} />{label}</button>)}
+      <div className="studio-format-overflow-label">Alignment</div>
+      {[
+        { label: "Align left", command: "align-left", icon: AlignLeft },
+        { label: "Align center", command: "align-center", icon: AlignCenter },
+        { label: "Align right", command: "align-right", icon: AlignRight },
+        { label: "Justify", command: "align-justify", icon: AlignJustify },
+      ].map(({ label, command, icon: Icon }) => <button key={command} type="button" onClick={() => { dispatchFormat(command); setExpanded(false); }}><Icon size={15} strokeWidth={1.7} />{label}</button>)}
+      <div className="studio-format-overflow-label">Text size</div>
+      {[
+        { label: "Small", command: "font-size-small" },
+        { label: "Normal", command: "font-size-normal" },
+        { label: "Medium", command: "font-size-medium" },
+        { label: "Large", command: "font-size-large" },
+        { label: "Extra large", command: "font-size-xl" },
+      ].map(({ label, command }) => <button key={command} type="button" onClick={() => { dispatchFormat(command); setExpanded(false); }}><Type size={15} strokeWidth={1.7} />{label}</button>)}
+    </div>, document.body)}
+  </div>;
+
   return (
     <div
+      ref={toolbarRef}
+      onMouseDown={event => event.preventDefault()}
       className={toolbarClass}
       role="toolbar"
       aria-label="Formatting"
@@ -216,6 +335,7 @@ export function FormattingToolbar() {
             type="button"
             className={btnWideClass}
             title="Heading"
+            aria-label="Text style"
             aria-haspopup="menu"
             aria-expanded={openMenu === "heading"}
             ref={headingRef}
@@ -278,7 +398,7 @@ export function FormattingToolbar() {
         <ToolBtn title="Text color" command="text-color">
           <span className="relative flex h-4 w-4 items-center justify-center">
             <span className="text-[13px] font-semibold leading-none">A</span>
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#ef4444]" />
+            <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[var(--text-muted)]" />
           </span>
         </ToolBtn>
         <ToolBtn title="Clear formatting" command="clear-format">
@@ -298,6 +418,8 @@ export function FormattingToolbar() {
         <ToolBtn title="Blockquote" command="blockquote">
           <Quote size={15} strokeWidth={1.75} />
         </ToolBtn>
+        <ToolBtn title="Math" command="math"><Sigma size={15} strokeWidth={1.75} /></ToolBtn>
+        <ToolBtn title="Code block" command="code-block"><Code size={15} strokeWidth={1.75} /></ToolBtn>
         <ToolBtn title="Inline code" command="code">
           <Code size={15} strokeWidth={1.75} />
         </ToolBtn>
@@ -340,6 +462,7 @@ export function FormattingToolbar() {
           ref={moreRef}
           className={btnClass}
           title="More"
+          aria-label="Document actions"
           onClick={() => dispatchFileMenu(moreRef.current)}
         >
           <MoreHorizontal size={15} strokeWidth={1.75} />

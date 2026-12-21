@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { installGlobalTooltips } from "../src/lib/tooltips";
 
 describe("global tooltip cleanup", () => {
@@ -33,5 +33,19 @@ describe("global tooltip cleanup", () => {
     cleanup = installGlobalTooltips();
 
     expect(legacy.isConnected).toBe(false);
+  });
+
+  it("cleans newly inserted legacy tooltips without scanning the document on pointer movement", async () => {
+    cleanup = installGlobalTooltips();
+    const query = vi.spyOn(document, 'querySelectorAll');
+    try {
+      for (let i = 0; i < 20; i++) document.dispatchEvent(new Event('pointermove', { bubbles: true }));
+      expect(query).not.toHaveBeenCalled();
+      const legacy = document.createElement('div');
+      legacy.className = 'titlebar-tooltip';
+      document.body.append(legacy);
+      await Promise.resolve();
+      expect(legacy.isConnected).toBe(false);
+    } finally { query.mockRestore(); }
   });
 });

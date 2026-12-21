@@ -8,7 +8,6 @@ import type { AppSettings } from "../settings/SettingsPage";
 import { NewTabView } from "./NewTabView";
 import { getAPI } from "../../utils/api";
 import { updateFrontmatter } from "../../utils/frontmatter";
-import { buildMarkdownPdfHtml, getPdfDefaultPath } from "../../utils/pdfExport";
 import { type LinkType } from "../ai/SuggestionBanner";
 import type { EnrichedSuggestion } from "../../utils/suggestion-enrichment";
 import { authManager } from "../../lib/auth";
@@ -23,7 +22,8 @@ import { normalizeVersion, sha256Hex } from "../../utils/collabDocument";
 import { Transaction } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { yDocManager, type OpenDocResult } from "../../lib/yDocManager";
+import { yDocManager } from "../../lib/yDocManager";
+import { BoundedTextCache } from "../../utils/boundedTextCache";
 
 const api = getAPI();
 
@@ -45,6 +45,7 @@ interface LeafPaneEditorProps {
   onLinkClick: (linkName: string, heading?: string) => void;
   onImagePaste: (file: File) => Promise<string | null>;
   getNoteContent: (noteName: string) => string | null;
+  cachedContent?: string;
   onAdjustFontSize: (delta: number, scope: "both" | "editor" | "preview") => void;
   onAcceptSuggestion: (path: string, linkType: LinkType) => void;
   onRejectSuggestion: (path: string) => void;
@@ -99,6 +100,7 @@ function MarkdownLeafPaneEditor({
   onLinkClick,
   onImagePaste,
   getNoteContent,
+  cachedContent: prefetchedContent,
   onAdjustFontSize,
   onAcceptSuggestion,
   onRejectSuggestion,
@@ -127,13 +129,25 @@ function MarkdownLeafPaneEditor({
   canCopyAbsolutePath,
   onFocusLeaf,
 }: LeafPaneEditorProps) {
-  const [content, setContent] = useState<string>("");
+  const [content, setContent] = useState<string>(prefetchedContent ?? "");
   const [contentPath, setContentPath] = useState<string>(activeTab.path);
-  const [isLoading, setIsLoading] = useState<boolean>(activeTab.path !== "__new_tab__");
-  const [viewMode, setViewMode] = useState<ViewMode>("editor");
+  const [isLoading, setIsLoading] = useState<boolean>(activeTab.path !== "__new_tab__" && prefetchedContent === undefined);
+  const [viewModeState, setViewModeState] = useState<{ path: string; mode: ViewMode }>(() => ({
+    path: activeTab.path,
+    mode: getViewState?.(activeTab.path)?.viewMode ?? settings.defaultView ?? "editor",
+  }));
+  const viewMode = viewModeState.path === activeTab.path
+    ? viewModeState.mode
+    : getViewState?.(activeTab.path)?.viewMode ?? settings.defaultView ?? "editor";
   const [fileExists, setFileExists] = useState<boolean>(true);
-  const contentCacheRef = useRef<Map<string, string>>(new Map());
-  const hostRef = useRef<HTMLDivElement>(null);
+  const protectedContentPathsRef = useRef(new Set<string>());
+  protectedContentPathsRef.current = new Set([
+    activeTab.path, ...leaf.tabs.filter(tab => tab.isModified).map(tab => tab.path),
+  ]);
+  const contentCacheRef = useRef(new BoundedTextCache({
+    maxBytes: 4 * 1024 * 1024, maxEntries: 16,
+    protect: path => protectedContentPathsRef.current.has(path),
+  }));
   const activeTabPathRef = useRef(activeTab.path);
   useEffect(() => {
     activeTabPathRef.current = activeTab.path;
@@ -159,6 +173,7 @@ function MarkdownLeafPaneEditor({
   // Ref to the CodeMirror EditorView -- needed to apply remote operations
   // directly without going through React state (which would cause full-doc replace).
   const editorViewRef = useRef<EditorView | null>(null);
+  const editorViewPathRef = useRef<string | null>(null);
 
   // ── Yjs CRDT Feature Flag ───────────────────────────────────────────────────
   // Enabled by default for all collaborative spaces. Can be disabled only if
@@ -168,23 +183,27 @@ function MarkdownLeafPaneEditor({
     && !!collaborationEngine.activeSpaceId
     && !collaborationEngine.collabPaused;
 
-  const [yCollabExtension, setYCollabExtension] = useState<Extension | undefined>(undefined);
-  const yDocResultRef = useRef<OpenDocResult | null>(null);
+  const [yCollabBinding, setYCollabBinding] = useState<{ path: string; spaceId: string; extension: Extension } | null>(null);
+  const activeYCollabExtension = useCRDT && yCollabBinding?.path === activeTab.path &&
+    yCollabBinding.spaceId === collaborationEngine.activeSpaceId
+    ? yCollabBinding.extension
+    : undefined;
 
   // Open/close Y.Doc when CRDT mode activates/deactivates or tab changes
   useEffect(() => {
     if (!useCRDT || activeTab.path === '__new_tab__') {
-      setYCollabExtension(undefined);
+      setYCollabBinding(null);
       return;
     }
 
     const spaceId = collaborationEngine.activeSpaceId;
     if (!spaceId) {
-      setYCollabExtension(undefined);
+      setYCollabBinding(null);
       return;
     }
 
     let cancelled = false;
+    let opened = false;
 
     (async () => {
       try {
@@ -200,8 +219,7 @@ function MarkdownLeafPaneEditor({
           yDocManager.closeDoc(activeTab.path, spaceId);
           return;
         }
-
-        yDocResultRef.current = result;
+        opened = true;
 
         const ext: Extension = [
           yCollab(result.text, result.awareness, { undoManager: result.undoManager }),
@@ -226,31 +244,39 @@ function MarkdownLeafPaneEditor({
             console.warn('[YJS] Could not read disk content for hydration:', e);
           }
         }
+        if (cancelled) return;
+        setContentPath(activeTab.path);
         setContent(docText);
         latestContentRef.current = docText;
         latestContentPathRef.current = activeTab.path;
         contentCacheRef.current.set(activeTab.path, docText);
         onContentChangeGlobalRef.current(activeTab.path, docText, false);
 
-        setYCollabExtension(ext);
+        setYCollabBinding({ path: activeTab.path, spaceId, extension: ext });
       } catch (err) {
-        console.error('[CRDT] Failed to open Y.Doc:', err);
-        setYCollabExtension(undefined);
+        if (!cancelled) {
+          console.error('[CRDT] Failed to open Y.Doc:', err);
+          setYCollabBinding(null);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
-      if (yDocResultRef.current && spaceId) {
+      if (opened) {
         yDocManager.closeDoc(activeTab.path, spaceId);
-        yDocResultRef.current = null;
       }
-      setYCollabExtension(undefined);
     };
   }, [useCRDT, activeTab.path]);
 
-  const handleEditorViewReady = useCallback((view: EditorView | null) => {
-    editorViewRef.current = view;
+  const handleEditorViewReady = useCallback((view: EditorView | null, path?: string) => {
+    if (view) {
+      editorViewRef.current = view;
+      editorViewPathRef.current = path || null;
+    } else if (!path || editorViewPathRef.current === path) {
+      editorViewRef.current = null;
+      editorViewPathRef.current = null;
+    }
   }, []);
 
   // Remote cursor presence state for the current file
@@ -270,9 +296,8 @@ function MarkdownLeafPaneEditor({
       if (activeTabPathRef.current === path) {
         setContent(latestContentRef.current);
       }
-      onContentChangeGlobal(path, latestContentRef.current);
     }
-  }, [onContentChangeGlobal]);
+  }, []);
 
   // Stable ref for auto-save and sync tracking to prevent tab-switch race conditions
   const pendingSaveRef = useRef<{
@@ -283,7 +308,19 @@ function MarkdownLeafPaneEditor({
       last_modified?: string;
       client_id?: string | null;
     } | null;
+    diskSaved?: boolean;
+    syncSaved?: boolean;
   } | null>(null);
+
+  const releaseSavedPending = useCallback((pending: NonNullable<typeof pendingSaveRef.current>) => {
+    if (pendingSaveRef.current === pending && pending.diskSaved &&
+        (!pending.collabMeta || pending.syncSaved)) pendingSaveRef.current = null;
+  }, []);
+
+  const reportDiskSaveError = useCallback((error: unknown) => {
+    console.error("Note save failed:", error);
+    onShowToast?.("Could not save the note. Your edits are still open; try saving again.", "error");
+  }, [onShowToast]);
 
   // Unified callback to immediately flush any pending save
   const flushSave = useCallback(async () => {
@@ -304,20 +341,20 @@ function MarkdownLeafPaneEditor({
 
     const pending = pendingSaveRef.current;
     if (pending) {
-      pendingSaveRef.current = null;
       const { path, content, collabMeta } = pending;
 
       if (path && path !== "__new_tab__") {
         // Run disk save immediately
         try {
           await api.writeFile(path, content);
+          pending.diskSaved = true;
           window.dispatchEvent(
             new CustomEvent("openonyx:note-saved", {
               detail: { path },
             })
           );
         } catch (err) {
-          console.error("Flush disk save failed:", err);
+          reportDiskSaveError(err);
         }
 
         // Run collab DB sync immediately if applicable
@@ -331,13 +368,15 @@ function MarkdownLeafPaneEditor({
               content_hash: hash,
             });
             syncEngine.triggerPush();
+            pending.syncSaved = true;
           } catch (err) {
             console.error("[Collab] Flush DB sync failed:", err);
           }
         }
+        releaseSavedPending(pending);
       }
     }
-  }, [flushContentDebounce]);
+  }, [flushContentDebounce, releaseSavedPending, reportDiskSaveError]);
 
   const flushSaveRef = useRef(flushSave);
   useEffect(() => {
@@ -351,7 +390,7 @@ function MarkdownLeafPaneEditor({
 
     let isActive = true;
     
-    const cachedContent = contentCacheRef.current.get(activeTab.path);
+    const cachedContent = prefetchedContent ?? contentCacheRef.current.get(activeTab.path);
     setIsLoading(cachedContent === undefined);
     setFileExists(true);
 
@@ -367,9 +406,12 @@ function MarkdownLeafPaneEditor({
       setContent(cachedContent);
       latestContentRef.current = cachedContent;
       latestContentPathRef.current = activeTab.path;
+      // Cached notes still establish the active content for Save, the outline,
+      // and word count. Loading content must not mark the note as edited.
+      onContentChangeGlobalRef.current(activeTab.path, cachedContent, false);
     } else {
       setContentPath(activeTab.path);
-      const fallbackContent = getNoteContent(activeTab.name) || getNoteContent(activeTab.path) || "";
+      const fallbackContent = "";
       setContent(fallbackContent);
       latestContentRef.current = fallbackContent;
       latestContentPathRef.current = activeTab.path;
@@ -377,42 +419,51 @@ function MarkdownLeafPaneEditor({
     
     const loadContent = async () => {
       try {
-        const exists = await api.fileExists(activeTab.path);
+        const [exists, diskContent] = await Promise.all([
+          api.fileExists(activeTab.path),
+          api.readFile(activeTab.path),
+        ]);
         if (!isActive) return;
         if (!exists) {
           setFileExists(false);
           setIsLoading(false);
           return;
         }
-        const diskContent = await api.readFile(activeTab.path);
-        if (!isActive) return;
         const c = diskContent ?? "";
         const spaceId = collaborationEngine.activeSpaceId;
+        const keepCachedContent = cachedContent !== undefined &&
+          (cachedContent === c || activeTab.isModified || pendingSaveRef.current?.path === activeTab.path);
+        const visibleContent = keepCachedContent ? cachedContent : c;
+        contentCacheRef.current.set(activeTab.path, visibleContent);
+        if (!keepCachedContent) {
+          setContentPath(activeTab.path);
+          setContent(c);
+          latestContentRef.current = c;
+          latestContentPathRef.current = activeTab.path;
+
+          // Refresh the visible editor only when the file actually changed.
+          if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
+            editorViewRef.current.dispatch({
+              changes: { from: 0, to: editorViewRef.current.state.doc.length, insert: c },
+              annotations: [Transaction.remote.of(true)],
+            });
+          }
+
+          onContentChangeGlobalRef.current(activeTab.path, c, false);
+        }
+        setIsLoading(false);
         if (spaceId) {
-          const note = await localDB.getNoteByPath(spaceId, activeTab.path);
-          if (!isActive) return;
-          docVersionRef.current = normalizeVersion(note?.version);
-          docHashRef.current = note?.content_hash || await sha256Hex(c);
+          void localDB.getNoteByPath(spaceId, activeTab.path).then(async (note) => {
+            if (!isActive) return;
+            docVersionRef.current = normalizeVersion(note?.version);
+            docHashRef.current = note?.content_hash || await sha256Hex(visibleContent);
+          }).catch((err) => {
+            if (isActive) console.error("Failed to read note collaboration metadata:", err);
+          });
         } else {
           docVersionRef.current = 0;
-          docHashRef.current = await sha256Hex(c);
+          docHashRef.current = "";
         }
-        contentCacheRef.current.set(activeTab.path, c);
-        setContentPath(activeTab.path);
-        setContent(c);
-        latestContentRef.current = c;
-        latestContentPathRef.current = activeTab.path;
-
-        // Immediately update CodeMirror view if editor is ready (legacy non-CRDT mode only)
-        if (!useCRDT && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
-          editorViewRef.current.dispatch({
-            changes: { from: 0, to: editorViewRef.current.state.doc.length, insert: c },
-            annotations: [Transaction.remote.of(true)],
-          });
-        }
-
-        onContentChangeGlobalRef.current(activeTab.path, c, false);
-        setIsLoading(false);
       } catch (err) {
         if (isActive) {
           setFileExists(false);
@@ -455,7 +506,7 @@ function MarkdownLeafPaneEditor({
         setFileExists(true);
         setIsLoading(false);
 
-        if (!useCRDT && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
+        if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
           editorViewRef.current.dispatch({
             changes: { from: 0, to: editorViewRef.current.state.doc.length, insert: c },
             annotations: [Transaction.remote.of(true)],
@@ -528,13 +579,15 @@ function MarkdownLeafPaneEditor({
     if (contentDebounceTimeoutRef.current) {
       clearTimeout(contentDebounceTimeoutRef.current);
     }
+    // Publish the save buffer immediately. The parent already debounces its
+    // visual state; delaying this callback also delays Ctrl+S and dirty flags.
+    contentCacheRef.current.set(sourcePath, newContent);
+    onContentChangeGlobal(sourcePath, newContent);
     contentDebounceTimeoutRef.current = setTimeout(() => {
       contentDebounceTimeoutRef.current = null;
       if (activeTabPathRef.current === sourcePath) {
         setContent(newContent);
       }
-      contentCacheRef.current.set(sourcePath, newContent);
-      onContentChangeGlobal(sourcePath, newContent);
     }, 250);
 
     markEmbeddingTyping();
@@ -596,19 +649,17 @@ function MarkdownLeafPaneEditor({
 
       try {
         await api.writeFile(pending.path, pending.content);
+        pending.diskSaved = true;
         window.dispatchEvent(
           new CustomEvent("openonyx:note-saved", {
             detail: { path: pending.path },
           }),
         );
       } catch (err) {
-        console.error("Auto-save failed:", err);
+        reportDiskSaveError(err);
       }
 
-      // Only clear pendingSaveRef if the sync timer is not running
-      if (!dbSyncTimer.current) {
-        pendingSaveRef.current = null;
-      }
+      releaseSavedPending(pending);
     }, 2000);
 
     // Persist to IndexedDB + enqueue for sync to Supabase (debounced).
@@ -624,7 +675,7 @@ function MarkdownLeafPaneEditor({
 
         try {
           const hash = await sha256Hex(pending.content);
-          docHashRef.current = hash;
+          if (latestContentPathRef.current === pending.path) docHashRef.current = hash;
           await collaborationEngine.persistNoteEdit(pending.path, pending.content, {
             version: pending.collabMeta.version,
             last_modified: pending.collabMeta.last_modified || new Date().toISOString(),
@@ -632,17 +683,15 @@ function MarkdownLeafPaneEditor({
             content_hash: hash,
           });
           syncEngine.triggerPush();
+          pending.syncSaved = true;
         } catch (err) {
           console.error("[Collab] DB sync failed:", err);
         }
 
-        // Only clear pendingSaveRef if the auto-save timer is not running
-        if (!autoSaveTimer.current) {
-          pendingSaveRef.current = null;
-        }
+        releaseSavedPending(pending);
       }, 300);
     }
-  }, [activeTab.path, onContentChangeGlobal, collabFailSafe]);
+  }, [activeTab.path, onContentChangeGlobal, collabFailSafe, releaseSavedPending, reportDiskSaveError]);
 
   const scheduleFullDocumentBroadcast = useCallback((contentToBroadcast: string, delay = 400) => {
     if (!collaborationEngine.activeSpaceId) return;
@@ -699,13 +748,13 @@ function MarkdownLeafPaneEditor({
     recentLocalEditsRef.current = recentLocalEditsRef.current.filter(edit => now - edit.at < 5000);
 
     if (totalInserted > 500) {
-      const view = editorViewRef.current;
+      const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
       if (view) {
         scheduleFullDocumentBroadcast(view.state.doc.toString(), 400);
       }
     } else {
       void (async () => {
-        const view = editorViewRef.current;
+        const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
         const hash = await sha256Hex(view?.state.doc.toString() || content);
         docHashRef.current = hash;
         const enrichedOps = ops.map(op => ({
@@ -816,7 +865,7 @@ function MarkdownLeafPaneEditor({
       if (path !== activeTab.path) return;
       if (collabFailSafe) return;
 
-      const view = editorViewRef.current;
+      const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
       if (!view) return;
 
       // Apply each operation sequentially. Each dispatch changes the document
@@ -1001,7 +1050,7 @@ function MarkdownLeafPaneEditor({
         docVersionRef.current = incomingVersion;
         docHashRef.current = hash;
 
-      const view = editorViewRef.current;
+      const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
       if (view) {
         const currentDoc = view.state.doc.toString();
         if (currentDoc !== remoteContent) {
@@ -1108,7 +1157,7 @@ function MarkdownLeafPaneEditor({
             }
             await api.writeFile(activeTab.path, remote.content || '');
 
-            const view = editorViewRef.current;
+            const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
             if (view) {
               const currentDoc = view.state.doc.toString();
               if (currentDoc !== remote.content) {
@@ -1137,7 +1186,7 @@ function MarkdownLeafPaneEditor({
       const detail = (event as CustomEvent).detail;
       if (detail?.type === 'connected') {
         handleReSync();
-        const view = editorViewRef.current;
+        const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
         if (view) {
           const sel = view.state.selection.main;
           handleCursorChange({ from: sel.from, to: sel.to });
@@ -1198,7 +1247,7 @@ function MarkdownLeafPaneEditor({
   // Clear remote cursors when switching files (both React state AND CodeMirror)
   useEffect(() => {
     setRemoteCursors([]);
-    const view = editorViewRef.current;
+    const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
     if (view) {
       try {
         view.dispatch({ effects: setCursorsEffect.of([]) });
@@ -1210,49 +1259,49 @@ function MarkdownLeafPaneEditor({
   useEffect(() => {
     if (activeTab.path && activeTab.path !== "__new_tab__") {
       const cached = getViewState?.(activeTab.path);
-      if (cached?.viewMode) {
-        setViewMode(cached.viewMode);
-      } else {
-        setViewMode(settings.defaultView ?? "editor");
-      }
+      setViewModeState({
+        path: activeTab.path,
+        mode: cached?.viewMode ?? settings.defaultView ?? "editor",
+      });
     }
   }, [activeTab.path, getViewState, settings.defaultView]);
 
-  useEffect(() => {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-
-    let animation: Animation | null = null;
-    const frame = window.requestAnimationFrame(() => {
-      const host = hostRef.current;
-      if (!host) return;
-      host.classList.add("is-content-transitioning");
-      animation = host.animate(
-        [
-          { opacity: 0, transform: "translate3d(0, 5px, 0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ],
-        {
-          duration: 170,
-          easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-          fill: "both",
-        },
-      );
-      animation.addEventListener("finish", () => host.classList.remove("is-content-transitioning"), { once: true });
-    });
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      animation?.cancel();
-      hostRef.current?.classList.remove("is-content-transitioning");
-    };
-  }, [activeTab.path, viewMode]);
-
   const handleViewModeChange = (mode: ViewMode) => {
-    setViewMode(mode);
+    if (mode !== viewMode && activeTab.path !== "__new_tab__") {
+      flushContentDebounce();
+      const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
+      const latest = contentPath === activeTab.path ? content : prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
+      const current = mode === "preview" && view ? view.state.doc.toString() : latest;
+      if (current !== content) {
+        setContentPath(activeTab.path);
+        setContent(current);
+        contentCacheRef.current.set(activeTab.path, current);
+        latestContentRef.current = current;
+        latestContentPathRef.current = activeTab.path;
+        onContentChangeGlobalRef.current(activeTab.path, current, false);
+      }
+      if (mode === "editor" && view && view.state.doc.toString() !== current) {
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: current },
+          annotations: [Transaction.remote.of(true)],
+        });
+      }
+    }
+    setViewModeState({ path: activeTab.path, mode });
     if (activeTab.path && activeTab.path !== "__new_tab__") {
       onViewStateChange?.(activeTab.path, { viewMode: mode });
     }
   };
+
+  useEffect(() => {
+    if (!isFocused || !activeTab.path || activeTab.path.startsWith("__")) return;
+    document.dispatchEvent(new CustomEvent("studio:note-view-mode", {
+      detail: { path: activeTab.path, mode: viewMode },
+    }));
+    const toggle = () => handleViewModeChange(viewMode === "editor" ? "preview" : "editor");
+    document.addEventListener("studio:toggle-view-mode", toggle);
+    return () => document.removeEventListener("studio:toggle-view-mode", toggle);
+  }, [isFocused, activeTab.path, viewMode, onViewStateChange]);
 
   const promptForText = useCallback(
     async (title: string, message: string, defaultValue = ""): Promise<string | null> => {
@@ -1288,6 +1337,7 @@ function MarkdownLeafPaneEditor({
     if (!activeTab.path || activeTab.path === "__new_tab__") return;
 
     try {
+      const { buildMarkdownPdfHtml, getPdfDefaultPath } = await import("../../utils/pdfExport");
       const vaultPath = await api.getVaultPath();
       const vaultFiles = vaultPath ? await api.getFileTree().catch(() => undefined) : undefined;
       const markdown = latestContentRef.current || content;
@@ -1325,7 +1375,9 @@ function MarkdownLeafPaneEditor({
   const editorContent =
     contentPath === activeTab.path
       ? content
-      : contentCacheRef.current.get(activeTab.path) ?? "";
+      : prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
+  const hasCachedContent = prefetchedContent !== undefined || contentCacheRef.current.has(activeTab.path);
+  const waitingForContent = activeTab.path !== "__new_tab__" && !hasCachedContent && (contentPath !== activeTab.path || isLoading);
   
   if (isCollabSpace && currentUser && activeTab.path !== "__new_tab__") {
     const hasSelf = activeEditors.some(u => u.id === currentUserId);
@@ -1374,7 +1426,6 @@ function MarkdownLeafPaneEditor({
 
   return (
     <div
-      ref={hostRef}
       className="leaf-editor-host relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       onMouseDownCapture={() => {
         if (!isFocused && onFocusLeaf) {
@@ -1435,13 +1486,16 @@ function MarkdownLeafPaneEditor({
             Realtime paused after repeated sync conflicts. This note is view-only until refresh.
           </div>
         )}
-        {(!useCRDT || yCollabExtension) && (
+        {waitingForContent && <div role="status" className="flex h-full items-center justify-center text-xs text-[var(--text-muted)]">Opening note…</div>}
+        {(!useCRDT || activeYCollabExtension) && (
+          <div className="flex h-full min-h-0 flex-col" hidden={waitingForContent} style={waitingForContent ? { display: 'none' } : undefined}>
           <Editor
             tabs={leaf.tabs}
             activeTabId={activeTab.id}
+            documentPath={activeTab.path}
             content={editorContent}
             viewMode={viewMode}
-            isFocused={isFocused}
+            isFocused={isFocused && !waitingForContent}
             availableNotes={allNoteNames}
             onAdjustFontSize={onAdjustFontSize}
             onTabSelect={(id) => onTabSelect(leaf.id, id)}
@@ -1471,14 +1525,9 @@ function MarkdownLeafPaneEditor({
             readOnly={collabFailSafe}
             onGenerateInsight={onGenerateInsight}
             isGeneratingInsight={isGeneratingInsight}
-            yCollabExtension={yCollabExtension}
+            yCollabExtension={activeYCollabExtension}
           />
-        )}
-        {isLoading && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 top-[38px] bg-[color-mix(in_srgb,var(--bg-primary)_78%,transparent)]"
-          />
+          </div>
         )}
         </>
       )}

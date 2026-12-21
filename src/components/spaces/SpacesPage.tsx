@@ -941,7 +941,7 @@ export function SpacesPage({ onClose, fileTree, onOpenNote, vaultPath }: SpacesP
 
   useEffect(() => {
     if (!modelPickerOpen) return;
-    if (aiSettings.provider === "openrouter") {
+    if (aiSettings.provider === "openrouter" || aiSettings.provider === "ollama") {
       setCustomOpenRouterModel(aiSettings.customModelId || aiSettings.modelId || "");
     }
     const handlePointerDown = (event: PointerEvent) => {
@@ -975,8 +975,11 @@ export function SpacesPage({ onClose, fileTree, onOpenNote, vaultPath }: SpacesP
         ...current,
         provider,
         apiKey: current.providerKeys?.[provider] || "",
-        modelId: nextModels[0]?.id || current.modelId,
+        modelId: current.providerModelIds?.[provider] || nextModels[0]?.id || (provider === "ollama" ? "" : current.modelId),
+        customBaseUrl: current.providerBaseUrls?.[provider] || "",
         providerKeys: { ...current.providerKeys, [current.provider]: current.apiKey },
+        providerBaseUrls: { ...current.providerBaseUrls, [current.provider]: current.customBaseUrl },
+        providerModelIds: { ...current.providerModelIds, [current.provider]: current.modelId },
       };
       saveSettings(next);
       return next;
@@ -987,6 +990,11 @@ export function SpacesPage({ onClose, fileTree, onOpenNote, vaultPath }: SpacesP
     const modelId = customOpenRouterModel.trim();
     if (!modelId) return;
     setAiSettings((current) => {
+      if (current.provider === "ollama") {
+        const next = { ...current, modelId, customModelId: modelId };
+        saveSettings(next);
+        return next;
+      }
       const next = {
         ...current,
         provider: "openrouter" as const,
@@ -1057,9 +1065,9 @@ export function SpacesPage({ onClose, fileTree, onOpenNote, vaultPath }: SpacesP
                 </button>
               ))}
             </div>
-            {aiSettings.provider === "openrouter" && (
+            {(aiSettings.provider === "openrouter" || aiSettings.provider === "ollama") && (
               <>
-                <div className={spaceChatModelMenuLabelClass}>Custom OpenRouter model</div>
+                <div className={spaceChatModelMenuLabelClass}>Custom {aiSettings.provider === "ollama" ? "Ollama" : "OpenRouter"} model</div>
                 <div className={spaceChatCustomModelRowClass}>
                   <input
                     className={spaceChatCustomModelInputClass}
@@ -1071,8 +1079,8 @@ export function SpacesPage({ onClose, fileTree, onOpenNote, vaultPath }: SpacesP
                         handleApplyCustomOpenRouterModel();
                       }
                     }}
-                    placeholder="e.g. openai/gpt-4o-mini"
-                    aria-label="Custom OpenRouter model ID"
+                    placeholder={aiSettings.provider === "ollama" ? "e.g. llama3.2" : "e.g. openai/gpt-4o-mini"}
+                    aria-label={`Custom ${aiSettings.provider === "ollama" ? "Ollama" : "OpenRouter"} model ID`}
                   />
                   <button
                     type="button"

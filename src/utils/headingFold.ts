@@ -19,6 +19,7 @@ import {
   RangeSetBuilder,
   EditorState,
 } from "@codemirror/state";
+import type { RangeSet } from "@codemirror/state";
 
 // Effect to toggle fold at a position
 const toggleFold = StateEffect.define<{ from: number; to: number }>();
@@ -30,10 +31,19 @@ const foldedRanges = StateField.define<Set<string>>({
   },
   update(folded, tr) {
     let newFolded = folded;
+    if (tr.docChanged && folded.size > 0) {
+      newFolded = new Set();
+      for (const key of folded) {
+        const [from, to] = key.split("-").map(Number);
+        const nextFrom = tr.changes.mapPos(from, 1);
+        const nextTo = tr.changes.mapPos(to, -1);
+        if (nextFrom < nextTo && nextTo <= tr.newDoc.length) newFolded.add(`${nextFrom}-${nextTo}`);
+      }
+    }
     for (const effect of tr.effects) {
       if (effect.is(toggleFold)) {
         const key = `${effect.value.from}-${effect.value.to}`;
-        newFolded = new Set(folded);
+        newFolded = new Set(newFolded);
         if (newFolded.has(key)) {
           newFolded.delete(key);
         } else {
@@ -45,19 +55,21 @@ const foldedRanges = StateField.define<Set<string>>({
   },
 });
 
-// Find heading ranges in the document
+interface HeadingRange {
+  level: number; from: number; to: number; foldFrom: number; lineFrom: number; lineTo: number;
+}
+const headingRangesByDocument = new WeakMap<EditorState['doc'], HeadingRange[]>();
+
+// CodeMirror Text is immutable. Scan once per document version, never once per
+// selection/gutter refresh, and close nested headings in one linear pass.
 function findHeadingRanges(
   state: EditorState,
-): { level: number; from: number; to: number; foldFrom: number; lineFrom: number; lineTo: number }[] {
-  const headings: {
-    level: number;
-    from: number;
-    to: number;
-    foldFrom: number;
-    lineFrom: number;
-    lineTo: number;
-  }[] = [];
+): HeadingRange[] {
   const doc = state.doc;
+  const cached = headingRangesByDocument.get(doc);
+  if (cached) return cached;
+  const headings: HeadingRange[] = [];
+  const open: HeadingRange[] = [];
 
   for (let i = 1; i <= doc.lines; i++) {
     const line = doc.line(i);
@@ -66,30 +78,18 @@ function findHeadingRanges(
 
     if (match) {
       const level = match[1].length;
-      const from = line.from;
-
-      // Find where this heading's content ends (next heading of same or higher level, or end of doc)
-      let to = doc.length;
-      for (let j = i + 1; j <= doc.lines; j++) {
-        const nextLine = doc.line(j);
-        const nextMatch = nextLine.text.match(/^(#{1,6})\s/);
-        if (nextMatch && nextMatch[1].length <= level) {
-          to = doc.line(j - 1).to;
-          break;
-        }
-      }
-
-      // Only add if there's content to fold
-      if (to > line.to) {
-        const foldFrom = Math.min(line.to + 1, doc.length);
-        if (to >= foldFrom) {
-          headings.push({ level, from, to, foldFrom, lineFrom: line.to, lineTo: line.to });
-        }
-      }
+      const previousEnd = i > 1 ? doc.line(i - 1).to : 0;
+      while (open.length && open[open.length - 1].level >= level) open.pop()!.to = previousEnd;
+      const heading = { level, from: line.from, to: doc.length,
+        foldFrom: Math.min(line.to + 1, doc.length), lineFrom: line.to, lineTo: line.to };
+      headings.push(heading);
+      open.push(heading);
     }
   }
 
-  return headings;
+  const result = headings.filter(heading => heading.to > heading.lineTo && heading.to >= heading.foldFrom);
+  headingRangesByDocument.set(doc, result);
+  return result;
 }
 
 // Gutter marker for fold indicator
@@ -97,6 +97,8 @@ class FoldMarker extends GutterMarker {
   constructor(readonly folded: boolean) {
     super();
   }
+
+  eq(other: FoldMarker): boolean { return this.folded === other.folded; }
 
   toDOM() {
     const span = document.createElement("span");
@@ -112,12 +114,15 @@ class FoldMarker extends GutterMarker {
   }
 }
 
+const foldMarkersByDocument = new WeakMap<EditorState['doc'], { folded: Set<string>; markers: RangeSet<GutterMarker> }>();
 // Fold gutter
 const foldGutter = gutter({
   class: "cm-foldGutter",
   markers: (view) => {
-    const builder = new RangeSetBuilder<GutterMarker>();
     const folded = view.state.field(foldedRanges);
+    const cached = foldMarkersByDocument.get(view.state.doc);
+    if (cached?.folded === folded) return cached.markers;
+    const builder = new RangeSetBuilder<GutterMarker>();
     const headings = findHeadingRanges(view.state);
 
     for (const heading of headings) {
@@ -126,7 +131,9 @@ const foldGutter = gutter({
       builder.add(heading.from, heading.from, new FoldMarker(isFolded));
     }
 
-    return builder.finish();
+    const markers = builder.finish();
+    foldMarkersByDocument.set(view.state.doc, { folded, markers });
+    return markers;
   },
   domEventHandlers: {
     mousedown: (view, line, event) => {
@@ -154,18 +161,26 @@ const foldGutter = gutter({
 
 // Decoration for folded content
 class FoldWidget extends WidgetType {
-  toDOM() {
+  constructor(private readonly from: number, private readonly to: number) { super(); }
+  eq(other: FoldWidget): boolean { return this.from === other.from && this.to === other.to; }
+  toDOM(view: EditorView) {
     const span = document.createElement("span");
     span.className = "fold-placeholder";
     span.textContent = "...";
     span.title = "Click to expand";
+    span.setAttribute("role", "button");
+    span.setAttribute("aria-label", "Expand folded section");
+    span.tabIndex = 0;
+    const expand = (event: Event) => {
+      event.preventDefault(); event.stopPropagation();
+      view.dispatch({ effects: toggleFold.of({ from: this.from, to: this.to }) });
+      view.focus();
+    };
+    span.addEventListener("click", expand);
+    span.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") expand(event); });
     return span;
   }
 }
-
-const foldDecoration = Decoration.replace({
-  widget: new FoldWidget(),
-});
 
 function buildFoldDecorations(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
@@ -180,7 +195,7 @@ function buildFoldDecorations(state: EditorState): DecorationSet {
 
   for (const { from, to } of sortedFolds) {
     if (from < to && from < state.doc.length) {
-      builder.add(from, to, foldDecoration);
+      builder.add(from, to, Decoration.replace({ widget: new FoldWidget(from, to) }));
     }
   }
 

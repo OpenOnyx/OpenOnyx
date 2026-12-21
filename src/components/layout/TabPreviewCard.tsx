@@ -14,12 +14,15 @@ import ReactDOM from "react-dom";
 import { marked } from "marked";
 import { getAPI } from "../../utils/api";
 import { parseMarkdownCallouts } from "../../utils/calloutParser";
+import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
 
 /* ── Constants ─────────────────────────────────────── */
 const CARD_WIDTH = 240;
 const CARD_CONTENT_HEIGHT = 260;
 const HOVER_DELAY_MS = 180;
 const SCALE_FACTOR = 0.55; // scale-down for miniature effect
+const MAX_PREVIEW_SOURCE = 16_000;
+const MAX_CANVAS_PREVIEW_SOURCE = 128_000;
 
 /* ── Types ─────────────────────────────────────────── */
 interface TabPreviewCardProps {
@@ -33,6 +36,34 @@ interface TabPreviewCardProps {
 
 function stripFrontmatter(md: string): string {
   return md.replace(/^---[\s\S]*?---\s*/m, "").trim();
+}
+
+/** Keep hover previews cheap even when a note contains inline image data. */
+export function compactTabPreviewSource(raw: string): string {
+  const excerpt = raw.slice(0, MAX_PREVIEW_SOURCE);
+  return excerpt.split("\n").slice(0, 80).map((line) => {
+    if (/!\[\[|!\[[^\]]*\]\(/.test(line) || /data:image\//i.test(line)) {
+      return line.slice(0, 600)
+        .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?(?:\]\]|$)/g, "[Image: $1]")
+        .replace(/!\[([^\]]*)\]\([^)]*(?:\)|$)/g, (_, alt: string) => `[Image: ${alt || "image"}]`)
+        .replace(/data:image\/\S*/gi, "[Image]");
+    }
+    return line.slice(0, 600);
+  }).join("\n");
+}
+
+/** Resolve one image separately so its payload never enters the miniature Markdown parser. */
+export function tabPreviewImageSrc(raw: string): string | null {
+  const inline = raw.indexOf("data:image/");
+  if (inline >= 0) {
+    const end = raw.indexOf(")", inline);
+    if (end > inline && end - inline <= 10_000_000) return raw.slice(inline, end);
+  }
+  const excerpt = raw.slice(0, MAX_PREVIEW_SOURCE);
+  const wiki = /!\[\[([^\]|]+\.(?:png|jpe?g|gif|webp|svg|bmp))(?:\|[^\]]*)?\]\]/i.exec(excerpt);
+  if (wiki) return resolveVaultImageSrc(wiki[1]);
+  const markdown = /!\[[^\]]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)/i.exec(excerpt);
+  return markdown ? resolveVaultImageSrc(markdown[1]) : null;
 }
 
 /** Extract YouTube video ID from common embed/link patterns */
@@ -290,6 +321,11 @@ export const TabPreviewCard = React.memo(function TabPreviewCard({
       setContent("");
       return;
     }
+    if (!/\.(?:md|markdown|canvas)$/i.test(tabPath)) {
+      setContent("");
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     const api = getAPI();
@@ -316,10 +352,14 @@ export const TabPreviewCard = React.memo(function TabPreviewCard({
     if (!content) return "";
     const isCanvas = tabPath.toLowerCase().endsWith(".canvas") || content.trim().startsWith("{");
     if (isCanvas) {
+      if (content.length > MAX_CANVAS_PREVIEW_SOURCE) {
+        return '<p class="preview-empty">Canvas preview available when opened</p>';
+      }
       return canvasToPreviewHTML(content);
     }
-    return markdownToPreviewHTML(content);
+    return markdownToPreviewHTML(compactTabPreviewSource(content));
   }, [content, tabPath]);
+  const imageSrc = useMemo(() => tabPath.toLowerCase().endsWith(".canvas") ? null : tabPreviewImageSrc(content), [content, tabPath]);
 
   if (!visible || !targetRect) return null;
 
@@ -352,6 +392,7 @@ export const TabPreviewCard = React.memo(function TabPreviewCard({
           </div>
         ) : previewHTML ? (
           <div className="tab-preview-content-scaler">
+            {imageSrc && <img src={imageSrc} alt="Note image" decoding="async" style={{ display: "block", width: "100%", maxHeight: 160, objectFit: "contain" }} />}
             <div
               ref={contentRef}
               className="tab-preview-content-inner markdown-rendered"

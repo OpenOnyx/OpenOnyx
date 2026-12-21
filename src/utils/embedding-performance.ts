@@ -4,6 +4,36 @@ const enabled = embeddingMetricsEnabled;
 const samples = new Map<string, number[]>();
 const counters = new Map<string, number>();
 
+/** Finite development probe; this measures callbacks, not presented frames. */
+export function measureFrameCadence(durationMs = 3000): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    const intervals: number[] = [];
+    let previous: number | undefined;
+    let frame = 0;
+    const sample = (now: number) => {
+      if (previous !== undefined) intervals.push(now - previous);
+      previous = now;
+      frame = requestAnimationFrame(sample);
+    };
+    frame = requestAnimationFrame(sample);
+    setTimeout(() => {
+      cancelAnimationFrame(frame);
+      const sorted = [...intervals].sort((a, b) => a - b);
+      resolve({ visibility: document.visibilityState, focused: document.hasFocus(), samples: intervals.length,
+        callbackRateHz: intervals.length ? 1000 * intervals.length / intervals.reduce((a, b) => a + b, 0) : null,
+        medianMs: sorted[Math.floor(sorted.length / 2)] ?? null,
+        p95Ms: sorted[Math.ceil(sorted.length * .95) - 1] ?? null,
+        devicePixelRatio: window.devicePixelRatio });
+    }, durationMs);
+  });
+}
+
+if (import.meta.hot) {
+  import.meta.hot.accept();
+  Object.assign(window, { __openonyxMeasureFrames: measureFrameCadence });
+}
+
+
 export function recordEmbeddingMetric(name: string, value: number): void {
   if (!enabled) return;
   const values = samples.get(name) || [];

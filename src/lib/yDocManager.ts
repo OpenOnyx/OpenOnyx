@@ -185,7 +185,7 @@ class YDocManagerImpl {
 
     // 4. If doc is empty after IndexedDB restore, wait for peer sync before hydrating from filesystem
     if (!isDocPopulated()) {
-      const shouldWait = typeof navigator !== 'undefined' && navigator.onLine && isSupabaseConfigured;
+      const shouldWait = spaceId !== 'local' && typeof navigator !== 'undefined' && navigator.onLine && isSupabaseConfigured;
       if (shouldWait) {
         console.log(`[YJS] Document empty after IndexedDB, waiting up to 300ms for peer sync...`);
         await new Promise<void>((resolve) => {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpen,
   Bookmark,
@@ -170,6 +171,7 @@ export function EditorHeader({
 }: EditorHeaderProps) {
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
+  const chromeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menuPosition) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -183,13 +185,14 @@ export function EditorHeader({
     const handleFormat = (e: Event) => {
       const customEvent = e as CustomEvent;
       if (isFocused && customEvent.detail?.command === "more") {
-        const toolbarMoreBtn = document.querySelector('.onyx-toolbar [title="More"]');
-        if (toolbarMoreBtn) {
-          const rect = toolbarMoreBtn.getBoundingClientRect();
-          setMenuPosition(clampMenuPosition(rect.right - 205, rect.bottom + 4));
-        } else {
-          setMenuPosition({ x: window.innerWidth - 250, y: 50 });
+        const anchor = customEvent.detail.anchor as { x: number; y: number } | undefined;
+        if (anchor) {
+          setMenuPosition(clampMenuPosition(anchor.x - 205, anchor.y + 4));
+          return;
         }
+        const menuButton = document.querySelector<HTMLElement>('[aria-label="Document menu"]');
+        const rect = menuButton?.getBoundingClientRect();
+        setMenuPosition(clampMenuPosition((rect?.right ?? window.innerWidth - 20) - 205, (rect?.bottom ?? 51) + 4));
       }
     };
     document.addEventListener("editor:format", handleFormat);
@@ -239,22 +242,8 @@ export function EditorHeader({
   const modifiedLabel = formatMetaDate(modifiedAt);
 
   return (
-    <div className={editorChromeClass}>
+    <div ref={chromeRef} className={`${editorChromeClass} studio-editor-chrome`}>
       <div className={editorHeaderClass}>
-        <div className={editorHeaderSideClass}>
-          {onToggleInsight ? (
-            <button
-              className={`${editorHeaderBtnClass} ${insightBtnClass}`}
-              onClick={onToggleInsight}
-              title="Note Insights"
-            >
-              <Lightbulb size={16} strokeWidth={1.5} />
-            </button>
-          ) : (
-            <span className="h-8 w-8 shrink-0" aria-hidden="true" />
-          )}
-        </div>
-
         <div className={editorHeaderCenterClass}>
           {!isSpecial && (
             <span className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap px-2 text-[13px] font-medium text-[var(--text-secondary)]">
@@ -264,11 +253,13 @@ export function EditorHeader({
         </div>
 
         <div className={editorHeaderRightClass}>
+          <button type="button" className={editorHeaderBtnClass} title="Note actions" aria-label="Note actions" aria-haspopup="menu" onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenuPosition(clampMenuPosition(rect.right - 205, rect.bottom + 4)); }}><MoreVertical size={16} /></button>
           <button
             className={editorHeaderBtnClass}
             onClick={() =>
               onViewModeChange(viewMode === "editor" ? "preview" : "editor")
             }
+            aria-label={viewMode === "editor" ? "Reading view" : "Editing view"}
             title={viewMode === "editor" ? "Reading view" : "Editing view"}
           >
             {viewMode === "editor" ? (
@@ -282,7 +273,7 @@ export function EditorHeader({
 
 
 
-      {menuPosition && (
+      {menuPosition && createPortal(
         <div
           className={menuBackdropClass}
           onClick={() => setMenuPosition(null)}
@@ -297,12 +288,16 @@ export function EditorHeader({
             onClick={(event) => event.stopPropagation()}
           >
             {renderItem("Backlinks in document", Link, onToggleBacklinks)}
+            {renderItem("Note insights", Lightbulb, onToggleInsight)}
             {renderItem(
               "Reading view",
               BookOpen,
               () => onViewModeChange(isReadingView ? "editor" : "preview"),
               { checked: isReadingView },
             )}
+            <div className={menuSeparatorClass} />
+            {renderItem("Split right", SplitSquareHorizontal, onSplitRight)}
+            {renderItem("Split down", SplitSquareVertical, onSplitDown)}
             <div className={menuSeparatorClass} />
             {renderItem("Rename...", Pencil, onRename)}
             {renderItem("Move file to...", FolderInput, onMoveFile)}
@@ -332,7 +327,8 @@ export function EditorHeader({
             <div className={menuSeparatorClass} />
             {renderItem("Delete file", Trash2, onDeleteFile, { danger: true })}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

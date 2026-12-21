@@ -24,15 +24,8 @@ import { askAI, isAIConfigured } from "../../utils/ai-core";
 
 const api = getAPI();
 
-interface CachedGraph {
-  vaultPath: string;
-  graphData: any;
-}
-let cachedGraph: CachedGraph | null = null;
-
-export function resetAIGraphCache(): void {
-  cachedGraph = null;
-}
+import { aiGraphCache, resetAIGraphCache } from "../../utils/aiGraphCache";
+export { resetAIGraphCache } from "../../utils/aiGraphCache";
 
 const AI_GRAPH_SIMILARITY_THRESHOLD = 0.28;
 const AI_GRAPH_CLUSTER_THRESHOLD = 0.38;
@@ -43,16 +36,10 @@ const AI_GRAPH_MAX_NODES = 1000;
 const AI_GRAPH_LAYOUT_EDGES_PER_NODE = 2;
 const AI_GRAPH_LAYOUT_MAX_AVERAGE_DEGREE = 2.2;
 
+// Visual cluster identity uses neutral luminance; membership and scoring are unchanged.
 const CLUSTER_COLORS = [
-  "#6ee7b7",
-  "#60a5fa",
-  "#f59e0b",
-  "#f87171",
-  "#a78bfa",
-  "#34d399",
-  "#f472b6",
-  "#22d3ee",
-  "#cbd5e1",
+  "#dedede", "#bdbdbd", "#9e9e9e", "#e8e8e8", "#adadad",
+  "#cccccc", "#919191", "#d5d5d5", "#b3b3b3",
 ];
 
 function getVaultHash(path: string): string {
@@ -557,6 +544,8 @@ export function AIKnowledgeGraph({
 
   const isDark =
     theme === "dark" ||
+    theme === "openonyx" ||
+    (theme === "custom" && document.documentElement.dataset.themeMode === "dark") ||
     theme === "oceanic" ||
     theme === "dark-plus" ||
     theme === "blue-night" ||
@@ -588,6 +577,7 @@ export function AIKnowledgeGraph({
   let settingsKey = `openonyx-ai-graph-settings-v3-${vaultHash}-dark`;
   if (theme === "light") settingsKey = `openonyx-ai-graph-settings-v3-${vaultHash}-light`;
   if (theme === "oceanic") settingsKey = `openonyx-ai-graph-settings-v3-${vaultHash}-oceanic`;
+  const savedSettingsKeyRef = useRef(settingsKey);
   
   const positionsKey = `openonyx-ai-graph-positions-v4-${vaultHash}`;
 
@@ -604,13 +594,13 @@ export function AIKnowledgeGraph({
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [graphData, setGraphData] = useState<AIGraphData | null>(() => {
-    if (cachedGraph && cachedGraph.vaultPath === vaultPath) {
-      return cachedGraph.graphData;
+    if (aiGraphCache.current && aiGraphCache.current.vaultPath === vaultPath) {
+      return aiGraphCache.current.graphData;
     }
     return null;
   });
   const [loading, setLoading] = useState(() => {
-    if (cachedGraph && cachedGraph.vaultPath === vaultPath) {
+    if (aiGraphCache.current && aiGraphCache.current.vaultPath === vaultPath) {
       return false;
     }
     return true;
@@ -723,6 +713,10 @@ export function AIKnowledgeGraph({
   }, [simulating]);
 
   useEffect(() => {
+    if (savedSettingsKeyRef.current !== settingsKey) {
+      savedSettingsKeyRef.current = settingsKey;
+      return;
+    }
     try {
       localStorage.setItem(settingsKey, JSON.stringify(settings));
     } catch {
@@ -745,8 +739,8 @@ export function AIKnowledgeGraph({
 
   // Reset active UX, selection, and cache states when vault path changes
   useEffect(() => {
-    if (cachedGraph && cachedGraph.vaultPath === vaultPath) {
-      setGraphData(cachedGraph.graphData);
+    if (aiGraphCache.current && aiGraphCache.current.vaultPath === vaultPath) {
+      setGraphData(aiGraphCache.current.graphData);
       setLoading(false);
     } else {
       setGraphData(null);
@@ -1087,7 +1081,7 @@ export function AIKnowledgeGraph({
             ideaIslands,
           };
           if (vaultPath) {
-            cachedGraph = { vaultPath, graphData: nextData };
+            aiGraphCache.current = { vaultPath, graphData: nextData };
           }
           setGraphData(nextData);
         }
@@ -2172,7 +2166,7 @@ Summarize the theme and key intersections. No emojis.`;
                       style={{ padding: "3px 8px", fontSize: "11.5px" }}
                       onClick={() => {
                         const name = `Path: ${noteNameFromPath(computedPath[0])} to ${noteNameFromPath(computedPath[computedPath.length - 1])}`;
-                        onCreateGroupFromPaths(name, "#3b82f6", computedPath);
+                        onCreateGroupFromPaths(name, "#a3a3a3", computedPath);
                       }}
                     >
                       Save Path as Group
@@ -2182,7 +2176,7 @@ Summarize the theme and key intersections. No emojis.`;
                 <button
                   type="button"
                   className="graph-btn-secondary"
-                  style={{ padding: "3px 8px", fontSize: "11.5px", color: "#f87171" }}
+                  style={{ padding: "3px 8px", fontSize: "11.5px", color: "var(--text-muted)" }}
                   onClick={handleClearPathfinding}
                 >
                   Clear
@@ -2455,7 +2449,7 @@ Summarize the theme and key intersections. No emojis.`;
                         <button
                           type="button"
                           className="graph-btn-secondary"
-                          style={{ flex: 1, padding: "5px 8px", color: "#3b82f6" }}
+                          style={{ flex: 1, padding: "5px 8px", color: "var(--text-primary)" }}
                           onClick={() => handleCreateManualLink(selectedEdge.source, selectedEdge.target)}
                         >
                           Create Link
@@ -2483,7 +2477,7 @@ Summarize the theme and key intersections. No emojis.`;
                       <button
                         type="button"
                         className="graph-btn-secondary"
-                        style={{ flex: 1, padding: "3px 6px", fontSize: "10.5px", color: "#f87171" }}
+                        style={{ flex: 1, padding: "3px 6px", fontSize: "10.5px", color: "var(--text-muted)" }}
                         onClick={() => {
                           setDismissedSuggestions((prev) => {
                             const next = new Set(prev);
@@ -2912,7 +2906,7 @@ Summarize the theme and key intersections. No emojis.`;
                           <button
                             type="button"
                             className="graph-btn-secondary"
-                            style={{ flex: 1, padding: "2px", fontSize: "9.5px", color: "#3b82f6" }}
+                            style={{ flex: 1, padding: "2px", fontSize: "9.5px", color: "var(--text-primary)" }}
                             onClick={() => handleCreateManualLink(edge.source, edge.target)}
                           >
                             Accept Link

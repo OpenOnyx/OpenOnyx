@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { marked } from "marked";
+import { expect, it, vi } from "vitest";
+import { extractInlinePreviewImages, MarkdownPreview } from "../src/components/editor/MarkdownPreview";
+import { PreviewErrorBoundary } from "../src/components/editor/PreviewErrorBoundary";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+it("extracts a multi-megabyte embedded image without a large regular expression match", () => {
+  const image = `data:image/png;base64,${"A".repeat(6_000_000)}`;
+  const content = `# Note\n\n![image](${image})\n\nAfter image`;
+  const extracted = extractInlinePreviewImages(content);
+  expect(extracted.sources).toEqual([image]);
+  expect(extracted.text).toBe("# Note\n\n![image](https://openonyx-inline-image.invalid/0)\n\nAfter image");
+});
+
+it("renders notes even when another consumer has repeatedly extended the shared Markdown parser", async () => {
+  for (let i = 0; i < 15000; i++) marked.use({ renderer: { paragraph: () => false } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(MarkdownPreview, { content: "Ordinary note text", onLinkClick: vi.fn() })));
+    expect(host.textContent).toContain("Ordinary note text");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("keeps a failed preview local and offers Edit view", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onEdit = vi.fn();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const Broken = () => { throw new RangeError("Maximum call stack size exceeded"); };
+  try {
+    await act(async () => root.render(React.createElement(PreviewErrorBoundary, { documentKey: "a.md", onEdit }, React.createElement(Broken))));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not render this note");
+    await act(async () => host.querySelector("button")!.click());
+    expect(onEdit).toHaveBeenCalledOnce();
+    await act(async () => root.render(React.createElement(PreviewErrorBoundary, { documentKey: "b.md", onEdit }, React.createElement("span", null, "Another note"))));
+    expect(host.textContent).toContain("Another note");
+  } finally {
+    await act(async () => root.unmount());
+    log.mockRestore();
+    host.remove();
+  }
+});
+
+it("enhances math on demand while preserving the note source", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(MarkdownPreview, { content: "Plain **note** text", onLinkClick: vi.fn() })));
+    expect(host.querySelector("strong")?.textContent).toBe("note");
+    const source = "Formula: $x^2 + 1$";
+    await act(async () => root.render(React.createElement(MarkdownPreview, { documentId: "math.md", content: source, onLinkClick: vi.fn() })));
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(host.querySelector(".katex")).not.toBeNull();
+    });
+    expect(host.querySelector('annotation[encoding="application/x-tex"]')?.textContent).toBe("x^2 + 1");
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});

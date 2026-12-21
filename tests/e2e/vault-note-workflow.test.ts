@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
+import Fuse from "fuse.js";
 import { describe, expect, it } from "vitest";
 import { parseFrontmatter, updateFrontmatter } from "../../src/utils/frontmatter";
-import { countWords, getNoteName, processWikiLinks } from "../../src/utils/helpers";
+import { countWords, processWikiLinks } from "../../src/utils/helpers";
 import { rewriteWikiLinks } from "../../src/utils/wikiLinks";
 import { buildMarkdownPdfHtml } from "../../src/utils/pdfExport";
-import { SearchEngine } from "../../electron/search";
-import { FileSystemManager } from "../../electron/fileSystem";
+import { createVaultDocumentIndex } from "../../src/desktop/vault-document-index";
 import { parseCanvasDocument } from "../../src/components/canvas/canvasDocument";
 
 /**
  * End-to-end style workflow against the same helpers the app uses.
- * This does not launch Electron; it walks create → link → search → rename → export.
+ * Walks create → link → search → rename → export.
  */
 describe("vault note workflow", () => {
-  it("creates, links, finds, renames, and exports a note", () => {
+  it("creates, links, finds, renames, and exports a note", async () => {
     const vault: Record<string, string> = {
       "Inbox/Idea.md": "---\ntags:\n  - inbox\n---\nCapture [[Project Plan]] later.\n",
       "Projects/Project Plan.md": "# Plan\n\nShip the first version.\n",
@@ -23,17 +23,15 @@ describe("vault note workflow", () => {
     expect(idea.properties.find((p) => p.key === "tags")?.value).toEqual(["inbox"]);
     expect(processWikiLinks(vault["Inbox/Idea.md"])).toContain("Project Plan");
 
-    const fsManager = new FileSystemManager();
-    const engine = new SearchEngine();
-    engine.loadDocuments(
-      Object.entries(vault).map(([path, content]) => ({
-        path,
-        name: getNoteName(path),
-        content,
-        tags: fsManager.extractTags(content),
-      })),
-    );
-    expect(engine.search("Plan")[0]?.path).toBe("Projects/Project Plan.md");
+    const index = createVaultDocumentIndex({
+      paths: async () => Object.keys(vault),
+      read: async (filePath) => vault[filePath],
+    });
+    const fuse = new Fuse(await index.searchDocuments(), {
+      keys: [{ name: "name", weight: 3 }, { name: "tags", weight: 2 }, { name: "content", weight: 1 }],
+      threshold: 0.4,
+    });
+    expect(fuse.search("Plan")[0]?.item.path).toBe("Projects/Project Plan.md");
 
     const renamed: Record<string, string> = {};
     for (const [path, content] of Object.entries(vault)) {

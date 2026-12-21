@@ -9,6 +9,7 @@
  * - Manifest caching & parallel loading
  */
 
+import './obsidian-api/legacy-editor-global';
 import * as obsidianApi from './obsidian-api';
 import { OOApp } from './obsidian-api/app';
 import { Plugin } from './obsidian-api/plugin';

@@ -9,6 +9,7 @@ interface EditorCommentsLayerProps {
   view: EditorView | null;
   containerEl?: HTMLElement | null;
   isReadMode?: boolean;
+  sourceText?: string;
   comments: NoteComment[];
   pendingComment: PendingComment | null;
   activeCommentId: string | null;
@@ -112,10 +113,17 @@ function estimateWideCommentHeight(comment: NoteComment, isActive: boolean): num
   return 78 + Math.min(120, Math.ceil(textLength / 42) * 20) + (getCommentImagePresence(comment) ? 238 : 0) + replyCount * 72 + replyImageCount * 170;
 }
 
-export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
+export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = (props) => {
+  // Empty overlays must not subscribe to scrolling or measure the document.
+  if (!props.pendingComment && !props.comments.some((comment) => !comment.resolved)) return null;
+  return <ActiveEditorCommentsLayer {...props} />;
+};
+
+const ActiveEditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
   view,
   containerEl,
   isReadMode = false,
+  sourceText,
   comments,
   pendingComment,
   activeCommentId,
@@ -166,9 +174,18 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
   useEffect(() => {
     if (!targetScrollEl) return;
 
-    const handleUpdate = () => setLayoutTick((t) => (t + 1) % 10000);
+    let frame = 0;
+    const handleUpdate = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        setLayoutTick((t) => (t + 1) % 10000);
+      });
+    };
 
-    targetScrollEl.addEventListener("scroll", handleUpdate, { passive: true });
+    // Preview anchors are document-relative and move with their scroll parent.
+    // Only the virtualized editor needs to refine anchors as its viewport moves.
+    if (!isReadMode) targetScrollEl.addEventListener("scroll", handleUpdate, { passive: true });
     window.addEventListener("resize", handleUpdate, { passive: true });
 
     let ro: ResizeObserver | null = null;
@@ -180,12 +197,22 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
       if (previewChild) ro.observe(previewChild);
     }
 
+    const previewChild = isReadMode ? targetScrollEl.querySelector(".markdown-preview") : null;
+    const mutationObserver = previewChild && typeof MutationObserver !== "undefined"
+      ? new MutationObserver(handleUpdate)
+      : null;
+    if (previewChild && mutationObserver) {
+      mutationObserver.observe(previewChild, { childList: true, subtree: true });
+    }
+
     return () => {
       targetScrollEl.removeEventListener("scroll", handleUpdate);
+      window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", handleUpdate);
       ro?.disconnect();
+      mutationObserver?.disconnect();
     };
-  }, [targetScrollEl, view]);
+  }, [targetScrollEl, view, isReadMode]);
 
   // If an active comment is selected, open its popover in compact mode
   useEffect(() => {
@@ -272,11 +299,24 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
       }
     }
 
-    // 4. In Read Mode, if mark wasn't found, estimate based on pos ratio
+    // 4. In Read Mode, estimate within the visible note content, excluding
+    // the large bottom padding used for the floating dock. The scroller's
+    // scrollHeight also includes this overlay and must never be used here.
     if (isReadMode && scrollEl) {
-      const docLen = view?.state?.doc?.length || 1;
-      const ratio = Math.max(0, Math.min(pos / docLen));
-      return Math.max(20, ratio * (scrollEl.scrollHeight || 600));
+      const docLen = view?.state?.doc?.length || sourceText?.length || 1;
+      const ratio = Math.max(0, Math.min(1, pos / docLen));
+      const preview = scrollEl.querySelector<HTMLElement>(".markdown-preview");
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const previewRect = preview?.getBoundingClientRect();
+      const firstBlock = preview?.firstElementChild?.getBoundingClientRect();
+      const lastBlock = preview?.lastElementChild?.getBoundingClientRect();
+      const contentStart = firstBlock && firstBlock.height > 0
+        ? firstBlock.top - scrollRect.top + scrollEl.scrollTop
+        : previewRect ? previewRect.top - scrollRect.top + scrollEl.scrollTop : 20;
+      const contentEnd = lastBlock && lastBlock.height > 0
+        ? lastBlock.bottom - scrollRect.top + scrollEl.scrollTop
+        : contentStart + (preview?.offsetHeight || scrollEl.clientHeight || 600);
+      return Math.max(20, contentStart + ratio * Math.max(0, contentEnd - contentStart));
     }
 
     // 5. In Editor Mode, check if pos is inside a table line
@@ -351,7 +391,7 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
   // Compact mode groups by line (Image 1)
   const lineGroups = useMemo<LineCommentGroup[]>(() => {
     if (!targetScrollEl) return [];
-    const docLength = view?.state?.doc?.length || 0;
+    const docLength = view?.state?.doc?.length || sourceText?.length || 0;
     const map = new Map<number, { comments: NoteComment[]; targetTop: number }>();
 
     for (const c of comments) {
@@ -361,6 +401,8 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
         if (view) {
           const line = view.state.doc.lineAt(Math.max(0, Math.min(c.from, docLength)));
           lineNum = line.number;
+        } else if (sourceText) {
+          lineNum = sourceText.slice(0, Math.max(0, Math.min(c.from, docLength))).split("\n").length;
         } else {
           lineNum = Math.floor(c.from / 80) + 1;
         }
@@ -391,7 +433,13 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
         targetTop: data.targetTop,
       }))
       .sort((a, b) => a.targetTop - b.targetTop);
-  }, [targetScrollEl, view, comments, isReadMode, layoutTick]);
+  }, [targetScrollEl, view, sourceText, comments, isReadMode, layoutTick]);
+
+  useEffect(() => {
+    if (!isReadMode || !activeCommentId) return;
+    const group = lineGroups.find((item) => item.comments.some((comment) => comment.id === activeCommentId));
+    if (group) setOpenPopoverLine(group.lineNumber);
+  }, [isReadMode, activeCommentId, lineGroups]);
 
   // Wide mode layout items with vertical collision avoidance (Image 3)
   const wideLayoutItems = useMemo<LayoutItem[]>(() => {
@@ -444,24 +492,22 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
     }
 
     return items;
-  }, [targetScrollEl, view, comments, pendingComment, activeCommentId, isReadMode, layoutTick, measuredCardHeights]);
+  }, [targetScrollEl, view, sourceText, comments, pendingComment, activeCommentId, isReadMode, layoutTick, measuredCardHeights]);
 
   if (!targetScrollEl) return null;
   const hasComments = comments.some((c) => !c.resolved);
   if (!hasComments && !pendingComment) return null;
 
-  const isCompactMode = !spaceInfo.hasEnoughSpace;
+  // Dense comments cannot all fit beside their anchors as full cards. Use
+  // anchored badges instead of pushing later cards below the note.
+  const isCompactMode = !spaceInfo.hasEnoughSpace || (isReadMode && wideLayoutItems.some(
+    (item) => item.computedTop - item.targetTop > 80,
+  ));
 
   const content = (
     <div
       className="cm-comments-layer pointer-events-none absolute left-0 right-0 top-0 z-[40]"
-      style={{
-        height: `${Math.max(
-          targetScrollEl.scrollHeight || 0,
-          targetScrollEl.clientHeight || 0,
-          800
-        )}px`,
-      }}
+      style={{ height: "100%" }}
     >
       {/* ── Compact Mode (Image 1): Line Badges + Click-to-Open Popover ── */}
       {isCompactMode && (
@@ -510,7 +556,7 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
                             isTargetHovered={hoveredCommentId === c.id}
                             onSelect={() => {
                               onSelectComment(c.id);
-                              if (view) {
+                              if (view && !isReadMode) {
                                 try {
                                   view.dispatch({
                                     selection: { anchor: c.from },
@@ -588,7 +634,7 @@ export const EditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
                     isTargetHovered={hoveredCommentId === c.id}
                     onSelect={() => {
                       onSelectComment(c.id);
-                      if (view) {
+                      if (view && !isReadMode) {
                         try {
                           view.dispatch({
                             selection: { anchor: c.from },

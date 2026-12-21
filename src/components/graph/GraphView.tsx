@@ -170,6 +170,13 @@ export const getDefaultSettings = (theme: Theme): GraphSettings => {
       textColor = resolveThemeHexColor("--text-primary", "#e5e5e5");
       nodeSize = 6;
       break;
+    case "openonyx":
+      backgroundColor = "#0d0d0d";
+      nodeColor = "#e8e8e5";
+      connectedColor = "#65e6a0";
+      edgeColor = "#5d5d5d";
+      textColor = "#e8e8e5";
+      break;
     case "dark":
     default:
       backgroundColor = "#121212";
@@ -405,19 +412,22 @@ export function GraphView({
   const rendererRef = useRef<GraphRenderer | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const initDoneRef = useRef(false);
-  const prevThemeRef = useRef<Theme>(theme);
   const initialCenteredRef = useRef(false);
   const hasMeasuredValidRectRef = useRef(false);
 
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [simulating, setSimulating] = useState(false);
-  const [alpha, setAlpha] = useState(0);
+  const simulationAlphaRef = useRef(0);
+  const simulationProgressRef = useRef<HTMLSpanElement | null>(null);
   const [graphData, setGraphData] = useState<GraphDataState | null>(null);
   const [loading, setLoading] = useState(true);
+  const [renderError, setRenderError] = useState(false);
   const [reinitCounter, setReinitCounter] = useState(0); // Force re-init on filter/theme change
 
   const isDark =
     theme === "dark" ||
+    theme === "openonyx" ||
+    (theme === "custom" && document.documentElement.dataset.themeMode === "dark") ||
     theme === "oceanic" ||
     theme === "dark-plus" ||
     theme === "blue-night" ||
@@ -430,6 +440,8 @@ export function GraphView({
 
   // Dynamic theme settings keys
   const settingsKey = `openonyx-graph-settings-v8-${theme}-${vaultHash}`;
+  const loadedSettingsKeyRef = useRef(settingsKey);
+  const savedSettingsKeyRef = useRef(settingsKey);
   const positionsKey = `openonyx-graph-positions-v3-${vaultHash}`;
 
   const [settings, setSettings] = useState<GraphSettings>(() => {
@@ -442,8 +454,8 @@ export function GraphView({
 
   // Load settings when theme changes and update renderer background
   useEffect(() => {
-    if (prevThemeRef.current !== theme) {
-      prevThemeRef.current = theme;
+    if (loadedSettingsKeyRef.current !== settingsKey) {
+      loadedSettingsKeyRef.current = settingsKey;
       try {
         const saved = localStorage.getItem(settingsKey);
         if (saved) {
@@ -455,16 +467,6 @@ export function GraphView({
         setSettings(getDefaultSettings(theme));
       }
 
-      // Update background color immediately without full re-init
-      const renderer = rendererRef.current;
-      if (renderer && renderer.isInitialized()) {
-        renderer.setBackgroundColor(
-          hexToNumber(
-            settings.backgroundColor || (isDark ? "#121212" : "#fcfbf9"),
-          ),
-        );
-      }
-
       // Force re-init with new theme colors
       setReinitCounter((c) => c + 1);
     }
@@ -472,6 +474,10 @@ export function GraphView({
 
   // Save settings whenever they change
   useEffect(() => {
+    if (savedSettingsKeyRef.current !== settingsKey) {
+      savedSettingsKeyRef.current = settingsKey;
+      return;
+    }
     try {
       localStorage.setItem(settingsKey, JSON.stringify(settings));
       window.dispatchEvent(new Event("manual-graph-settings-changed"));
@@ -499,8 +505,10 @@ export function GraphView({
 
   // Load graph data from API
   useEffect(() => {
+    let cancelled = false;
     if (!vaultPath) {
       setGraphData(null);
+      setLoading(false);
       return;
     }
 
@@ -509,17 +517,18 @@ export function GraphView({
       setLoading(true);
       try {
         const data = await api.getGraphData();
-        if (data) {
+        if (!cancelled && data) {
           setGraphData(data);
         }
       } catch (err) {
-        console.error("Failed to load graph:", err);
+        if (!cancelled) console.error("Failed to load graph:", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     loadGraph();
+    return () => { cancelled = true; };
   }, [vaultPath]);
 
   // Filter nodes based on settings
@@ -663,6 +672,11 @@ export function GraphView({
       isDark,
     });
     rendererRef.current = renderer;
+    setRenderError(false);
+    setSimulating(false);
+    simulationAlphaRef.current = 0;
+    let disposed = false;
+    let centerTimer: number | undefined;
 
     const worker = new Worker(new URL("./graphWorker.ts", import.meta.url), {
       type: "module",
@@ -670,19 +684,24 @@ export function GraphView({
     workerRef.current = worker;
 
     worker.onmessage = (e) => {
+      if (disposed) return;
       const { type, ids, positions, alpha: a } = e.data;
 
       if (type === "tick" && renderer.isInitialized()) {
         const posArray = new Float32Array(positions);
         renderer.updatePositionsFromArray(ids, posArray);
-        setAlpha(a);
+        simulationAlphaRef.current = a;
+        const progress = `${Math.round(a * 100)}%`;
+        if (simulationProgressRef.current && simulationProgressRef.current.textContent !== progress) {
+          simulationProgressRef.current.textContent = progress;
+        }
         if (!initialCenteredRef.current && ids.length > 0) {
           initialCenteredRef.current = true;
           renderer.centerView(true);
         }
       } else if (type === "end") {
         setSimulating(false);
-        setAlpha(0);
+        simulationAlphaRef.current = 0;
         try {
           const allPositions = renderer.getAllPositions();
           const posObj: Record<string, { x: number; y: number }> = {};
@@ -698,6 +717,7 @@ export function GraphView({
     renderer
       .init()
       .then(() => {
+        if (disposed) return;
         renderer.setCallbacks({
           onNodeClick: (nodeId) => {
             const node = filteredData.nodes.find((n) => n.id === nodeId);
@@ -789,19 +809,27 @@ export function GraphView({
           worker.postMessage({ type: "start" });
         } else {
           renderer.centerView(true);
-          setTimeout(() => renderer.centerView(), 50);
+          centerTimer = window.setTimeout(() => { if (!disposed) renderer.centerView(); }, 50);
         }
       })
-      .catch(console.error);
+      .catch((error) => {
+        if (disposed) return;
+        console.error('[Graph] Renderer initialization failed:', error);
+        disposed = true;
+        worker.terminate();
+        renderer.destroy();
+        if (workerRef.current === worker) workerRef.current = null;
+        if (rendererRef.current === renderer) rendererRef.current = null;
+        setRenderError(true);
+      });
 
-    // Debounced resize handler to prevent glitches during drag resize
-    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    // Follow the display's frame clock, including high-refresh monitors.
+    let resizeFrame: number | null = null;
     const handleResize = () => {
-      // Clear any pending resize
-      if (resizeTimer) clearTimeout(resizeTimer);
-
-      // Debounce the resize to prevent flickering
-      resizeTimer = setTimeout(() => {
+      if (disposed) return;
+      if (resizeFrame !== null) return;
+      resizeFrame = window.requestAnimationFrame(() => {
+        resizeFrame = null;
         const rect = container.getBoundingClientRect();
         if (rect.width > 10 && rect.height > 10) {
           renderer.resize(rect.width, rect.height);
@@ -810,14 +838,16 @@ export function GraphView({
             renderer.centerView(true);
           }
         }
-      }, 16); // ~60fps throttle
+      });
     };
 
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
     return () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
+      disposed = true;
+      if (centerTimer !== undefined) window.clearTimeout(centerTimer);
+      if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       resizeObserver.disconnect();
       if (workerRef.current) {
         workerRef.current.terminate();
@@ -829,8 +859,7 @@ export function GraphView({
       }
     };
   }, [
-    filteredData.nodes.length,
-    filteredData.edges.length,
+    filteredData,
     loading,
     isDark,
     reinitCounter,
@@ -915,6 +944,8 @@ export function GraphView({
     rendererRef.current?.centerView();
   }, []);
 
+  if (!vaultPath) return <div className="graph-view-container"><div className="graph-empty">Open a vault to view its graph.</div></div>;
+
   if (loading) {
     return (
       <div className="graph-view-container">
@@ -933,6 +964,10 @@ export function GraphView({
         {/* Canvas area */}
         <div ref={containerRef} className="graph-canvas-container">
           <canvas ref={canvasRef} />
+          {renderError && <div role="alert" className="graph-empty">
+            <span>Graph could not start.</span>
+            <button className="graph-btn" onClick={() => setReinitCounter(value => value + 1)}>Try again</button>
+          </div>}
           {filteredData.nodes.length === 0 && !loading && (
             <div className="graph-empty">
               <span>No nodes to display</span>
@@ -1137,7 +1172,7 @@ export function GraphView({
           {simulating && (
             <div className="graph-tools-sim-indicator">
               <div className="graph-sim-spinner" />
-              <span>{Math.round(alpha * 100)}%</span>
+              <span ref={simulationProgressRef}>{Math.round(simulationAlphaRef.current * 100)}%</span>
             </div>
           )}
 

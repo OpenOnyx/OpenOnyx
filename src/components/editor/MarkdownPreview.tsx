@@ -19,14 +19,15 @@ import { createResourceCard, openResource } from "../apps/ResourceCard";
 import React, {
   useMemo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
 } from "react";
-import { marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
+import { warmNoteImages } from "../../utils/mediaWarmup";
 import { bindPreviewMediaFallbacks, sanitizePreviewHtml } from "../../utils/previewSanitize";
 import { getSmartEmbed, getDisplayDomain, cleanEmbedUrl, toggleUrlInMarkdown } from "../../utils/urlHelper";
 import { runMarkdownPostProcessors } from "../../lib/obsidian-api/markdown";
@@ -34,14 +35,26 @@ import type { AppSettings } from "../settings/SettingsPage";
 import type { NoteComment, PendingComment } from "../../types/comments";
 import { getCommentDisplayText } from "../../utils/comment-anchors";
 import { protectInvalidMath } from "../../utils/markdownMathSafety";
+import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
+import { separateTableParagraphs } from "../../utils/markdown-table-boundaries";
 
 import { initializeInteractiveMermaid } from "../../utils/mermaid-layout-engine";
+
+// Keep preview extensions isolated from other consumers and development reloads.
+const marked = new Marked();
 
 // Enable math formatting
 // Provider/PDF text can contain arbitrary Unicode, including replacement
 // characters.  KaTeX should only enhance valid math; unsupported Unicode in
 // surrounding text must remain text and must not produce console warnings.
-marked.use(markedKatex({ throwOnError: false, strict: false }));
+let mathLoaded = false;
+let mathLoading: Promise<void> | undefined;
+function loadPreviewMath(): Promise<void> {
+  return mathLoading ||= loadMarkdownMath().then(markedKatex => {
+    marked.use(markedKatex({ throwOnError: false, strict: false }));
+    mathLoaded = true;
+  }).catch(error => { mathLoading = undefined; throw error; });
+}
 
 // Intercept all markdown images (including reference links) to resolve local vault paths
 marked.use({
@@ -62,7 +75,7 @@ marked.use({
         styleParts.push("object-fit:cover");
         styleParts.push(`object-position:calc(50% + ${Math.round(offsetX)}px) calc(50% + ${Math.round(offsetY)}px)`);
       }
-      return `<img src="${safeSrc}" alt="${safeAlt}" ${title ? `title="${String(title).replace(/"/g, "&quot;")}"` : ""} style="${styleParts.join(";")}" />`;
+      return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" ${title ? `title="${String(title).replace(/"/g, "&quot;")}"` : ""} style="${styleParts.join(";")}" />`;
     }
   }
 });
@@ -201,6 +214,33 @@ const linkPreviewTitleClass = "font-semibold text-[var(--text-sm)] text-(--text-
 const linkPreviewContentClass = "p-3 overflow-auto text-[var(--text-sm)] leading-normal text-(--text-secondary) [&_p]:mt-0 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_.preview-empty]:text-(--text-muted) [&_.preview-empty]:italic [&_h1]:text-[var(--text-base)] [&_h1]:mt-0 [&_h1]:mb-2 [&_h2]:text-[var(--text-base)] [&_h2]:mt-0 [&_h2]:mb-2 [&_h3]:text-[var(--text-base)] [&_h3]:mt-0 [&_h3]:mb-2 [&_code]:bg-(--bg-code) [&_code]:px-1 [&_code]:py-px [&_code]:rounded-[3px] [&_code]:text-[0.9em] markdown-rendered";
 const markdownPreviewClass =
   "markdown-preview [&_.embed-container]:my-[var(--space-4)] [&_.embed-container]:overflow-hidden [&_.embed-container]:rounded-[var(--radius-md)] [&_.embed-container]:border [&_.embed-container]:border-[var(--border-medium)] [&_.embed-container]:bg-[var(--bg-secondary)] [&_.embed-content]:p-[var(--space-3)] [&_.embed-content]:text-[length:var(--text-sm)] [&_.embed-content]:text-[var(--text-secondary)] [&_.embed-icon]:opacity-60 [&_.embed-missing]:bg-[var(--bg-secondary)] [&_.embed-missing]:p-[var(--space-3)] [&_.embed-missing]:italic [&_.embed-missing]:text-[var(--text-muted)] [&_.embed-title]:flex [&_.embed-title]:items-center [&_.embed-title]:gap-[var(--space-2)] [&_.embed-title]:border-b [&_.embed-title]:border-[var(--border-subtle)] [&_.embed-title]:bg-[var(--bg-tertiary)] [&_.embed-title]:px-[var(--space-3)] [&_.embed-title]:py-[var(--space-2)] [&_.embed-title]:text-[length:var(--text-sm)] [&_.embed-title]:font-medium [&_.embed-title]:text-[var(--text-link)]";
+
+const INLINE_IMAGE_PREFIX = "https://openonyx-inline-image.invalid/";
+
+/** Keep large data URIs out of Markdown parsing and HTML sanitization. */
+export function extractInlinePreviewImages(content: string): { text: string; sources: string[] } {
+  if (!content.includes("data:image/")) return { text: content, sources: [] };
+  const sources: string[] = [];
+  const parts: string[] = [];
+  const header = /data:image\/[a-z0-9.+;=-]+,/gi;
+  const delimiter = /[\s"')>]/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = header.exec(content))) {
+    const start = match.index;
+    const dataStart = header.lastIndex;
+    delimiter.lastIndex = dataStart;
+    const end = delimiter.exec(content)?.index ?? content.length;
+    if (end === dataStart) continue;
+    parts.push(content.slice(cursor, start), `${INLINE_IMAGE_PREFIX}${sources.length}`);
+    sources.push(content.slice(start, end));
+    cursor = end;
+    header.lastIndex = end;
+  }
+  if (!sources.length) return { text: content, sources };
+  parts.push(content.slice(cursor));
+  return { text: parts.join(""), sources };
+}
 
 function schedulePreviewIdleWork(callback: () => void, timeout = 500): () => void {
   let cancelled = false;
@@ -521,6 +561,10 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function commentPhrasePattern(phrase: string): string {
+  return phrase.trim().split(/\s+/).map(escapeRegExp).join("\\s*");
+}
+
 function getCommentRangeText(source: string, from: number, to: number, fallback: string): string {
   const ranged = source.slice(Math.max(0, from), Math.max(0, to));
   return getCommentDisplayText(fallback) || getCommentDisplayText(ranged);
@@ -529,26 +573,82 @@ function getCommentRangeText(source: string, from: number, to: number, fallback:
 function getSourceOccurrenceIndex(source: string, phrase: string, from: number): number {
   if (!phrase) return 0;
   const before = getCommentDisplayText(source.slice(0, Math.max(0, from))).toLowerCase();
-  const regex = new RegExp(escapeRegExp(phrase.toLowerCase()), "g");
+  const regex = new RegExp(commentPhrasePattern(phrase), "gi");
   let count = 0;
   while (regex.exec(before)) count++;
   return count;
 }
 
-function findNthOccurrence(text: string, phrase: string, occurrenceIndex: number): { index: number; length: number } | null {
-  if (!phrase) return null;
-  let fromIndex = 0;
-  for (let i = 0; i <= occurrenceIndex; i++) {
-    const found = text.indexOf(phrase, fromIndex);
-    if (found === -1) return null;
-    if (i === occurrenceIndex) return { index: found, length: phrase.length };
-    fromIndex = found + phrase.length;
-  }
-  return null;
+function findCommentOccurrences(text: string, phrase: string): { index: number; length: number }[] {
+  if (!phrase) return [];
+  const regex = new RegExp(commentPhrasePattern(phrase), "gi");
+  return Array.from(text.matchAll(regex), (match) => ({ index: match.index, length: match[0].length }));
 }
 
-function findNthOccurrenceInsensitive(text: string, phrase: string, occurrenceIndex: number): { index: number; length: number } | null {
-  return findNthOccurrence(text.toLowerCase(), phrase.toLowerCase(), occurrenceIndex);
+interface CommentTextSegment {
+  node: Text;
+  start: number;
+  end: number;
+  wrappable: boolean;
+}
+
+function wrapCommentTextRange(
+  doc: Document,
+  body: HTMLElement,
+  segments: CommentTextSegment[],
+  from: number,
+  to: number,
+  attrs: Record<string, string>,
+): string | null {
+  const matched = segments.filter((segment) => from < segment.end && to > segment.start);
+  if (matched.length === 0 || matched.some((segment) => !segment.wrappable)) return null;
+
+  // A selection may cross headings, list items, and inline formatting. Wrap
+  // each text node separately so the HTML structure remains valid.
+  let wrapped = 0;
+  for (let index = matched.length - 1; index >= 0; index--) {
+    const segment = matched[index];
+    const text = segment.node.nodeValue || "";
+    const startOffset = Math.max(0, from - segment.start);
+    const endOffset = Math.min(segment.node.length, to - segment.start);
+    // A code block is one text node with many lines. A single mark spanning
+    // its newlines paints border fragments beside the note while scrolling.
+    // Wrap each visible line separately, working backwards to keep offsets valid.
+    const selected = text.slice(startOffset, endOffset);
+    const lines = Array.from(selected.matchAll(/[^\r\n]+/g));
+    for (let lineIndex = lines.length - 1; lineIndex >= 0; lineIndex--) {
+      const line = lines[lineIndex];
+      let lineStart = startOffset + line.index!;
+      let lineEnd = lineStart + line[0].length;
+      while (lineStart < lineEnd && /[\s\u200b-\u200d\ufeff]/.test(text[lineStart])) lineStart++;
+      while (lineEnd > lineStart && /[\s\u200b-\u200d\ufeff]/.test(text[lineEnd - 1])) lineEnd--;
+      if (lineStart >= lineEnd) continue;
+      const range = doc.createRange();
+      range.setStart(segment.node, lineStart);
+      range.setEnd(segment.node, lineEnd);
+      const mark = doc.createElement("mark");
+      for (const [name, value] of Object.entries(attrs)) mark.setAttribute(name, value);
+      range.surroundContents(mark);
+      wrapped++;
+    }
+  }
+
+  return wrapped > 0 ? body.innerHTML : null;
+}
+
+function readCommentTextSegments(doc: Document, body: HTMLElement): { fullText: string; segments: CommentTextSegment[] } {
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const segments: CommentTextSegment[] = [];
+  let fullText = "";
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    const start = fullText.length;
+    fullText += node.nodeValue || "";
+    segments.push({ node, start, end: fullText.length, wrappable: !parent.closest(".cm-comment-highlight") });
+  }
+  return { fullText, segments };
 }
 
 function markHtmlTextOccurrence(
@@ -561,51 +661,51 @@ function markHtmlTextOccurrence(
 
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   const body = doc.body;
-  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  const segments: { node: Text; start: number; end: number; wrappable: boolean }[] = [];
-  let fullText = "";
+  const { fullText, segments } = readCommentTextSegments(doc, body);
 
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    const parent = node.parentElement;
-    if (!parent) continue;
-    const start = fullText.length;
-    fullText += node.nodeValue || "";
-    segments.push({
-      node,
-      start,
-      end: fullText.length,
-      wrappable: !parent.closest(".cm-comment-highlight"),
-    });
+  const matches = findCommentOccurrences(fullText, phrase);
+  // Source and rendered occurrence counts differ when frontmatter or embed
+  // text is hidden. Prefer the saved occurrence, then the nearest visible one.
+  const ordered = matches
+    .map((match, index) => ({ match, index }))
+    .sort((a, b) => Math.abs(a.index - occurrenceIndex) - Math.abs(b.index - occurrenceIndex));
+  const selected = ordered.find(({ match }) => {
+    const end = match.index + match.length;
+    const overlapping = segments.filter((segment) => match.index < segment.end && end > segment.start);
+    return overlapping.length > 0 && overlapping.every((segment) => segment.wrappable);
+  });
+  if (!selected) return html;
+  const { match } = selected;
+  return wrapCommentTextRange(doc, body, segments, match.index, match.index + match.length, attrs) || html;
+}
+
+function markHtmlBlockSelection(
+  html: string,
+  source: string,
+  from: number,
+  to: number,
+  attrs: Record<string, string>,
+): string {
+  const visibleLines = source.slice(from, to).split(/\r?\n/).map(getCommentDisplayText).filter(Boolean);
+  if (visibleLines.length < 2 || typeof DOMParser === "undefined") return html;
+  const first = visibleLines[0];
+  const last = visibleLines[visibleLines.length - 1];
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  const body = doc.body;
+  const { fullText, segments } = readCommentTextSegments(doc, body);
+  const starts = findCommentOccurrences(fullText, first);
+  const ends = findCommentOccurrences(fullText, last);
+  const preferred = getSourceOccurrenceIndex(source, first, from);
+  const orderedStarts = starts
+    .map((match, index) => ({ match, index }))
+    .sort((a, b) => Math.abs(a.index - preferred) - Math.abs(b.index - preferred));
+  for (const { match: start } of orderedStarts) {
+    const end = ends.find((candidate) => candidate.index >= start.index + start.length);
+    if (!end) continue;
+    const highlighted = wrapCommentTextRange(doc, body, segments, start.index, end.index + end.length, attrs);
+    if (highlighted) return highlighted;
   }
-
-  const match = findNthOccurrence(fullText, phrase, occurrenceIndex) || findNthOccurrenceInsensitive(fullText, phrase, occurrenceIndex);
-  if (!match) return html;
-
-  const endIndex = match.index + match.length;
-  const matchedSegments = segments.filter(
-    (segment) => segment.wrappable && match.index < segment.end && endIndex > segment.start,
-  );
-  if (matchedSegments.length === 0) return html;
-
-  // Wrap each text-node fragment independently. Range.surroundContents throws
-  // when a selection crosses elements such as <strong>, <code>, or <a>.
-  for (let index = matchedSegments.length - 1; index >= 0; index--) {
-    const segment = matchedSegments[index];
-    const startOffset = Math.max(0, match.index - segment.start);
-    const endOffset = Math.min(segment.node.length, endIndex - segment.start);
-    if (startOffset >= endOffset) continue;
-    const range = doc.createRange();
-    range.setStart(segment.node, startOffset);
-    range.setEnd(segment.node, endOffset);
-    const mark = doc.createElement("mark");
-    for (const [name, value] of Object.entries(attrs)) {
-      mark.setAttribute(name, value);
-    }
-    range.surroundContents(mark);
-  }
-
-  return body.innerHTML;
+  return html;
 }
 
 /**
@@ -627,15 +727,29 @@ export function applyCommentHighlightsToHtml(
       if (c.resolved) continue;
       const phrase = getCommentRangeText(source, c.from, c.to, c.selectedText);
       const occurrenceIndex = getSourceOccurrenceIndex(source, phrase, c.from);
-      result = markHtmlTextOccurrence(
+      const attrs = {
+        class: `cm-comment-highlight${c.id === activeCommentId ? " cm-comment-active" : ""}`,
+        "data-comment-id": c.id,
+      };
+      const highlighted = markHtmlTextOccurrence(
         result,
         phrase,
         occurrenceIndex,
-        {
-          class: `cm-comment-highlight${c.id === activeCommentId ? " cm-comment-active" : ""}`,
-          "data-comment-id": c.id,
-        },
+        attrs,
       );
+      // Stored selectedText can be stale after a note edit even when its
+      // source range still points at the right text.
+      if (highlighted !== result) {
+        result = highlighted;
+      } else {
+        const rangedPhrase = getCommentDisplayText(source.slice(c.from, c.to));
+        if (rangedPhrase && rangedPhrase !== phrase) {
+          result = markHtmlTextOccurrence(result, rangedPhrase, getSourceOccurrenceIndex(source, rangedPhrase, c.from), attrs);
+        }
+        if (!result.includes(`data-comment-id="${c.id}"`)) {
+          result = markHtmlBlockSelection(result, source, c.from, c.to, attrs);
+        }
+      }
     }
   }
 
@@ -671,12 +785,22 @@ export function MarkdownPreview({
   onCommentClick,
 }: MarkdownPreviewProps) {
   const previewRef = useRef<HTMLDivElement>(null);
-  const [debouncedContent, setDebouncedContent] = useState("");
+  const [debouncedPreview, setDebouncedPreview] = useState({ documentId, content });
+  const { content: debouncedContent, documentId: debouncedDocumentId } = debouncedPreview;
   const documentIdRef = useRef(documentId);
   documentIdRef.current = documentId;
   const contentRef = useRef(content);
   contentRef.current = content;
   const [processorVersion, setProcessorVersion] = useState(0);
+  const [mathVersion, setMathVersion] = useState(0);
+  const lastHtmlRef = useRef<string>("");
+  const lastInlineSourcesRef = useRef<string[]>([]);
+
+  useLayoutEffect(() => {
+    if (debouncedPreview.documentId !== documentId || (!debouncedPreview.content && content)) {
+      setDebouncedPreview({ documentId, content });
+    }
+  }, [documentId, content, debouncedPreview]);
 
   const [themeMode, setThemeMode] = useState(() =>
       document.documentElement.getAttribute("data-theme-mode") ||
@@ -690,10 +814,11 @@ export function MarkdownPreview({
   }, []);
 
   useEffect(() => {
+    if (debouncedDocumentId !== documentId || debouncedContent === content) return;
     let cancelIdle: (() => void) | null = null;
     const handler = setTimeout(() => {
       cancelIdle = schedulePreviewIdleWork(() => {
-        setDebouncedContent(content);
+        setDebouncedPreview({ documentId, content });
       }, 500);
     }, content.length > 8000 ? 80 : 0);
     
@@ -701,7 +826,7 @@ export function MarkdownPreview({
       clearTimeout(handler);
       cancelIdle?.();
     };
-  }, [content]);
+  }, [content, documentId, debouncedDocumentId, debouncedContent]);
   
   // Keep themeMode in sync with the global data-theme-mode attribute
   useEffect(() => {
@@ -900,7 +1025,7 @@ export function MarkdownPreview({
     // Embed mode
     return `<div class="url-preview-card embed-only" data-url="${url}" style="position: relative; ${cardStyle}">
       <div class="url-preview-body" style="position: relative; ${bodyStyle}">
-        <iframe class="url-preview-iframe" src="${embedSrc}" ${embedAttrs} style="height:100%; width:100%; border: none;"></iframe>
+        <iframe class="url-preview-iframe" src="${embedSrc}" loading="lazy" ${embedAttrs} style="height:100%; width:100%; border: none;"></iframe>
       </div>
       <button class="url-preview-toggle-floating url-preview-toggle-btn" title="Convert to Link only">
         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
@@ -909,10 +1034,11 @@ export function MarkdownPreview({
   }, []);
 
   // Configure marked for GFM (GitHub Flavored Markdown) support
-  const renderedHtml = useMemo(() => {
-    if (!debouncedContent) return "";
+  const { html: renderedHtml, sources: inlineImageSources } = useMemo(() => {
+    if (!debouncedContent) return { html: "", sources: [] as string[] };
 
-    let processed = debouncedContent;
+    const inlineImages = extractInlinePreviewImages(debouncedContent);
+    let processed = inlineImages.text;
     // Protect fenced code blocks first
     const protectedCode = protectFencedCodeBlocks(processed);
     processed = protectedCode.text;
@@ -967,7 +1093,7 @@ export function MarkdownPreview({
           const resolvedSrc = resolveVaultImageSrc(cleanName);
           const safeSrc = resolvedSrc.replace(/"/g, "&quot;");
           const safeAlt = (displayText || cleanName).replace(/"/g, "&quot;");
-          return `<img src="${safeSrc}" alt="${safeAlt}" style="${styleParts.join(";")}" />`;
+          return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" style="${styleParts.join(";")}" />`;
         }
         const embedContent = onEmbed ? onEmbed(noteName) : null;
         if (embedContent) {
@@ -1023,7 +1149,7 @@ export function MarkdownPreview({
         const safeAlt = String(alt).replace(/"/g, "&quot;");
         const resolvedSrc = resolveVaultImageSrc(String(src));
         const safeSrc = resolvedSrc.replace(/"/g, "&quot;");
-        return `<img src="${safeSrc}" alt="${safeAlt}" style="${styleParts.join(";")}" />`;
+        return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" style="${styleParts.join(";")}" />`;
       },
     );
 
@@ -1044,6 +1170,7 @@ export function MarkdownPreview({
       processed = processed.replace(/^---\n[\s\S]*?\n---\n?/, "");
     }
 
+    processed = separateTableParagraphs(processed);
     // Restore fenced code blocks last
     processed = protectedCode.restore(processed)
 
@@ -1097,8 +1224,22 @@ export function MarkdownPreview({
     const sanitized = sanitizePreviewHtml(html);
 
     // Apply comment highlights to rendered preview
-    return applyCommentHighlightsToHtml(sanitized, debouncedContent, comments, pendingComment, activeCommentId);
-  }, [debouncedContent, onEmbed, themeMode, getSmartEmbed, getUrlPreviewMarkup, comments, pendingComment, activeCommentId]);
+    return {
+      html: applyCommentHighlightsToHtml(sanitized, debouncedContent, comments, pendingComment, activeCommentId),
+      sources: inlineImages.sources,
+    };
+  }, [debouncedContent, onEmbed, themeMode, getSmartEmbed, getUrlPreviewMarkup, comments, pendingComment, activeCommentId, mathVersion]);
+
+  useEffect(() => {
+    // Plain notes render synchronously. Load the math renderer only when the
+    // rendered note (including embeds) contains a possible math delimiter.
+    if (mathLoaded || !renderedHtml.includes("$")) return;
+    let active = true;
+    void loadPreviewMath().then(() => {
+      if (active) setMathVersion(version => version + 1);
+    }).catch(error => console.warn("Could not load math rendering:", error));
+    return () => { active = false; };
+  }, [renderedHtml]);
 
   // Handle clicks on wiki-links, tags, checkboxes, and comment highlights
   useEffect(() => {
@@ -1282,18 +1423,20 @@ export function MarkdownPreview({
   }, []);
 
   // Use a ref to track the last rendered HTML to avoid unnecessary DOM updates that reload iframes
-  const lastHtmlRef = useRef<string>("");
-
   // Manually update the DOM and upgrade iframes injected by plugins
   useEffect(() => {
     if (!previewRef.current) return;
+    if (debouncedDocumentId !== documentId || debouncedContent !== content) return;
     let processorCleanup: (() => void) | undefined;
     let cancelled = false;
     let observer: MutationObserver | null = null;
 
-    if (lastHtmlRef.current !== renderedHtml ||processorVersion > 0) {
+    const sameInlineSources = lastInlineSourcesRef.current.length === inlineImageSources.length &&
+      lastInlineSourcesRef.current.every((source, index) => source === inlineImageSources[index]);
+    if (lastHtmlRef.current !== renderedHtml || !sameInlineSources || processorVersion > 0) {
       previewRef.current.innerHTML = renderedHtml;
       lastHtmlRef.current = renderedHtml;
+      lastInlineSourcesRef.current = inlineImageSources;
       bindPreviewMediaFallbacks(previewRef.current);
       previewRef.current.querySelectorAll<HTMLElement>("pre > code.language-openonyx-resource").forEach((code) => {
         const resource = parseResourceJson(code.textContent || "");
@@ -1311,6 +1454,18 @@ export function MarkdownPreview({
         code.parentElement?.replaceWith(createResourceCard(resource, () => openResource(resource, onContentChange ? replace : undefined), onContentChange ? { update: replace, remove: () => replace() } : {}));
       });
     }
+    previewRef.current.querySelectorAll<HTMLImageElement>(`img[src^="${INLINE_IMAGE_PREFIX}"]`).forEach((image) => {
+      const index = Number(image.getAttribute("src")?.slice(INLINE_IMAGE_PREFIX.length));
+      if (Number.isInteger(index) && inlineImageSources[index]) {
+        image.src = inlineImageSources[index];
+      }
+    });
+    let cancelWarmup: (() => void) | undefined;
+    const warmFrame = window.requestAnimationFrame(() => {
+      if (!cancelled && previewRef.current) {
+        cancelWarmup = warmNoteImages(previewRef.current.querySelectorAll<HTMLImageElement>("img:not(.url-preview-favicon)"));
+      }
+    });
     
     // Function to upgrade YouTube iframes into HD Posters
     const upgradeYouTubeIframe = (iframe: HTMLIFrameElement) => {
@@ -1688,11 +1843,13 @@ export function MarkdownPreview({
 
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(warmFrame);
+      cancelWarmup?.();
       cancelIdle();
       processorCleanup?.();
       observer?.disconnect();
     };
-  }, [renderedHtml, themeMode, processorVersion]);
+  }, [renderedHtml, inlineImageSources, themeMode, processorVersion, debouncedDocumentId, debouncedContent, documentId, content]);
 
   // Fullscreen Diagram Lightbox Modal State
   const [diagramModal, setDiagramModal] = useState<{ svgHtml: string; rawSource: string } | null>(null);

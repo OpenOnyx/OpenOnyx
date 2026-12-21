@@ -2,12 +2,13 @@ import { cancelNoteJobs } from "../utils/background-queue";
 import { useCallback } from "react";
 import { Tab, PaneNode, FileEntry } from "../types";
 import { getAPI } from "../utils/api";
+import { persistPastedImage } from "../utils/pastedImage";
 import { localDB } from "../lib/localdb";
 import { collaborationEngine } from "../lib/collaborationEngine";
 import { syncEngine } from "../lib/syncEngine";
 import { getNoteName, generateId } from "../utils/helpers";
 import { loadStore, removeEmbedding, removeEmbeddingsByPrefix } from "../utils/embeddings";
-import { resetAIGraphCache } from "../components/graph/AIKnowledgeGraph";
+import { resetAIGraphCache } from "../utils/aiGraphCache";
 import {
   splitLeaf,
   collectAllTabs,
@@ -53,6 +54,7 @@ interface FileOperationsOptions {
   allNoteNames: { name: string; path: string }[];
   noteContentCache: Map<string, string>;
   setNoteContentCache: React.Dispatch<React.SetStateAction<Map<string, string>>>;
+  onRevealNoteInNavigation?: (path: string) => void;
 }
 
 export function useFileOperations({
@@ -87,6 +89,7 @@ export function useFileOperations({
   allNoteNames,
   noteContentCache,
   setNoteContentCache,
+  onRevealNoteInNavigation,
 }: FileOperationsOptions) {
 
   const handleDeleteFile = async (filePath: string, isDir: boolean = false) => {
@@ -309,8 +312,8 @@ export function useFileOperations({
   );
 
   const handleRevealNoteInNavigation = useCallback((path: string) => {
-    // Reveal note in sidebar navigation
-  }, []);
+    onRevealNoteInNavigation?.(path);
+  }, [onRevealNoteInNavigation]);
 
   const handleCreateFolder = async (parentPath: string) => {
     setModal({
@@ -382,26 +385,13 @@ export function useFileOperations({
   };
 
   const handleImagePaste = async (file: File): Promise<string | null> => {
-    const readFileAsDataUrl = (blob: Blob) =>
-      new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result;
-          if (typeof result === "string") {
-            resolve(result);
-          } else {
-            reject(new Error("FileReader result is not a string"));
-          }
-        };
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob);
-      });
-
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      return dataUrl;
+      const path = await persistPastedImage(file, (name, data) => api.saveImageDedup(name, data));
+      void refreshFileTree().catch((err) => console.error("Failed to refresh attachments:", err));
+      return path;
     } catch (err) {
-      console.error("Failed to read image as data URL:", err);
+      console.error("Failed to save pasted image:", err);
+      showToast("Could not save image to the vault", "error");
       return null;
     }
   };

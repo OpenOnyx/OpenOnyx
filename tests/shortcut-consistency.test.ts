@@ -18,11 +18,10 @@ function readSource(relativePath: string): string {
  *   Ctrl/Cmd+Shift+B  -> Toggle Sidebar
  */
 describe('sidebar shortcut consistency (issue #84)', () => {
-  it('binds the Electron View menu Toggle Sidebar item to CmdOrCtrl+Shift+B', () => {
-    const source = readSource('electron/main.ts');
-    const accelerator = /label:\s*'Toggle Sidebar',\s*\n\s*accelerator:\s*'([^']+)'/.exec(source);
-    expect(accelerator, 'Toggle Sidebar menu item must declare an accelerator').not.toBeNull();
-    expect(accelerator?.[1]).toBe('CmdOrCtrl+Shift+B');
+  it('binds the native macOS View menu Toggle Sidebar item to CmdOrCtrl+Shift+B', () => {
+    const source = readSource('src-tauri/src/lib.rs');
+    expect(source).toContain('MenuItemBuilder::with_id("menu:toggle-sidebar", "Toggle Sidebar")');
+    expect(source).toContain('.accelerator("CmdOrCtrl+Shift+B")');
   });
 
   it('keeps bold on Mod-b in the CodeMirror editor keymap', () => {
