@@ -2,8 +2,145 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, afterEach, beforeEach, vi } from 'vitest';
 import JSZip from 'jszip';
-import * as XLSX from 'xlsx';
 import { createFilePreview } from '../src/components/documents/FilePreview';
+
+type TestCellSpec = string | number | { value: string | number; formula?: string; styleIndex?: number };
+interface TestSheetSpec {
+  name: string;
+  rows: (TestCellSpec | null)[][];
+  merges?: string[];
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function colLetter(col: number): string {
+  let n = col + 1;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+async function buildXlsxBytes(sheets: TestSheetSpec[], customNumFmt?: string): Promise<Uint8Array> {
+  const zip = new JSZip();
+  const sharedStrings: string[] = [];
+  const sharedStringIndex = new Map<string, number>();
+  const internString = (text: string): number => {
+    const existing = sharedStringIndex.get(text);
+    if (existing !== undefined) return existing;
+    const idx = sharedStrings.length;
+    sharedStrings.push(text);
+    sharedStringIndex.set(text, idx);
+    return idx;
+  };
+
+  zip.file(
+    '[Content_Types].xml',
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    + '</Types>',
+  );
+  zip.file(
+    '_rels/.rels',
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+    + '</Relationships>',
+  );
+
+  const sheetEntries = sheets
+    .map((sheet, idx) => `<sheet name="${escapeXml(sheet.name)}" sheetId="${idx + 1}" r:id="rId${idx + 1}"/>`)
+    .join('');
+  zip.file(
+    'xl/workbook.xml',
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+    + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    + `<sheets>${sheetEntries}</sheets></workbook>`,
+  );
+
+  const relEntries = sheets
+    .map((_, idx) => `<Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx + 1}.xml"/>`)
+    .join('');
+  zip.file(
+    'xl/_rels/workbook.xml.rels',
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + relEntries
+    + '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    + '</Relationships>',
+  );
+
+  const customFmtXml = customNumFmt
+    ? `<numFmts count="1"><numFmt numFmtId="164" formatCode="${escapeXml(customNumFmt)}"/></numFmts>`
+    : '';
+  const extraXf = customNumFmt ? '<xf numFmtId="164" fontId="0" fillId="0" applyNumberFormat="1"/>' : '';
+  zip.file(
+    'xl/styles.xml',
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + customFmtXml
+    + '<fonts count="1"><font><sz val="11"/></font></fonts>'
+    + '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+    + `<cellXfs count="${customNumFmt ? 2 : 1}"><xf numFmtId="0" fontId="0" fillId="0"/>${extraXf}</cellXfs>`
+    + '</styleSheet>',
+  );
+
+  sheets.forEach((sheet, idx) => {
+    const maxCols = Math.max(1, ...sheet.rows.map(row => row.length));
+    const maxRows = Math.max(1, sheet.rows.length);
+    const rowsXml = sheet.rows
+      .map((row, rIdx) => {
+        const cellsXml = row
+          .map((rawCell, cIdx) => {
+            if (rawCell === null) return '';
+            const addr = `${colLetter(cIdx)}${rIdx + 1}`;
+            const spec = typeof rawCell === 'object' ? rawCell : { value: rawCell };
+            const sAttr = spec.styleIndex !== undefined ? ` s="${spec.styleIndex}"` : '';
+            const fXml = spec.formula ? `<f>${escapeXml(spec.formula)}</f>` : '';
+            if (typeof spec.value === 'number') {
+              return `<c r="${addr}"${sAttr}>${fXml}<v>${spec.value}</v></c>`;
+            }
+            const ssIdx = internString(spec.value);
+            return `<c r="${addr}" t="s"${sAttr}>${fXml}<v>${ssIdx}</v></c>`;
+          })
+          .join('');
+        return `<row r="${rIdx + 1}">${cellsXml}</row>`;
+      })
+      .join('');
+    const mergesXml = sheet.merges?.length
+      ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map(ref => `<mergeCell ref="${escapeXml(ref)}"/>`).join('')}</mergeCells>`
+      : '';
+    zip.file(
+      `xl/worksheets/sheet${idx + 1}.xml`,
+      '<?xml version="1.0" encoding="UTF-8"?>'
+      + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + `<dimension ref="A1:${colLetter(maxCols - 1)}${maxRows}"/>`
+      + `<sheetData>${rowsXml}</sheetData>${mergesXml}</worksheet>`,
+    );
+  });
+
+  const siXml = sharedStrings.map(s => `<si><t>${escapeXml(s)}</t></si>`).join('');
+  zip.file(
+    'xl/sharedStrings.xml',
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    + `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sharedStrings.length}" uniqueCount="${sharedStrings.length}">${siXml}</sst>`,
+  );
+
+  return zip.generateAsync({ type: 'uint8array' });
+}
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', undefined);
@@ -122,10 +259,10 @@ it('retains DOCX scrolling focus when its parent resource card also handles clic
 });
 
 it('renders worksheet values without exposing formulas and switches sheets', async () => {
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Category', 'October'], ['Hosting', 42]]), 'Q4');
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Notes'], ['Second sheet']]), 'Notes');
-  const bytes = new Uint8Array(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }));
+  const bytes = await buildXlsxBytes([
+    { name: 'Q4', rows: [['Category', 'October'], ['Hosting', 42]] },
+    { name: 'Notes', rows: [['Notes'], ['Second sheet']] },
+  ]);
   const element = await preview('budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes);
   expect(element.querySelector('.file-preview-sheet-scroll')?.textContent).toContain('Hosting');
   element.querySelector<HTMLButtonElement>('[role="tab"]:last-child')!.click();
@@ -199,12 +336,11 @@ it('respects explicit DOCX page breaks without manufacturing page counts', async
 });
 
 it('renders spreadsheet coordinates, merged cells, number formatting and bottom worksheet tabs', async () => {
-  const workbook = XLSX.utils.book_new();
-  const sheet = XLSX.utils.aoa_to_sheet([['Project Budget', null], ['Hosting', 1200]]);
-  sheet['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
-  sheet.B2.z = '"₹"#,##0';
-  XLSX.utils.book_append_sheet(workbook, sheet, 'Summary');
-  const element = await preview('budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', new Uint8Array(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })));
+  const bytes = await buildXlsxBytes(
+    [{ name: 'Summary', rows: [['Project Budget', null], ['Hosting', { value: 1200, styleIndex: 1 }]], merges: ['A1:B1'] }],
+    '"₹"#,##0',
+  );
+  const element = await preview('budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes);
   expect(element.querySelector('thead')?.textContent).toBe('AB');
   expect(element.querySelector('td[colspan="2"]')?.textContent).toBe('Project Budget');
   expect(element.querySelector('table')?.textContent).toContain('₹1,200');
@@ -253,12 +389,11 @@ it('preserves slide state across inline/expanded renderers and supports quick ju
 });
 
 it('selects read-only cells, exposes cached formula values safely and searches the current sheet', async () => {
-  const workbook = XLSX.utils.book_new();
-  const sheet = XLSX.utils.aoa_to_sheet([['Cost', 42], ['Total', 42], ['<script>untrusted</script>', 'long value']]);
-  sheet.B2.f = 'SUM(B1:B1)';
-  XLSX.utils.book_append_sheet(workbook, sheet, 'Budget');
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Archive']]), 'Archive');
-  const element = await preview('budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', new Uint8Array(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })));
+  const bytes = await buildXlsxBytes([
+    { name: 'Budget', rows: [['Cost', 42], ['Total', { value: 42, formula: 'SUM(B1:B1)' }], ['<script>untrusted</script>', 'long value']] },
+    { name: 'Archive', rows: [['Archive']] },
+  ]);
+  const element = await preview('budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes);
   const cell = element.querySelector<HTMLTableCellElement>('[data-address="B2"]')!; cell.click();
   expect(cell.classList.contains('file-preview-cell-selected')).toBe(true);
   expect(element.querySelector('.file-preview-cell-details')?.textContent).toContain('Full value: 42');
@@ -279,10 +414,10 @@ it('selects read-only cells, exposes cached formula values safely and searches t
 
 it('restores selected sheet, cell and scroll position within the session without changing workbook data', async () => {
   const { renderSpreadsheet } = await import('../src/components/documents/SpreadsheetRenderer');
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['First']]), 'One');
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Second', 'Value']]), 'Two');
-  const bytes = new Uint8Array(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }));
+  const bytes = await buildXlsxBytes([
+    { name: 'One', rows: [['First']] },
+    { name: 'Two', rows: [['Second', 'Value']] },
+  ]);
   const state = {};
   const inline = await renderSpreadsheet(bytes, state); document.body.append(inline.element);
   inline.element.querySelector<HTMLButtonElement>('[role="tab"]:last-child')!.click();

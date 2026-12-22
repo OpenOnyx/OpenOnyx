@@ -40,7 +40,7 @@ trash = "5"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
-rsa = { version = "0.9", features = ["sha2"] }
+rsa = "0.10"
 aes-gcm = "0.10"
 rand = "0.8"
 chrono = "0.4"

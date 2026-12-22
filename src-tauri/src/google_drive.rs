@@ -5,7 +5,7 @@ use aes_gcm::{
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::RngCore;
 use reqwest::{Client, redirect::Policy};
-use rsa::{BigUint, Oaep, RsaPublicKey};
+use rsa::{BoxedUint, PublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -300,7 +300,7 @@ fn decode_b64url_bounded(text: &str, max_bytes: usize) -> Result<Vec<u8>, String
     Ok(bytes)
 }
 
-pub fn parse_broker_public_key(value: &serde_json::Value) -> Result<RsaPublicKey, String> {
+pub fn parse_broker_public_key(value: &serde_json::Value) -> Result<PublicKey, String> {
     let obj = value
         .as_object()
         .ok_or_else(|| "Invalid encrypted payload".to_string())?;
@@ -323,15 +323,15 @@ pub fn parse_broker_public_key(value: &serde_json::Value) -> Result<RsaPublicKey
     if n_bytes.len() < 384 || e_bytes.is_empty() {
         return Err("Invalid encrypted payload".into());
     }
-    RsaPublicKey::new(
-        BigUint::from_bytes_be(&n_bytes),
-        BigUint::from_bytes_be(&e_bytes),
+    PublicKey::new(
+        BoxedUint::from_be_slice_vartime(&n_bytes),
+        BoxedUint::from_be_slice_vartime(&e_bytes),
     )
     .map_err(|_| "Invalid encrypted payload".to_string())
 }
 
 pub fn encrypt_broker_request(
-    public_key: &RsaPublicKey,
+    public_key: &PublicKey,
     plaintext: &str,
 ) -> Result<(BrokerEnvelope, [u8; 32]), String> {
     if plaintext.len() > 32768 {
@@ -344,7 +344,7 @@ pub fn encrypt_broker_request(
     rng.fill_bytes(&mut iv_bytes);
 
     let wrapped_key = public_key
-        .encrypt(&mut rng, Oaep::new::<Sha256>(), &aes_bytes)
+        .oaep_encrypt::<rsa::sha2::Sha256>(&aes_bytes)
         .map_err(|_| "Invalid encrypted payload".to_string())?;
 
     let inner_json = serde_json::json!({
@@ -2163,7 +2163,7 @@ pub async fn drive_get_resource(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rsa::RsaPrivateKey;
+    use rsa::PrivateKey;
     use rsa::traits::PublicKeyParts;
 
     #[test]
@@ -2254,17 +2254,17 @@ TZuDBfw+BR3KFwz5K4DmNBArETIIPIsmf0yREcLd3OW19+RMB7T6OB+sI8OxrUXS
 hrJb6zk1YwltsTa+D3PQzWz0
 -----END PRIVATE KEY-----";
         let mut rng = rand::thread_rng();
-        let priv_key = RsaPrivateKey::from_pkcs8_pem(TEST_PRIV_PEM).unwrap();
-        let pub_key = RsaPublicKey::from(&priv_key);
+        let priv_key = PrivateKey::from_pkcs8_pem(TEST_PRIV_PEM).unwrap();
+        let pub_key = PublicKey::from(&priv_key);
         let pub_json = serde_json::json!({
             "kty": "RSA",
-            "n": URL_SAFE_NO_PAD.encode(pub_key.n().to_bytes_be()),
-            "e": URL_SAFE_NO_PAD.encode(pub_key.e().to_bytes_be()),
+            "n": URL_SAFE_NO_PAD.encode(pub_key.n().to_be_bytes_trimmed_vartime()),
+            "e": URL_SAFE_NO_PAD.encode(pub_key.e().to_be_bytes_trimmed_vartime()),
         });
         let parsed = parse_broker_public_key(&pub_json).unwrap();
         let (env, aes_key) = encrypt_broker_request(&parsed, "grant_type=refresh_token").unwrap();
         let wrapped = decode_b64url_bounded(env.key.as_deref().unwrap(), 512).unwrap();
-        let unwrapped = priv_key.decrypt(Oaep::new::<Sha256>(), &wrapped).unwrap();
+        let unwrapped = priv_key.oaep_decrypt::<rsa::sha2::Sha256>(&wrapped).unwrap();
         assert_eq!(unwrapped.as_slice(), &aes_key);
 
         let iv = decode_b64url_bounded(&env.iv, 12).unwrap();
