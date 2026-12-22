@@ -1,8 +1,6 @@
 mod desktop;
-mod google_drive;
 #[cfg(target_os = "linux")]
 mod linux_rendering;
-mod mcp;
 mod native_vault;
 mod network;
 #[allow(dead_code)]
@@ -181,28 +179,6 @@ pub fn run() {
             network::thought_model_query,
             network::thought_model_clear,
             network::thought_model_health,
-            google_drive::drive_status,
-            google_drive::drive_cached_pdf,
-            google_drive::drive_preview_pdf,
-            google_drive::drive_cached_preview_file,
-            google_drive::drive_preview_file,
-            google_drive::drive_connect,
-            google_drive::drive_cancel_connect,
-            google_drive::drive_disconnect,
-            google_drive::drive_search,
-            google_drive::drive_get_resource,
-            mcp::mcp_list,
-            mcp::mcp_list_enabled_tools,
-            mcp::mcp_list_activity,
-            mcp::mcp_clear_activity,
-            mcp::mcp_save,
-            mcp::mcp_remove,
-            mcp::mcp_set_enabled,
-            mcp::mcp_connect,
-            mcp::mcp_reconnect,
-            mcp::mcp_revoke_trust,
-            mcp::mcp_disconnect,
-            mcp::mcp_run_tool,
         ])
         .setup(|app| {
             #[cfg(target_os = "linux")]
@@ -221,12 +197,6 @@ pub fn run() {
             let vault_state =
                 native_vault::VaultState::load(app.handle()).map_err(std::io::Error::other)?;
             app.manage(vault_state);
-            let drive_state =
-                google_drive::GoogleDriveState::load(app.handle()).map_err(std::io::Error::other)?;
-            app.manage(drive_state);
-            let mcp_state =
-                mcp::McpState::load(app.handle()).map_err(std::io::Error::other)?;
-            app.manage(mcp_state);
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -239,14 +209,5 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            if let Some(drive) = app_handle.try_state::<google_drive::GoogleDriveState>() {
-                tauri::async_runtime::block_on(drive.cancel_connect());
-            }
-            if let Some(mcp_state) = app_handle.try_state::<mcp::McpState>() {
-                tauri::async_runtime::block_on(mcp_state.shutdown());
-            }
-        }
-    });
+    app.run(|_app_handle, _event| {});
 }

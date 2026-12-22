@@ -1,6 +1,3 @@
-import { parseResourceJson, resourceBlocks, serializeExternalResource } from "../../utils/appResources";
-import type { ExternalResource } from "../../types/appResources";
-import { createResourceCard, openResource } from "../apps/ResourceCard";
 /**
  * Markdown Preview
  *
@@ -1438,21 +1435,6 @@ export function MarkdownPreview({
       lastHtmlRef.current = renderedHtml;
       lastInlineSourcesRef.current = inlineImageSources;
       bindPreviewMediaFallbacks(previewRef.current);
-      previewRef.current.querySelectorAll<HTMLElement>("pre > code.language-openonyx-resource").forEach((code) => {
-        const resource = parseResourceJson(code.textContent || "");
-        if (!resource) return;
-        const source = resourceBlocks(contentRef.current).find((block) => block.resource.url === resource.url && block.resource.serverId === resource.serverId);
-        const sourceDocumentId = documentIdRef.current;
-        const original = source ? contentRef.current.slice(source.from, source.to) : "";
-        const replace = (updated?: ExternalResource) => {
-          if (!onContentChange || !original || sourceDocumentId !== documentIdRef.current) return;
-          const matches = resourceBlocks(contentRef.current).filter((block) => contentRef.current.slice(block.from, block.to) === original);
-          if (matches.length !== 1) return;
-          const block = matches[0];
-          onContentChange(contentRef.current.slice(0, block.from) + (updated ? serializeExternalResource(updated) : "") + contentRef.current.slice(block.to));
-        };
-        code.parentElement?.replaceWith(createResourceCard(resource, () => openResource(resource, onContentChange ? replace : undefined), onContentChange ? { update: replace, remove: () => replace() } : {}));
-      });
     }
     previewRef.current.querySelectorAll<HTMLImageElement>(`img[src^="${INLINE_IMAGE_PREFIX}"]`).forEach((image) => {
       const index = Number(image.getAttribute("src")?.slice(INLINE_IMAGE_PREFIX.length));

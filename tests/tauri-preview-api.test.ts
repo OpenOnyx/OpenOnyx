@@ -53,7 +53,7 @@ it('routes trash, path actions, dialogs, and renamePath to Rust commands', async
   expect(invoke).toHaveBeenCalledWith('rename_vault_path', { oldPath: '/vault/a', newPath: '/vault/b' });
 });
 
-it('routes network, ollama, pdf export, googleDrive, mcp, and thoughtModel to Rust commands', async () => {
+it('routes network, ollama, pdf export, and thoughtModel to Rust commands', async () => {
   const api = createTauriPreviewApi();
   invoke.mockResolvedValueOnce('{"ok":true}');
   await expect(api.dataFetch('https://example.com/a.json')).resolves.toBe('{"ok":true}');
@@ -68,12 +68,6 @@ it('routes network, ollama, pdf export, googleDrive, mcp, and thoughtModel to Ru
 
   await api.exportMarkdownPdf({ html: '<h1>Hi</h1>', defaultPath: 'hi.pdf' });
   expect(invoke).toHaveBeenCalledWith('export_markdown_pdf', { params: { html: '<h1>Hi</h1>', defaultPath: 'hi.pdf' } });
-
-  await api.googleDrive.status();
-  expect(invoke).toHaveBeenCalledWith('drive_status');
-
-  await api.mcp.list();
-  expect(invoke).toHaveBeenCalledWith('mcp_list');
 
   await api.thoughtModel.health();
   expect(invoke).toHaveBeenCalledWith('thought_model_health');

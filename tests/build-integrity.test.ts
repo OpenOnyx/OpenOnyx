@@ -33,7 +33,7 @@ describe('Build and Packaging Integrity Checks', () => {
     expect(conf.identifier).toBe('com.openonyx.desktop');
     expect(conf.productName).toBe('OpenOnyx');
     expect(conf.bundle?.active).toBe(true);
-    expect(conf.bundle?.resources).toContain('apps-auth.json');
+    expect(conf.bundle?.resources).toBeUndefined();
   });
 
   it('should verify release assets and files exist in the build/ directory', () => {

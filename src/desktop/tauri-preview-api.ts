@@ -3,15 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
-  CachedDrivePreview,
   DesktopAPI,
-  DriveAccount,
-  DriveFile,
-  DriveStatus,
-  McpEnabledTool,
-  McpServerConfig,
-  McpServerSnapshot,
-  McpToolActivity,
   OpenDialogOptions,
   SaveDialogOptions,
   SaveDialogReturnValue,
@@ -138,58 +130,6 @@ export function createTauriPreviewApi(): DesktopAPI {
     },
     ollamaRequest: (params: { url: string; method?: string; body?: string }) =>
       invoke<{ status: number; text: string }>('ollama_request', { params }),
-    googleDrive: {
-      async cachedPdf(accountId: string, fileId: string) {
-        const bytes = await invoke<number[] | null>('drive_cached_pdf', { accountId, fileId });
-        return bytes ? new Uint8Array(bytes) : null;
-      },
-      async previewPdf(accountId: string, fileId: string) {
-        const bytes = await invoke<number[]>('drive_preview_pdf', { accountId, fileId });
-        return new Uint8Array(bytes);
-      },
-      async cachedPreviewFile(accountId: string, fileId: string) {
-        const preview = await invoke<{ bytes: number[]; mimeType: string; cachedAt: string } | null>(
-          'drive_cached_preview_file',
-          { accountId, fileId },
-        );
-        return preview ? { ...preview, bytes: new Uint8Array(preview.bytes) } : null;
-      },
-      async previewFile(accountId: string, fileId: string): Promise<CachedDrivePreview> {
-        const preview = await invoke<{ bytes: number[]; mimeType: string; cachedAt: string }>(
-          'drive_preview_file',
-          { accountId, fileId },
-        );
-        return { ...preview, bytes: new Uint8Array(preview.bytes) };
-      },
-      status: () => invoke<DriveStatus>('drive_status'),
-      onStatusChanged: (callback: (status: DriveStatus) => void) =>
-        subscribeEvent<DriveStatus>('drive:statusChanged', callback),
-      connect: () => invoke<DriveAccount>('drive_connect'),
-      cancelConnect: () => invoke<void>('drive_cancel_connect'),
-      disconnect: (accountId: string) => invoke<void>('drive_disconnect', { accountId }),
-      search: (accountId: string, query: string, kind: string) =>
-        invoke<DriveFile[]>('drive_search', { accountId, query, kind }),
-      getResource: (accountId: string, fileId: string) =>
-        invoke<DriveFile>('drive_get_resource', { accountId, fileId }),
-    },
-    mcp: {
-      list: () => invoke<McpServerSnapshot[]>('mcp_list'),
-      listEnabledTools: () => invoke<McpEnabledTool[]>('mcp_list_enabled_tools'),
-      listActivity: () => invoke<McpToolActivity[]>('mcp_list_activity'),
-      clearActivity: () => invoke<void>('mcp_clear_activity'),
-      save: (config: McpServerConfig) => invoke<McpServerSnapshot>('mcp_save', { config }),
-      remove: (id: string) => invoke<void>('mcp_remove', { id }),
-      setEnabled: (id: string, enabled: boolean) =>
-        invoke<McpServerSnapshot>('mcp_set_enabled', { id, enabled }),
-      connect: (id: string) => invoke<McpServerSnapshot>('mcp_connect', { id }),
-      reconnect: (id: string) => invoke<McpServerSnapshot>('mcp_reconnect', { id }),
-      revokeTrust: (id: string) => invoke<McpServerSnapshot>('mcp_revoke_trust', { id }),
-      disconnect: (id: string) => invoke<void>('mcp_disconnect', { id }),
-      requestToolExecution: (id: string, name: string, args: Record<string, unknown>) =>
-        invoke<unknown>('mcp_run_tool', { id, name, args }),
-      runTool: (id: string, name: string, args: Record<string, unknown>) =>
-        invoke<unknown>('mcp_run_tool', { id, name, args }),
-    },
     thoughtModel: {
       build: (vaultPath: string, numClusters?: number) =>
         invoke('thought_model_build', { vaultPath, numClusters }),

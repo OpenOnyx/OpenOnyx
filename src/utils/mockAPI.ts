@@ -10,9 +10,6 @@ import type { DesktopAPI } from "../types/desktop";
 
 // In-memory file system for browser mode
 const mockFiles: Record<string, string> = {};
-const mockMcpServers: Record<string, any> = {};
-let mockMcpActivity: any[] = [];
-let mockMcpHydrated = false;
 let mockVaultPath: string | null = "OO-Test-Vault";
 
 const SAMPLE_NOTES: Record<string, string> = {
@@ -241,20 +238,6 @@ export function createMockAPI(): DesktopAPI {
   if (Object.keys(mockFiles).length === 0) {
     Object.assign(mockFiles, SAMPLE_NOTES);
   }
-  if (!mockMcpHydrated && typeof localStorage !== "undefined") {
-    try {
-      Object.assign(mockMcpServers, JSON.parse(localStorage.getItem("openonyx-mcp-servers") || "{}"));
-      mockMcpActivity = JSON.parse(localStorage.getItem("openonyx-mcp-activity") || "[]");
-    } catch { /* ignore corrupt browser-only mock data */ }
-    mockMcpHydrated = true;
-  }
-
-  const persistMockMcp = () => {
-    if (typeof localStorage !== "undefined") localStorage.setItem("openonyx-mcp-servers", JSON.stringify(mockMcpServers));
-  };
-  const persistMockMcpActivity = () => {
-    if (typeof localStorage !== "undefined") localStorage.setItem("openonyx-mcp-activity", JSON.stringify(mockMcpActivity));
-  };
 
   const mockAPI: DesktopAPI = {
     // Vault
@@ -660,112 +643,6 @@ export function createMockAPI(): DesktopAPI {
         body: params.body,
       });
       return { status: response.status, text: await response.text() };
-    },
-
-    googleDrive: {
-      cachedPdf: async (): Promise<Uint8Array | null> => null,
-      previewPdf: async (): Promise<Uint8Array> => { throw new Error('Google Drive is unavailable outside the desktop app.'); },
-      cachedPreviewFile: async () => null,
-      previewFile: async () => { throw new Error('Google Drive is unavailable outside the desktop app.'); },
-      status: async () => ({ configured: false, secureStorage: false, accounts: [] }),
-      onStatusChanged: () => () => {},
-      connect: async () => { throw new Error("Google Drive requires the native app and configured OAuth."); },
-      cancelConnect: async () => {},
-      disconnect: async () => { throw new Error("Google Drive is not connected."); },
-      search: async () => { throw new Error("Google Drive is not connected."); },
-      getResource: async () => { throw new Error("Google Drive is not connected."); },
-    },
-    mcp: {
-      list: async () => Object.values(mockMcpServers),
-      listEnabledTools: async () => Object.values(mockMcpServers).flatMap((server: any) => (
-        (server.tools || [])
-          .filter((tool: any) => server.config.enabledTools.includes(tool.name))
-          .map((tool: any) => ({
-            serverId: server.config.id,
-            serverName: server.config.name,
-            serverStatus: server.runtime.status,
-            name: tool.name,
-            description: tool.description,
-            inputSchema: tool.inputSchema,
-            enabled: true,
-            favorite: server.config.favoriteTools?.includes(tool.name) ?? false,
-            requiresConfirmation: true as const,
-          }))
-      )),
-      listActivity: async () => mockMcpActivity,
-      clearActivity: async () => {
-        mockMcpActivity = [];
-        persistMockMcpActivity();
-      },
-      save: async (config) => {
-        const existing = mockMcpServers[config.id];
-        const snapshot = {
-          config: { ...config, favoriteTools: config.favoriteTools || [] },
-          runtime: existing?.runtime || { status: config.enabled ? "disconnected" : "disabled", diagnostics: [] },
-          tools: existing?.tools || [],
-        };
-        mockMcpServers[config.id] = snapshot;
-        persistMockMcp();
-        return snapshot;
-      },
-      remove: async (id) => { delete mockMcpServers[id]; persistMockMcp(); },
-      setEnabled: async (id, enabled) => {
-        const existing = mockMcpServers[id];
-        if (!existing) throw new Error(`Unknown MCP server: ${id}`);
-        existing.config = { ...existing.config, enabled, trusted: existing.config.trusted || enabled };
-        existing.runtime = { ...existing.runtime, status: enabled ? "disconnected" : "disabled" };
-        persistMockMcp();
-        return existing;
-      },
-      connect: async (id) => {
-        const existing = mockMcpServers[id];
-        if (!existing) throw new Error(`Unknown MCP server: ${id}`);
-        existing.runtime = { ...existing.runtime, status: "connected" };
-        if (!existing.tools.length) {
-          existing.tools = [{
-            name: "echo",
-            description: "Returns the supplied message for local MCP testing.",
-            inputSchema: {
-              type: "object",
-              properties: { message: { type: "string" } },
-              required: ["message"],
-            },
-          }];
-        }
-        return existing;
-      },
-      disconnect: async () => {},
-      reconnect: async (id: string) => mockAPI.mcp.connect(id),
-      revokeTrust: async (id: string) => {
-        const existing = mockMcpServers[id];
-        if (!existing) throw new Error(`Unknown MCP server: ${id}`);
-        existing.config = { ...existing.config, enabled: false, trusted: false };
-        existing.runtime = { ...existing.runtime, status: "disabled" };
-        persistMockMcp();
-        return existing;
-      },
-      requestToolExecution: async (id: string, name: string, args: Record<string, unknown>) => {
-        const existing = mockMcpServers[id];
-        if (!existing?.config.enabledTools.includes(name)) throw new Error(`MCP tool is not enabled: ${name}`);
-        const result = {
-          content: [{ type: "text", text: name === "echo" ? `Echo: ${String(args.message ?? "")}` : JSON.stringify(args) }],
-        };
-        mockMcpActivity = [{
-          id: `${Date.now()}-${id}-${name}`,
-          timestamp: Date.now(),
-          serverId: id,
-          serverName: existing.config.name,
-          toolName: name,
-          toolTitle: name.replace(/[_-]+/g, " ").replace(/^./, (first) => first.toUpperCase()),
-          status: "allowed",
-          inputSummary: Object.entries(args).map(([key, value]) => `${key}: ${String(value)}`).join("\n").slice(0, 300),
-          summary: result.content[0].text,
-        }, ...mockMcpActivity].slice(0, 100);
-        persistMockMcpActivity();
-        return result;
-      },
-      runTool: async (id: string, name: string, args: Record<string, unknown>) =>
-        mockAPI.mcp.requestToolExecution(id, name, args),
     },
 
     // Thought Model (mock implementation for browser)

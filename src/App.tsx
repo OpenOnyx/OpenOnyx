@@ -1,5 +1,3 @@
-import { AppResourceSurface } from "./components/apps/AppResourceView";
-import "./styles/appResources.css";
 /**
  * App - Root Application Component
  *
@@ -51,7 +49,6 @@ const CanvasView = React.lazy(() => import("./components/canvas/CanvasView").the
 const SearchModal = React.lazy(() => import("./components/modals/SearchModal").then((m) => ({ default: m.SearchModal })));
 const BookmarkModal = React.lazy(() => import("./components/modals/BookmarkModal").then((m) => ({ default: m.BookmarkModal })));
 const CommandPalette = React.lazy(() => import("./components/modals/CommandPalette").then((m) => ({ default: m.CommandPalette })));
-const AppResourcePicker = React.lazy(() => import("./components/apps/AppResourcePicker").then((m) => ({ default: m.AppResourcePicker })));
 const VaultManager = React.lazy(() => import("./components/settings/VaultManager").then((m) => ({ default: m.VaultManager })));
 const SettingsPage = React.lazy(() => import("./components/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const TemplateModal = React.lazy(() => import("./components/modals/TemplateModal").then((m) => ({ default: m.TemplateModal })));
@@ -478,7 +475,6 @@ export default function App() {
   const [searchInitialQuery, setSearchInitialQuery] = useState("");
   const [searchInitialMode, setSearchInitialMode] = useState<"search" | "switcher">("switcher");
   const [showCommandPalette, setShowCommandPalette] = useState(false);
-  const [showAppResourcePicker, setShowAppResourcePicker] = useState(false);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>("outline");
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [showTags, setShowTags] = useState(false);
@@ -4458,16 +4454,6 @@ export default function App() {
     setShowUnlinkedMentions,
   });
 
-  const commandsWithApps = useMemo(() => [
-    ...commands,
-    {
-      id: "use-app",
-      label: "Use app...",
-      category: "Apps",
-      action: () => setShowAppResourcePicker(true),
-    },
-  ], [commands]);
-
   // Get active tab info
   const focusedLeaf = useMemo(() => {
     return findLeafById(paneTree, focusedLeafId);
@@ -5969,7 +5955,7 @@ export default function App() {
         <React.Suspense fallback={null}>
           <CommandPalette
             commands={[
-              ...commandsWithApps,
+              ...commands,
               ...pluginCommands.map(pc => ({
                 id: pc.id,
                 label: pc.name,
@@ -5994,12 +5980,6 @@ export default function App() {
       )}
 
 
-      <AppResourceSurface />
-      {showAppResourcePicker && (
-        <React.Suspense fallback={null}>
-          <AppResourcePicker onClose={() => setShowAppResourcePicker(false)} />
-        </React.Suspense>
-      )}
       {showSettings && (
         <React.Suspense fallback={null}>
           <SettingsPage
@@ -6011,7 +5991,7 @@ export default function App() {
             }}
             initialSection={settingsSection as any}
             commands={[
-              ...commandsWithApps,
+              ...commands,
               ...pluginCommands.map(pc => ({
                 id: pc.id,
                 label: pc.name,
