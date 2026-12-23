@@ -163,3 +163,13 @@ describe("vault RAG citations", () => {
       .toEqual(expect.arrayContaining([expect.objectContaining({ reason: "unsupported-number" })]));
   });
 });
+
+it("respects Unicode word boundaries, capped frequency and in-place edits during repeated retrieval", () => {
+  const doc = { path: "Other.md", content: "cat cat cat cat" };
+  const first = rankVaultPassages("cat", [doc]);
+  expect(first[0].score).toBeCloseTo(0.67);
+  doc.content = "猫cat cat𐐀 catfish";
+  expect(rankVaultPassages("cat", [doc])).toEqual([]);
+  doc.path = "cat.md";
+  expect(rankVaultPassages("cat", [doc])[0].title).toBe("cat");
+});

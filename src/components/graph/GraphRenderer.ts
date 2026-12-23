@@ -126,7 +126,6 @@ export class GraphRenderer {
   private lastPointerPos = { x: 0, y: 0 };
   private pointerDownPos = { x: 0, y: 0 };
   private animationFrame: number | null = null;
-  private needsRender = false;
   private revealStartedAt: number | null = null;
   private revealProgress = 1;
   private hasCentered = false;
@@ -220,7 +219,6 @@ export class GraphRenderer {
     this.targetOffsetY = this.offsetY;
 
     this.setupInteraction();
-    this.startAnimationLoop();
 
     this.initialized = true;
   }
@@ -244,52 +242,46 @@ export class GraphRenderer {
     window.addEventListener("blur", this.pointerLeaveHandler);
   }
 
-  private startAnimationLoop(): void {
-    const animate = () => {
-      this.animationFrame = requestAnimationFrame(animate);
+  private drawFrame = () => {
+    this.animationFrame = null;
+    // Keep zoom eased, but responsive enough that wheel input does not trail
+    // behind the cursor on large graphs.
+    const reduceMotion = typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const zoomLerp = reduceMotion ? 1 : 0.35;
+    const panLerp = reduceMotion ? 1 : 0.35;
 
-      // Keep zoom eased, but responsive enough that wheel input does not trail
-      // behind the cursor on large graphs.
-      const reduceMotion = typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      const zoomLerp = reduceMotion ? 1 : 0.35;
-      const panLerp = reduceMotion ? 1 : 0.35;
+    if (this.revealStartedAt !== null) {
+      const elapsed = performance.now() - this.revealStartedAt;
+      const linearProgress = Math.min(1, elapsed / 180);
+      this.revealProgress = 1 - Math.pow(1 - linearProgress, 3);
+      if (linearProgress >= 1) this.revealStartedAt = null;
+    }
 
-      if (this.revealStartedAt !== null) {
-        const elapsed = performance.now() - this.revealStartedAt;
-        const linearProgress = Math.min(1, elapsed / 180);
-        this.revealProgress = 1 - Math.pow(1 - linearProgress, 3);
-        this.needsRender = true;
-        if (linearProgress >= 1) this.revealStartedAt = null;
-      }
+    const scaleDiff = Math.abs(this.targetScale - this.scale);
+    const offsetXDiff = Math.abs(this.targetOffsetX - this.offsetX);
+    const offsetYDiff = Math.abs(this.targetOffsetY - this.offsetY);
 
-      const scaleDiff = Math.abs(this.targetScale - this.scale);
-      const offsetXDiff = Math.abs(this.targetOffsetX - this.offsetX);
-      const offsetYDiff = Math.abs(this.targetOffsetY - this.offsetY);
+    if (scaleDiff > 0.001 || offsetXDiff > 0.5 || offsetYDiff > 0.5) {
+      this.scale = scaleDiff < 0.003
+        ? this.targetScale
+        : this.scale + (this.targetScale - this.scale) * zoomLerp;
+      this.offsetX = offsetXDiff < 0.75
+        ? this.targetOffsetX
+        : this.offsetX + (this.targetOffsetX - this.offsetX) * panLerp;
+      this.offsetY = offsetYDiff < 0.75
+        ? this.targetOffsetY
+        : this.offsetY + (this.targetOffsetY - this.offsetY) * panLerp;
+    }
 
-      if (scaleDiff > 0.001 || offsetXDiff > 0.5 || offsetYDiff > 0.5) {
-        this.scale = scaleDiff < 0.003
-          ? this.targetScale
-          : this.scale + (this.targetScale - this.scale) * zoomLerp;
-        this.offsetX = offsetXDiff < 0.75
-          ? this.targetOffsetX
-          : this.offsetX + (this.targetOffsetX - this.offsetX) * panLerp;
-        this.offsetY = offsetYDiff < 0.75
-          ? this.targetOffsetY
-          : this.offsetY + (this.targetOffsetY - this.offsetY) * panLerp;
-        this.needsRender = true;
-      }
-
-      // Batched rendering: only draw once per frame regardless of how many
-      // times render() was called (simulation ticks, hover, drag, zoom)
-      if (this.needsRender) {
-        this.needsRender = false;
-        this.actualRender();
-      }
-    };
-
-    animate();
-  }
+    this.actualRender();
+    if (this.revealStartedAt !== null ||
+        Math.abs(this.targetScale - this.scale) > 0.001 ||
+        Math.abs(this.targetOffsetX - this.offsetX) > 0.5 ||
+        Math.abs(this.targetOffsetY - this.offsetY) > 0.5) {
+      this.render();
+    }
+  };
 
   private handleWheel(e: WheelEvent): void {
     e.preventDefault();
@@ -317,7 +309,7 @@ export class GraphRenderer {
       this.scale += (this.targetScale - this.scale) * immediateLerp;
       this.offsetX += (this.targetOffsetX - this.offsetX) * immediateLerp;
       this.offsetY += (this.targetOffsetY - this.offsetY) * immediateLerp;
-      this.needsRender = true;
+      this.render();
 
       this.onViewportChange?.(
         this.targetOffsetX,
@@ -342,7 +334,7 @@ export class GraphRenderer {
       this.targetOffsetY -= dy;
       this.offsetX = this.targetOffsetX;
       this.offsetY = this.targetOffsetY;
-      this.needsRender = true;
+      this.render();
 
       this.onViewportChange?.(
         this.targetOffsetX,
@@ -396,7 +388,7 @@ export class GraphRenderer {
     if (this.isDragging && this.dragNode) {
       this.dragNode.x += dx / this.scale;
       this.dragNode.y += dy / this.scale;
-      this.needsRender = true;
+      this.render();
       this.onNodeDrag?.(
         this.dragNode.id,
         this.dragNode.x,
@@ -408,7 +400,7 @@ export class GraphRenderer {
       this.targetOffsetY += dy;
       this.offsetX = this.targetOffsetX;
       this.offsetY = this.targetOffsetY;
-      this.needsRender = true;
+      this.render();
       this.onViewportChange?.(this.offsetX, this.offsetY, this.scale);
     } else {
       // Hover detection
@@ -416,7 +408,7 @@ export class GraphRenderer {
       const newHoveredId = node?.id || null;
       if (newHoveredId !== this.hoveredNodeId) {
         this.hoveredNodeId = newHoveredId;
-        this.needsRender = true;
+        this.render();
       }
     }
   }
@@ -575,7 +567,9 @@ export class GraphRenderer {
 
   /** Mark the renderer as needing a redraw. Actual drawing happens in the animation loop. */
   public render(): void {
-    this.needsRender = true;
+    if (this.initialized && this.animationFrame === null) {
+      this.animationFrame = requestAnimationFrame(this.drawFrame);
+    }
   }
 
   /** Actual rendering -- called once per frame by the animation loop. */
@@ -1068,7 +1062,6 @@ export class GraphRenderer {
       this.offsetY = this.targetOffsetY;
     }
 
-    this.needsRender = true;
     this.render();
 
     this.hasCentered = true;
@@ -1130,7 +1123,6 @@ export class GraphRenderer {
     if ((wasUnmeasured || !this.hasCentered) && this.nodes.size > 0 && safeWidth > 150 && safeHeight > 150) {
       this.centerView(true);
     } else {
-      this.needsRender = true;
       this.render();
     }
   }

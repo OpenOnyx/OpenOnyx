@@ -26,6 +26,8 @@ describe("helpers", () => {
   it("counts words and characters", () => {
     expect(countWords("  hello   world  ")).toBe(2);
     expect(countWords("")).toBe(0);
+    expect(countWords("   \t\n\u00a0  ")).toBe(0);
+    expect(countWords("one\ttwo\nthree\r\nfour\u2003five")).toBe(5);
     expect(countCharacters("ab")).toBe(2);
   });
 

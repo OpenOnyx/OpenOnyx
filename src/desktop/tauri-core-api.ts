@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { VaultDocumentMetadata } from './vault-document-index';
 import type { DesktopAPI } from '../types/desktop';
 import { tauriVault, type VaultChange } from './tauri-vault';
 import { createVaultSaveQueue } from '../utils/vaultSaveQueue';
@@ -12,42 +14,92 @@ export function createTauriCoreApi(): Pick<DesktopAPI,
   | 'dataRead' | 'dataWrite' | 'dataDelete' | 'dataList' | 'embeddingCacheRead' | 'embeddingCacheWrite'
   | 'saveImage' | 'saveImageDedup'
   | 'importExternalFiles' | 'importFileBytes'
-> {
+> & { readMetadataBatch: (paths: string[]) => Promise<VaultDocumentMetadata[]> } {
   let current: string | null = null;
+  let watchedVault: string | null = null;
+  let watchingInFlightVault: string | null = null;
   let watchGeneration = 0;
   let stopWatch: (() => void) | undefined;
   const listeners = new Set<(changes: VaultChange[]) => void>();
+  const recentSelfWrites = new Map<string, number>();
+  const SELF_WRITE_IGNORE_MS = 2500;
+  const markSelfWrite = (vault: string, path: string) => {
+    recentSelfWrites.set(`${vault}\0${path}`, Date.now());
+  };
+  const isRecentSelfWrite = (vault: string, change: VaultChange) => {
+    if (change.isDirectory || change.type === 'delete' || change.type === 'rename') return false;
+    const key = `${vault}\0${change.path}`;
+    const writtenAt = recentSelfWrites.get(key);
+    if (!writtenAt) return false;
+    if (Date.now() - writtenAt <= SELF_WRITE_IGNORE_MS) return true;
+    recentSelfWrites.delete(key);
+    return false;
+  };
   const requiredVault = () => {
     if (!current) throw new Error('No vault selected');
     return current;
   };
-  const startWatch = async () => {
+  const startWatch = async (forceRestart = false) => {
+    if (
+      !forceRestart &&
+      current &&
+      listeners.size > 0 &&
+      ((watchedVault === current && stopWatch) || watchingInFlightVault === current)
+    ) {
+      return;
+    }
     const generation = ++watchGeneration;
+    const activeVault = current;
     stopWatch?.();
     stopWatch = undefined;
-    if (!current || listeners.size === 0) return;
-    const unlisten = await tauriVault.watchVault((changes) => {
-      if (generation === watchGeneration) for (const listener of listeners) listener(changes);
-    });
-    if (generation !== watchGeneration) unlisten();
-    else stopWatch = unlisten;
+    watchedVault = null;
+    watchingInFlightVault = activeVault;
+    if (!activeVault || listeners.size === 0) {
+      watchingInFlightVault = null;
+      return;
+    }
+    try {
+      const unlisten = await tauriVault.watchVault((changes) => {
+        if (generation !== watchGeneration) return;
+        const filtered = changes.filter((change) => !isRecentSelfWrite(activeVault, change));
+        if (filtered.length === 0) return;
+        for (const listener of listeners) listener(filtered);
+      });
+      if (generation !== watchGeneration) unlisten();
+      else {
+        stopWatch = unlisten;
+        watchedVault = activeVault;
+      }
+    } finally {
+      if (watchingInFlightVault === activeVault && generation === watchGeneration) {
+        watchingInFlightVault = null;
+      }
+    }
   };
-  const refreshWatch = () => { void startWatch().catch((error) => console.error('[Tauri] Failed to watch vault:', error)); };
+  const refreshWatch = (forceRestart = false) => {
+    void startWatch(forceRestart).catch((error) => console.error('[Tauri] Failed to watch vault:', error));
+  };
   const encode = (text: string) => new TextEncoder().encode(text);
   const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  const saveNote = createVaultSaveQueue((vault: string, path: string, content: string) =>
-    tauriVault.saveNote(vault, path, content));
+  const saveNote = createVaultSaveQueue(async (vault: string, path: string, content: string) => {
+    markSelfWrite(vault, path);
+    return tauriVault.saveNote(vault, path, content);
+  });
   return {
     openVaultDialog: () => tauriVault.selectVault(),
     async setVaultPath(path) {
+      const next = path || null;
+      const changed = next !== current;
       await tauriVault.setVault(path);
-      current = path || null;
-      refreshWatch();
+      current = next;
+      refreshWatch(changed);
       return true;
     },
     async getVaultPath() {
-      current = await tauriVault.currentVault();
-      refreshWatch();
+      const next = await tauriVault.currentVault();
+      const changed = next !== current;
+      current = next;
+      refreshWatch(changed);
       return current;
     },
     getPreviouslyOpenedVaults: () => tauriVault.vaultHistory(),
@@ -55,7 +107,11 @@ export function createTauriCoreApi(): Pick<DesktopAPI,
     readFile: (path) => tauriVault.readNote(requiredVault(), path),
     readBinary: (path) => tauriVault.readBinary(requiredVault(), path),
     writeFile: (path, content) => saveNote(requiredVault(), path, content),
-    writeBinary: (path, content) => tauriVault.saveBinary(requiredVault(), path, content),
+    writeBinary: (path, content) => {
+      const vault = requiredVault();
+      markSelfWrite(vault, path);
+      return tauriVault.saveBinary(vault, path, content);
+    },
     createFile: (path, content = '') => tauriVault.createNote(requiredVault(), path, content),
     createDirectory: (path) => tauriVault.mutate(requiredVault(), 'mkdir', path),
     deleteFile: (path) => tauriVault.mutate(requiredVault(), 'remove_file', path),
@@ -64,6 +120,7 @@ export function createTauriCoreApi(): Pick<DesktopAPI,
     renameFile: (from, to) => tauriVault.rename(requiredVault(), from, to),
     fileExists: (path) => tauriVault.fileExists(requiredVault(), path),
     fileMetadata: (path, vault) => tauriVault.fileMetadata(path, vault ?? requiredVault()),
+    readMetadataBatch: (paths) => invoke('note_metadata_batch', { paths, expectedVault: requiredVault() }),
     getFileTree: () => tauriVault.getFileTree(requiredVault()),
     onVaultFileChanges(callback) {
       listeners.add(callback);

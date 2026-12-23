@@ -43,6 +43,7 @@ import { getAPI } from "../../utils/api";
 
 interface SidebarProps {
   visible: boolean;
+  isOpen?: boolean;
   fileTree: FileEntry[];
   showAllFileTypes?: boolean;
   activeFilePath: string | null;
@@ -371,6 +372,7 @@ function clampMenuPosition(
 
 function SidebarComponent({
   visible,
+  isOpen,
   fileTree,
   showAllFileTypes = false,
   activeFilePath,
@@ -419,6 +421,11 @@ function SidebarComponent({
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [isFoldersCollapsed, setIsFoldersCollapsed] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const requestedPreviewPathsRef = useRef<Set<string>>(new Set());
+  const previewsOpen = isOpen ?? visible;
+  useEffect(() => {
+    requestedPreviewPathsRef.current.clear();
+  }, [vaultPath]);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -972,34 +979,63 @@ function SidebarComponent({
   }, [notesList]);
 
   useEffect(() => {
+    if (!previewsOpen || !isFoldersCollapsed || notesList.length === 0) return;
+    let cancelled = false;
     const api = getAPI();
-    notesList.forEach((note) => {
-      if (previews[note.path] !== undefined) return;
+    const immediateUpdates: Record<string, string> = {};
+    const toRead: FileEntry[] = [];
+
+    for (const note of notesList) {
+      if (previews[note.path] !== undefined || requestedPreviewPathsRef.current.has(note.path)) {
+        continue;
+      }
+      requestedPreviewPathsRef.current.add(note.path);
       if (note.path.toLowerCase().endsWith(".pdf")) {
-        setPreviews((prev) => ({ ...prev, [note.path]: "PDF Document" }));
-        return;
+        immediateUpdates[note.path] = "PDF Document";
+      } else if (note.extension === ".canvas") {
+        immediateUpdates[note.path] = "Canvas Document";
+      } else {
+        toRead.push(note);
       }
-      if (note.extension === ".canvas") {
-        setPreviews((prev) => ({ ...prev, [note.path]: "Canvas Document" }));
-        return;
+    }
+
+    if (Object.keys(immediateUpdates).length > 0) {
+      setPreviews((prev) => ({ ...prev, ...immediateUpdates }));
+    }
+    if (toRead.length === 0) return;
+
+    const loadBatches = async () => {
+      const BATCH_SIZE = 4;
+      for (let i = 0; i < toRead.length; i += BATCH_SIZE) {
+        if (cancelled) return;
+        const batch = toRead.slice(i, i + BATCH_SIZE);
+        const entries = await Promise.all(
+          batch.map(async (note): Promise<[string, string]> => {
+            try {
+              const content = await api.readFile(note.path);
+              const clean = content
+                .replace(/^---\r?\n[\s\S]*?\r?\n---/g, "")
+                .replace(/^#+\s+/gm, "")
+                .replace(/\[\[(.*?)\]\]/g, "$1")
+                .replace(/[*\-_`#]/g, "")
+                .replace(/\s+/g, " ")
+                .trim();
+              return [note.path, clean.slice(0, 100) || "No additional text"];
+            } catch {
+              return [note.path, "No additional text"];
+            }
+          }),
+        );
+        if (cancelled) return;
+        setPreviews((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
       }
-      api.readFile(note.path)
-        .then((content) => {
-          let clean = content
-            .replace(/^---\r?\n[\s\S]*?\r?\n---/g, '')
-            .replace(/^#+\s+/gm, '')
-            .replace(/\[\[(.*?)\]\]/g, '$1')
-            .replace(/[*\-_`#]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim();
-          const snippet = clean.slice(0, 100) || "No additional text";
-          setPreviews((prev) => ({ ...prev, [note.path]: snippet }));
-        })
-        .catch(() => {
-          setPreviews((prev) => ({ ...prev, [note.path]: "No additional text" }));
-        });
-    });
-  }, [notesList, previews]);
+    };
+
+    void loadBatches();
+    return () => {
+      cancelled = true;
+    };
+  }, [previewsOpen, isFoldersCollapsed, notesList]);
 
   const countDescendantNotes = (entry: FileEntry): number => {
     if (!entry.isDirectory) return 0;
@@ -1082,7 +1118,8 @@ function SidebarComponent({
                 justifyContent: 'center',
                 transition: 'transform 0.15s ease',
                 transform: isExpanded ? 'rotate(90deg)' : 'none',
-                visibility: childDirs.length > 0 ? 'visible' : 'hidden',
+                opacity: childDirs.length > 0 ? 1 : 0,
+                pointerEvents: childDirs.length > 0 ? 'auto' : 'none',
                 cursor: 'pointer',
               }}
               onClick={(e) => {

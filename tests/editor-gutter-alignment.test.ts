@@ -15,10 +15,10 @@ function fixture(direction: 'ltr' | 'rtl' = 'ltr') {
   dom.innerHTML = '<div class="cm-gutters"></div>';
   dom.append(scroller); scroller.append(content); host.append(dom); document.body.append(host);
   let gutterWidth = 28;
-  let notify!: () => void;
+  let notify!: (entries: Partial<ResizeObserverEntry>[]) => void;
   const disconnect = vi.fn();
   vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: () => void) { notify = callback; }
+    constructor(callback: typeof notify) { notify = callback; }
     observe() {}
     disconnect = disconnect;
   });
@@ -34,7 +34,7 @@ function fixture(direction: 'ltr' | 'rtl' = 'ltr') {
     requestMeasure: vi.fn((next?: MeasureRequest) => { if (next) request = next; }),
   } as unknown as EditorView;
   const stop = observeEditorGutterAlignment(view, host);
-  return { host, dom, scroller, reads, view, notify: () => notify(), disconnect,
+  return { host, dom, scroller, reads, view, notify: (height = 500) => notify([{ target: dom.firstElementChild!, contentRect: new DOMRect(0, 0, gutterWidth, height) }]), disconnect,
     growGutter: () => { gutterWidth = 44; },
     flush: () => { const padding = request!.read(view); request!.write!(padding, view); },
     stop: () => { stop(); host.remove(); },
@@ -86,4 +86,17 @@ it('accounts for padding from a theme stylesheet on the first alignment pass', (
     f.flush();
     expect(f.scroller.style.paddingInlineEnd).toBe('28px');
   } finally { f.stop(); style.remove(); }
+});
+
+it('ignores gutter height changes while scrolling through a long note', () => {
+  const f = fixture();
+  try {
+    f.notify();
+    vi.mocked(f.view.requestMeasure).mockClear();
+    for (let i = 0; i < 100; i++) f.notify(5000 + i);
+    expect(f.view.requestMeasure).not.toHaveBeenCalled();
+    f.growGutter();
+    f.notify();
+    expect(f.view.requestMeasure).toHaveBeenCalledTimes(1);
+  } finally { f.stop(); }
 });

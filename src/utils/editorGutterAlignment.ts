@@ -31,7 +31,19 @@ export function observeEditorGutterAlignment(view: EditorView, host: HTMLElement
     },
   };
   const schedule = () => { if (!disposed) view.requestMeasure(request); };
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+  // CodeMirror changes gutter height as it measures newly visible lines.
+  // Only changes in width can affect horizontal alignment.
+  const widths = new WeakMap<Element, number>();
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+    let changed = false;
+    for (const entry of entries) {
+      const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+      if (widths.get(entry.target) === width) continue;
+      widths.set(entry.target, width);
+      changed = true;
+    }
+    if (changed) schedule();
+  });
   observer?.observe(host);
   if (gutters) observer?.observe(gutters);
   schedule();

@@ -1,7 +1,9 @@
+import { DraftContext } from "../../context/DraftStatus";
 import { markEmbeddingTyping } from "../../utils/embeddings";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { PdfDocumentView } from "../documents/PdfDocumentView";
 import { Editor } from "../editor/Editor";
+import { restoreEditorScroll } from "../../utils/editorScroll";
 import { EditorHeader } from "../editor/EditorHeader";
 import { Tab, ViewMode, Theme, PaneLeaf } from "../../types";
 import type { AppSettings } from "../settings/SettingsPage";
@@ -23,7 +25,7 @@ import { Transaction } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { yDocManager } from "../../lib/yDocManager";
-import { BoundedTextCache } from "../../utils/boundedTextCache";
+import { BoundedTextCache, NoteTextRef, type NoteContent } from "../../utils/boundedTextCache";
 
 const api = getAPI();
 
@@ -51,7 +53,7 @@ interface LeafPaneEditorProps {
   onRejectSuggestion: (path: string) => void;
   onOpenNote: (path: string) => void;
   onToggleInsight: (show: boolean) => void;
-  onContentChangeGlobal: (path: string, content: string, markModified?: boolean) => void;
+  onContentChangeGlobal: (path: string, content: NoteContent, markModified?: boolean) => void;
   activeUsers?: any[];
   getViewState?: (path: string) => { scroll?: number; cursor?: number; viewMode?: ViewMode } | undefined;
   onViewStateChange?: (path: string, state: { scroll?: number; cursor?: number; viewMode?: ViewMode }) => void;
@@ -75,15 +77,15 @@ interface LeafPaneEditorProps {
   onFocusLeaf?: (leafId: string) => void;
 }
 
-export function LeafPaneEditor(props: LeafPaneEditorProps) {
+export const LeafPaneEditor = React.memo(function LeafPaneEditor(props: LeafPaneEditorProps) {
   if (props.activeTab.path.toLowerCase().endsWith('.pdf')) {
     return <PdfDocumentView key={props.activeTab.path} path={props.activeTab.path} title={props.activeTab.name}
       onFocus={() => props.onFocusLeaf?.(props.leaf.id)} />;
   }
-  return <MarkdownLeafPaneEditor {...props} />;
-}
+  return <MemoMarkdownLeafPaneEditor {...props} />;
+});
 
-function MarkdownLeafPaneEditor({
+const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   leaf,
   activeTab,
   theme,
@@ -129,6 +131,7 @@ function MarkdownLeafPaneEditor({
   canCopyAbsolutePath,
   onFocusLeaf,
 }: LeafPaneEditorProps) {
+  const drafts = React.useContext(DraftContext);
   const [content, setContent] = useState<string>(prefetchedContent ?? "");
   const [contentPath, setContentPath] = useState<string>(activeTab.path);
   const [isLoading, setIsLoading] = useState<boolean>(activeTab.path !== "__new_tab__" && prefetchedContent === undefined);
@@ -142,7 +145,7 @@ function MarkdownLeafPaneEditor({
   const [fileExists, setFileExists] = useState<boolean>(true);
   const protectedContentPathsRef = useRef(new Set<string>());
   protectedContentPathsRef.current = new Set([
-    activeTab.path, ...leaf.tabs.filter(tab => tab.isModified).map(tab => tab.path),
+    activeTab.path, ...leaf.tabs.filter(tab => tab.isModified || drafts.get(tab.id)).map(tab => tab.path),
   ]);
   const contentCacheRef = useRef(new BoundedTextCache({
     maxBytes: 4 * 1024 * 1024, maxEntries: 16,
@@ -158,6 +161,10 @@ function MarkdownLeafPaneEditor({
   }, [onContentChangeGlobal]);
   const autoSaveTimer = useRef<NodeJS.Timeout | null>(null);
   const dbSyncTimer = useRef<NodeJS.Timeout | null>(null);
+  const lastLocalEditAtRef = useRef<{ path: string; at: number }>({ path: "", at: 0 });
+  const lastSelfSaveAtRef = useRef<{ path: string; at: number }>({ path: "", at: 0 });
+  const activeTabIsModifiedRef = useRef(Boolean(activeTab.isModified));
+  activeTabIsModifiedRef.current = Boolean(activeTab.isModified);
   const [isSelfTyping, setIsSelfTyping] = useState<boolean>(false);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const cursorDebounceRef = useRef<NodeJS.Timeout | null>(null);
@@ -283,7 +290,7 @@ function MarkdownLeafPaneEditor({
   const [remoteCursors, setRemoteCursors] = useState<CursorPresence[]>([]);
 
   // Refs for debouncing typing content updates to prevent react lags
-  const latestContentRef = useRef<string>("");
+  const latestContentRef = React.useMemo(() => new NoteTextRef(), []);
   const latestContentPathRef = useRef<string>(activeTab.path);
   const contentDebounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -302,6 +309,7 @@ function MarkdownLeafPaneEditor({
   // Stable ref for auto-save and sync tracking to prevent tab-switch race conditions
   const pendingSaveRef = useRef<{
     path: string;
+    snapshot: NoteContent;
     content: string;
     collabMeta: {
       version: number;
@@ -350,7 +358,7 @@ function MarkdownLeafPaneEditor({
           pending.diskSaved = true;
           window.dispatchEvent(
             new CustomEvent("openonyx:note-saved", {
-              detail: { path },
+              detail: { path, snapshot: pending.snapshot },
             })
           );
         } catch (err) {
@@ -417,6 +425,7 @@ function MarkdownLeafPaneEditor({
       latestContentPathRef.current = activeTab.path;
     }
     
+    const loadStartedAt = Date.now();
     const loadContent = async () => {
       try {
         const [exists, diskContent] = await Promise.all([
@@ -431,9 +440,14 @@ function MarkdownLeafPaneEditor({
         }
         const c = diskContent ?? "";
         const spaceId = collaborationEngine.activeSpaceId;
-        const keepCachedContent = cachedContent !== undefined &&
-          (cachedContent === c || activeTab.isModified || pendingSaveRef.current?.path === activeTab.path);
-        const visibleContent = keepCachedContent ? cachedContent : c;
+        const editedWhileLoading =
+          lastLocalEditAtRef.current.path === activeTab.path &&
+          lastLocalEditAtRef.current.at >= loadStartedAt;
+        const keepCachedContent =
+          editedWhileLoading ||
+          (cachedContent !== undefined &&
+            (cachedContent === c || activeTab.isModified || drafts.get(activeTab.id) || pendingSaveRef.current?.path === activeTab.path));
+        const visibleContent = editedWhileLoading ? latestContentRef.current : keepCachedContent ? cachedContent! : c;
         contentCacheRef.current.set(activeTab.path, visibleContent);
         if (!keepCachedContent) {
           setContentPath(activeTab.path);
@@ -443,10 +457,18 @@ function MarkdownLeafPaneEditor({
 
           // Refresh the visible editor only when the file actually changed.
           if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
-            editorViewRef.current.dispatch({
-              changes: { from: 0, to: editorViewRef.current.state.doc.length, insert: c },
+            const view = editorViewRef.current;
+            const prevSel = view.state.selection.main;
+            const prevScroll = view.scrollDOM?.scrollTop ?? 0;
+            view.dispatch({
+              changes: { from: 0, to: view.state.doc.length, insert: c },
+              selection: {
+                anchor: Math.min(prevSel.anchor, c.length),
+                head: Math.min(prevSel.head, c.length),
+              },
               annotations: [Transaction.remote.of(true)],
             });
+            restoreEditorScroll(view, prevScroll);
           }
 
           onContentChangeGlobalRef.current(activeTab.path, c, false);
@@ -487,6 +509,18 @@ function MarkdownLeafPaneEditor({
     let retryCount = 0;
 
     const reloadActiveFile = async (): Promise<boolean> => {
+      const hasLocalEditInFlight = () =>
+        activeTabIsModifiedRef.current || !!drafts.get(activeTab.id) ||
+        pendingSaveRef.current?.path === activeTab.path ||
+        (lastLocalEditAtRef.current.path === activeTab.path &&
+          Date.now() - lastLocalEditAtRef.current.at < 3000) ||
+        (lastSelfSaveAtRef.current.path === activeTab.path &&
+          Date.now() - lastSelfSaveAtRef.current.at < 2500);
+
+      if (fileExists && hasLocalEditInFlight()) {
+        return false;
+      }
+
       try {
         const exists = await api.fileExists(activeTab.path);
         if (cancelled) return false;
@@ -497,6 +531,7 @@ function MarkdownLeafPaneEditor({
 
         const diskContent = await api.readFile(activeTab.path);
         if (cancelled) return false;
+        if (hasLocalEditInFlight()) return false;
         const c = diskContent ?? "";
         contentCacheRef.current.set(activeTab.path, c);
         setContentPath(activeTab.path);
@@ -507,10 +542,18 @@ function MarkdownLeafPaneEditor({
         setIsLoading(false);
 
         if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
-          editorViewRef.current.dispatch({
-            changes: { from: 0, to: editorViewRef.current.state.doc.length, insert: c },
+          const view = editorViewRef.current;
+          const prevSel = view.state.selection.main;
+          const prevScroll = view.scrollDOM?.scrollTop ?? 0;
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: c },
+            selection: {
+              anchor: Math.min(prevSel.anchor, c.length),
+              head: Math.min(prevSel.head, c.length),
+            },
             annotations: [Transaction.remote.of(true)],
           });
+          restoreEditorScroll(view, prevScroll);
         }
 
         onContentChangeGlobalRef.current(activeTab.path, c, false);
@@ -554,11 +597,11 @@ function MarkdownLeafPaneEditor({
       window.clearTimeout(stopRetryTimer);
       unsubscribeVaultWatcher?.();
     };
-  }, [activeTab.path, fileExists, useCRDT]);
+  }, [activeTab.id, activeTab.path, drafts, fileExists, useCRDT]);
 
   // ── Content Change Handler ──────────────────────────────────────────────────
 
-  const handleContentChange = useCallback((newContent: string, isUserEdit?: boolean, sourcePath = activeTab.path) => {
+  const handleContentChange = useCallback((newContent: NoteContent, isUserEdit?: boolean, sourcePath = activeTab.path) => {
     if (!sourcePath || sourcePath === "__new_tab__") return;
     latestContentRef.current = newContent;
     latestContentPathRef.current = sourcePath;
@@ -569,7 +612,7 @@ function MarkdownLeafPaneEditor({
         contentDebounceTimeoutRef.current = null;
       }
       if (activeTabPathRef.current === sourcePath) {
-        setContent(newContent);
+        setContent(newContent.toString());
       }
       contentCacheRef.current.set(sourcePath, newContent);
       onContentChangeGlobal(sourcePath, newContent, false);
@@ -579,6 +622,7 @@ function MarkdownLeafPaneEditor({
     if (contentDebounceTimeoutRef.current) {
       clearTimeout(contentDebounceTimeoutRef.current);
     }
+    lastLocalEditAtRef.current = { path: sourcePath, at: Date.now() };
     // Publish the save buffer immediately. The parent already debounces its
     // visual state; delaying this callback also delays Ctrl+S and dirty flags.
     contentCacheRef.current.set(sourcePath, newContent);
@@ -586,7 +630,7 @@ function MarkdownLeafPaneEditor({
     contentDebounceTimeoutRef.current = setTimeout(() => {
       contentDebounceTimeoutRef.current = null;
       if (activeTabPathRef.current === sourcePath) {
-        setContent(newContent);
+        setContent(newContent.toString());
       }
     }, 250);
 
@@ -606,17 +650,13 @@ function MarkdownLeafPaneEditor({
         client_id: collaborationEngine.currentClientId,
         content_hash: docHashRef.current,
       };
-      void sha256Hex(newContent).then((hash) => {
-        if (docVersionRef.current === next) {
-          docHashRef.current = hash;
-        }
-      });
     }
 
     // Set the stable pendingSaveRef values to prevent any race condition on tab switch
     pendingSaveRef.current = {
       path: sourcePath,
-      content: newContent,
+      snapshot: newContent,
+      get content() { return newContent.toString(); },
       collabMeta: localEditMeta ? {
         version: localEditMeta.version,
         last_modified: localEditMeta.last_modified,
@@ -648,11 +688,12 @@ function MarkdownLeafPaneEditor({
       if (!pending) return;
 
       try {
+        lastSelfSaveAtRef.current = { path: pending.path, at: Date.now() };
         await api.writeFile(pending.path, pending.content);
         pending.diskSaved = true;
         window.dispatchEvent(
           new CustomEvent("openonyx:note-saved", {
-            detail: { path: pending.path },
+            detail: { path: pending.path, snapshot: pending.snapshot },
           }),
         );
       } catch (err) {
@@ -1115,7 +1156,7 @@ function MarkdownLeafPaneEditor({
       // Only pull if there are no pending unsaved local edits
       if (dbSyncTimer.current !== null) return;
       const isTabModified = leaf.tabs.find(t => t.id === activeTab.id)?.isModified;
-      if (isSelfTyping || isTabModified) return;
+      if (isSelfTyping || isTabModified || drafts.get(activeTab.id)) return;
       try {
         const spaceId = collaborationEngine.activeSpaceId;
         if (!spaceId) return;
@@ -1201,7 +1242,7 @@ function MarkdownLeafPaneEditor({
       window.removeEventListener('focus', handleReSync);
       window.removeEventListener('collaboration:realtime', handleRealtimeEvent);
     };
-  }, [activeTab.path, handleCursorChange, scheduleFullDocumentBroadcast]);
+  }, [activeTab.id, activeTab.path, drafts, handleCursorChange, scheduleFullDocumentBroadcast]);
 
   // ── Cleanup ─────────────────────────────────────────────────────────────────
 
@@ -1501,6 +1542,7 @@ function MarkdownLeafPaneEditor({
             onTabSelect={(id) => onTabSelect(leaf.id, id)}
             onTabClose={onTabClose}
             onContentChange={handleContentChange}
+            onLocalDocumentChange={handleContentChange}
             onViewModeChange={handleViewModeChange}
             onLinkClick={onLinkClick}
             onImagePaste={onImagePaste}
@@ -1533,7 +1575,7 @@ function MarkdownLeafPaneEditor({
       )}
     </div>
   );
-}
+});
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

@@ -19,6 +19,7 @@ import React, {
 } from "react";
 import { HexColorPicker } from "react-colorful";
 import { createPortal } from "react-dom";
+import { canvasSnapshots } from "./canvasSnapshots";
 import {
   Plus,
   Minus,
@@ -121,7 +122,6 @@ const PAN_VELOCITY_BLEND = 0.22;
 const PAN_VELOCITY_MAX_SAMPLE_MS = 80;
 const PAN_INERTIA_DECAY = 0.9;
 const PAN_INERTIA_MIN_SPEED = 0.02;
-const HISTORY_LIMIT = 60;
 const CULLING_PADDING = 520;
 const EMPTY_STRING_SET = new Set<string>();
 const EMPTY_NODE_OVERRIDES = new Map<string, Partial<CanvasNode>>();
@@ -179,15 +179,7 @@ interface Props {
   spaceId?: string;
 }
 
-/* ─────── History entry ─────── */
-interface Snap {
-  nodes: CanvasNode[];
-  edges: CanvasEdge[];
-  scribbles: CanvasScribbleStroke[];
-}
-
 type SaveState = "saved" | "unsaved" | "saving" | "error";
-const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
 function arraysEqual(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
@@ -687,10 +679,8 @@ export function CanvasView({
   suspendMarkdownPreviewsRef.current = suspendMarkdownPreviews;
 
   /* ── history ── */
-  const [hist, setHist] = useState<Snap[]>([
-    { nodes: [], edges: [], scribbles: [] },
-  ]);
-  const [histIdx, setHistIdx] = useState(0);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const [fileExists, setFileExists] = useState<boolean>(true);
 
   /* ── Theme-aware scribble color migration ── */
@@ -766,23 +756,6 @@ export function CanvasView({
     document.addEventListener("mousedown", onDocDown);
     return () => document.removeEventListener("mousedown", onDocDown);
   }, [showRecentCanvasMenu]);
-
-  const push = useCallback(
-    (
-      n: CanvasNode[],
-      e: CanvasEdge[],
-      s: CanvasScribbleStroke[] = scribblesRef.current,
-    ) => {
-      setHist((prev) =>
-        [
-          ...prev.slice(0, histIdx + 1),
-          { nodes: clone(n), edges: clone(e), scribbles: clone(s) },
-        ].slice(-HISTORY_LIMIT),
-      );
-      setHistIdx((i) => Math.min(i + 1, HISTORY_LIMIT - 1));
-    },
-    [histIdx],
-  );
 
   const undo = useCallback(() => {
     if (undoManagerRef.current) {
@@ -1162,8 +1135,8 @@ export function CanvasView({
         lastSavedPayloadRef.current = "";
         setSelNodes(new Set());
         setSelEdges(new Set());
-        setHist([{ nodes: [], edges: [], scribbles: [] }]);
-        setHistIdx(0);
+        setCanUndo(false);
+        setCanRedo(false);
         setFileExists(true);
         if (saveDebounceTimerRef.current) {
           clearTimeout(saveDebounceTimerRef.current);
@@ -1206,42 +1179,9 @@ export function CanvasView({
         scribblesMapRef.current = scribblesMap as Y.Map<Y.Map<any>>;
         metadataMapRef.current = metadataMap;
 
-        const getNodesFromMap = () => {
-          const arr: CanvasNode[] = [];
-          for (const nodeId of nodesMap.keys()) {
-            const nodeMap = nodesMap.get(nodeId);
-            if (nodeMap instanceof Y.Map) {
-              arr.push(nodeMap.toJSON() as CanvasNode);
-            }
-          }
-          return arr.sort((a, b) => ((a as any).zIndex || 0) - ((b as any).zIndex || 0));
-        };
-
-        const getEdgesFromMap = () => {
-          const arr: CanvasEdge[] = [];
-          for (const edgeId of edgesMap.keys()) {
-            const edgeMap = edgesMap.get(edgeId);
-            if (edgeMap instanceof Y.Map) {
-              arr.push(edgeMap.toJSON() as CanvasEdge);
-            }
-          }
-          return arr;
-        };
-
-        const getScribblesFromMap = () => {
-          const arr: CanvasScribbleStroke[] = [];
-          for (const scribbleId of scribblesMap.keys()) {
-            const scribbleMap = scribblesMap.get(scribbleId);
-            if (scribbleMap instanceof Y.Map) {
-              arr.push(scribbleMap.toJSON() as CanvasScribbleStroke);
-            }
-          }
-          return arr;
-        };
-
-        const nextNodes = getNodesFromMap();
-        const nextEdges = getEdgesFromMap();
-        const nextScribbles = getScribblesFromMap();
+        const readNodes = canvasSnapshots<CanvasNode>(nodesMap);
+        const readEdges = canvasSnapshots<CanvasEdge>(edgesMap);
+        const readScribbles = canvasSnapshots<CanvasScribbleStroke>(scribblesMap);
         const metadata = metadataMap.toJSON();
 
         const customization = sanitizeCanvasCustomization(
@@ -1260,6 +1200,11 @@ export function CanvasView({
         }
 
         if (cancelled) return;
+        const getNodesFromMap = (events?: Y.YEvent<any>[]) =>
+          readNodes(events).sort((a, b) => ((a as any).zIndex || 0) - ((b as any).zIndex || 0));
+        const nextNodes = getNodesFromMap();
+        const nextEdges = readEdges();
+        const nextScribbles = readScribbles();
         setNodes(nextNodes);
         setEdges(nextEdges);
         setScribbles(nextScribbles);
@@ -1292,15 +1237,9 @@ export function CanvasView({
           targetVpRef.current = savedViewport;
         }
 
-        const onNodesChange = () => {
-          setNodes(getNodesFromMap());
-        };
-        const onEdgesChange = () => {
-          setEdges(getEdgesFromMap());
-        };
-        const onScribblesChange = () => {
-          setScribbles(getScribblesFromMap());
-        };
+        const onNodesChange = (events: Y.YEvent<any>[]) => setNodes(getNodesFromMap(events));
+        const onEdgesChange = (events: Y.YEvent<any>[]) => setEdges(readEdges(events));
+        const onScribblesChange = (events: Y.YEvent<any>[]) => setScribbles(readScribbles(events));
         const onMetaChange = () => {
           const meta = metadataMap.toJSON();
           setDocMeta(meta);
@@ -1336,14 +1275,19 @@ export function CanvasView({
 
         setSelNodes(new Set());
         setSelEdges(new Set());
-        setHist([
-          {
-            nodes: [...nextNodes],
-            edges: [...nextEdges],
-            scribbles: [...nextScribbles],
-          },
-        ]);
-        setHistIdx(0);
+        const syncHistory = () => {
+          setCanUndo(undoManager.canUndo());
+          setCanRedo(undoManager.canRedo());
+        };
+        syncHistory();
+        undoManager.on("stack-item-added", syncHistory);
+        undoManager.on("stack-item-popped", syncHistory);
+        undoManager.on("stack-cleared", syncHistory);
+        cancelledCleanups.push(() => {
+          undoManager.off("stack-item-added", syncHistory);
+          undoManager.off("stack-item-popped", syncHistory);
+          undoManager.off("stack-cleared", syncHistory);
+        });
         pendingInitialZoomFitRef.current = nextNodes.length > 0 && !savedViewport;
       } catch (error) {
         console.error("Failed to load collaborative canvas:", canvasFilePath, error);
@@ -1372,8 +1316,8 @@ export function CanvasView({
         lastSavedPayloadRef.current = "";
         setSelNodes(new Set());
         setSelEdges(new Set());
-        setHist([{ nodes: [], edges: [], scribbles: [] }]);
-        setHistIdx(0);
+        setCanUndo(false);
+        setCanRedo(false);
         pendingInitialZoomFitRef.current = false;
       } finally {
         if (!cancelled) {
@@ -1984,41 +1928,20 @@ export function CanvasView({
 
       const isDropZone = (e.currentTarget as HTMLElement).classList.contains("cv-dropzone");
       const p = isDropZone ? viewCenter() : s2c(e.clientX, e.clientY);
-      const w = DEFAULT_NODE_WIDTH;
-      const h = isMd ? 80 : 100;
-
-      const base = {
-        id: generateId(),
-        x: snap(p.x - w / 2),
-        y: snap(p.y - h / 2),
-        width: w,
-        height: h,
-        color: defaultNodeColor || undefined,
+      const position = {
+        x: snap(p.x - DEFAULT_NODE_WIDTH / 2),
+        y: snap(p.y - (isMd ? 80 : 100) / 2),
+        height: isMd ? 80 : 100,
       };
-
-      let n: CanvasNode;
-      if (isMd || isCanvas) {
-        n = { ...base, type: "file", file: path } as CanvasFileNode;
-      } else if (isUrl) {
-        n = { ...base, type: "link", url: path } as CanvasLinkNode;
-      } else {
-        return;
-      }
-
-      const sorted = [...nodes, n];
-      setNodes(sorted);
-      setSelNodes(new Set([n.id]));
-      setSelEdges(new Set());
-      setSelectedScribbleIds(new Set());
-      setLassoPoints([]);
-      push(sorted, edges);
+      if (isMd || isCanvas) addNode("file", { ...position, file: path });
+      else addNode("link", { ...position, url: path });
 
       if (isDropZone) {
         setFileModal(false);
         setFileSearchQuery("");
       }
     },
-    [s2c, viewCenter, snap, defaultNodeColor, nodes, edges, push],
+    [s2c, viewCenter, snap, addNode],
   );
 
   /* ═══ MOUSE: DOWN ═══ */
@@ -2353,7 +2276,7 @@ export function CanvasView({
       const movingIds = new Set<string>();
       const getMoving = (nodeId: string) => {
         if (movingIds.has(nodeId)) return;
-        const node = nodes.find((x) => x.id === nodeId);
+        const node = nodeMapRef.current.get(nodeId);
         if (!node || node.locked) return;
         movingIds.add(nodeId);
         if (node && node.type === "group") {
@@ -2383,13 +2306,13 @@ export function CanvasView({
 
       const scribbleOrigin: Record<string, CanvasScribblePoint[]> = {};
       const draggedGroupIds = Array.from(movingIds).filter((mid) => {
-        const nd = nodes.find((x) => x.id === mid);
+        const nd = nodeMapRef.current.get(mid);
         return nd && nd.type === "group";
       });
 
       scribblesRef.current.forEach((stroke) => {
         const insideGroup = draggedGroupIds.some((gid) => {
-          const g = nodes.find((x) => x.id === gid);
+          const g = nodeMapRef.current.get(gid);
           if (!g) return false;
           return stroke.points.every(
             (pt) =>
@@ -2541,7 +2464,6 @@ export function CanvasView({
           const currentZoom = vpRef.current.zoom;
           const dx = (e.clientX - drag.startX) / currentZoom;
           const dy = (e.clientY - drag.startY) / currentZoom;
-          const snap0 = nodesRef.current;
           const originById = drag.originById || {};
           let ax: number[] = [];
           let ay: number[] = [];
@@ -2552,7 +2474,7 @@ export function CanvasView({
           if (drag.nodeId) {
             const origMain =
               originById[drag.nodeId] ||
-              snap0.find((o) => o.id === drag.nodeId);
+              nodeMapRef.current.get(drag.nodeId);
             if (!origMain) break;
             const dragStep = grid ? Math.max(4, Math.round(GRID_SIZE / 2)) : 1;
             const nx = grid
@@ -2569,7 +2491,7 @@ export function CanvasView({
               const THRESHOLD = 8 / currentZoom;
               let minXDist = THRESHOLD;
               let minYDist = THRESHOLD;
-              const draggedNode = snap0.find((n) => n.id === drag.nodeId);
+              const draggedNode = nodeMapRef.current.get(drag.nodeId);
               const dw = draggedNode?.width || 0;
               const dh = draggedNode?.height || 0;
 
@@ -2687,7 +2609,7 @@ export function CanvasView({
           break;
         }
         case "edge": {
-          const from = nodesRef.current.find((n) => n.id === drag.edgeFromNode);
+          const from = drag.edgeFromNode && nodeMapRef.current.get(drag.edgeFromNode);
           if (!from) break;
           const side = drag.edgeFromSide || "right";
           const fp = portXY(from, side);
@@ -2882,7 +2804,7 @@ export function CanvasView({
             break;
           }
 
-          const n = nodesRef.current.find((x) => x.id === drag.nodeId);
+          const n = drag.nodeId && nodeMapRef.current.get(drag.nodeId);
           if (!n || n.locked) break;
           const base = drag.resizeOrigin || {
             x: n.x,
@@ -3215,7 +3137,7 @@ export function CanvasView({
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
-  }, [drag, grid, s2c, push, startPanInertia, defaultEdgeColor]);
+  }, [drag, grid, s2c, startPanInertia, defaultEdgeColor]);
 
   /* ═══ WHEEL / ZOOM ═══ */
   useEffect(() => {
@@ -4882,7 +4804,7 @@ export function CanvasView({
               commitPendingEdgeLabel();
               undo();
             }}
-            disabled={histIdx <= 0}
+            disabled={!canUndo}
           >
             <RotateCcw size={15} />
           </button>
@@ -4893,7 +4815,7 @@ export function CanvasView({
               commitPendingEdgeLabel();
               redo();
             }}
-            disabled={histIdx >= hist.length - 1}
+            disabled={!canRedo}
           >
             <RotateCw size={15} />
           </button>
@@ -5581,6 +5503,7 @@ function EmbeddedFileNode({
         <img
           src={imgSrc}
           alt={node.file}
+          decoding="async"
           style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
           onError={(e) => (e.currentTarget.style.display = "none")}
         />

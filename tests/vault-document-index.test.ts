@@ -81,3 +81,33 @@ it('retries failed reads instead of retaining a rejected promise', async () => {
   expect(await index.metadata()).toHaveLength(2);
   index.invalidate();
 });
+
+it('requests bounded native metadata batches without reading bodies into the renderer', async () => {
+  const paths = Array.from({ length: 270 }, (_, i) => i + '.md');
+  const read = vi.fn();
+  const readMetadataBatch = vi.fn(async (batch: string[]) =>
+    batch.map(path => ({ path, name: path.slice(0, -3), links: [], tags: [] })));
+  const index = createVaultDocumentIndex({ paths: async () => paths, read, readMetadataBatch });
+  expect((await index.metadata()).map(note => note.path)).toEqual(paths);
+  await index.metadata();
+  expect(readMetadataBatch.mock.calls.map(([batch]) => batch.length)).toEqual([128, 128, 14]);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it('refreshes only edited notes and rescans the tree for unknown paths', async () => {
+  const paths = vi.fn(async () => ['A.md', 'B.md']);
+  const readMetadataBatch = vi.fn(async (batch: string[]) =>
+    batch.map(path => ({ path, name: path.slice(0, -3), links: [], tags: [] })));
+  const index = createVaultDocumentIndex({ paths, read: vi.fn(), readMetadataBatch });
+  const before = await index.metadata();
+  index.invalidate('B.md');
+  index.invalidate('B.md');
+  const after = await index.metadata();
+  expect(readMetadataBatch).toHaveBeenLastCalledWith(['B.md']);
+  expect(after[0]).toBe(before[0]);
+  expect(after[1]).not.toBe(before[1]);
+  expect(paths).toHaveBeenCalledTimes(1);
+  index.invalidate('new.md');
+  await index.metadata();
+  expect(paths).toHaveBeenCalledTimes(2);
+});

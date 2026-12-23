@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { headingFold } from '../src/utils/headingFold';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -26,4 +26,19 @@ it('keeps a collapsed section anchored after text is inserted above it and expan
     expect(view.contentDOM.textContent).toContain('hidden body');
     expect(view.state.doc.toString()).toBe('Introduction\n' + content);
   } finally { view.destroy(); host.remove(); }
+});
+
+it('updates visible fold markers without reading every line on each edit', () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const view = new EditorView({ parent: host, doc: 'Title\nbody\n'.repeat(5000), extensions: headingFold() });
+  try {
+    const prototype = Object.getPrototypeOf(view.state.doc);
+    const line = vi.spyOn(prototype, 'line');
+    view.dispatch({ changes: { from: 0, insert: '# ' } });
+    expect(host.querySelector('.fold-marker')).not.toBeNull();
+    expect(line.mock.calls.length).toBeLessThan(500);
+    view.dispatch({ changes: { from: 0, to: 2 } });
+    expect(host.querySelector('.fold-marker')).toBeNull();
+  } finally { vi.restoreAllMocks(); view.destroy(); host.remove(); }
 });

@@ -42,9 +42,10 @@ it('updates every physics packet without rerendering the graph controls', async 
   await render();
   const before = commits.mock.calls.length;
   for (let i = 0; i < 10; i++) act(() => worker.onmessage?.({ data: {
-    type: 'tick', ids: ['one', 'two'], positions: new Float32Array([i, 0, i + 1, 1]).buffer, alpha: (10 - i) / 10,
+    type: 'tick', ids: i === 0 ? ['one', 'two'] : undefined, positions: new Float32Array([i, 0, i + 1, 1]).buffer, alpha: (10 - i) / 10,
   } }));
   expect(mock.positions).toHaveBeenCalledTimes(10);
+  expect(mock.positions.mock.calls.at(-1)?.[0]).toEqual(['one', 'two']);
   expect(commits).toHaveBeenCalledTimes(before);
   expect(host.querySelector('.graph-tools-sim-indicator')?.textContent).toContain('10%');
 });

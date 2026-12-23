@@ -1272,8 +1272,10 @@ export function AIKnowledgeGraph({
     });
     workerRef.current = worker;
 
+    let ids: string[] = [];
     worker.onmessage = (e) => {
-      const { type, ids, positions, alpha: workerAlpha } = e.data;
+      if (e.data.ids) ids = e.data.ids;
+      const { type, positions, alpha: workerAlpha } = e.data;
       if (type === "tick" && renderer.isInitialized()) {
         renderer.updatePositionsFromArray(ids, new Float32Array(positions));
         // Write to ref only — no React setState, no re-render at 60fps.

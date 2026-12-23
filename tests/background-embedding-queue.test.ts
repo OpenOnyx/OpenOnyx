@@ -11,12 +11,46 @@ vi.mock('../src/utils/ai-core', () => ({ getAnnotation: async () => {} }));
 vi.mock('../src/utils/disk-store', () => ({
   readData: async (path: string) => state.disk.get(path), writeData: async (path: string, value: unknown) => { state.disk.set(path, value); },
 }));
+import { embeddingScheduler } from '../src/utils/embedding-scheduler';
 import { cancelNoteJobs, enqueueJob, getQueueLength, initializeVault, resetQueueState, startProcessing, resumeProcessing, isQueueRunning, setQueueStatusCallback } from '../src/utils/background-queue';
 const metadata = vi.fn(async () => ({ modifiedAt: 100, size: 7 }));
 const job = (path: string, content: string, priority = 2) => ({ id: path, type: 'embed' as const, path, content, priority, enqueuedAt: 1 });
 
 beforeEach(() => { resetQueueState(); state.store.entries.clear(); state.disk.clear(); state.embed.mockClear(); state.invalidate.mockClear(); metadata.mockClear(); state.prune.mockClear(); setQueueStatusCallback(null); });
 describe('authoritative note indexing queue', () => {
+  it('keeps the latest save queued while input is active and stops waiting on a vault switch', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    const delay = vi.spyOn(embeddingScheduler, 'backgroundDelayMs', 'get').mockReturnValue(750);
+    try {
+      enqueueJob(job('note.md', 'before', 0));
+      const processing = startProcessing({ fileMetadata: metadata });
+      await vi.advanceTimersByTimeAsync(800);
+      expect(state.embed).not.toHaveBeenCalled();
+      expect(getQueueLength()).toBe(1);
+      enqueueJob(job('note.md', 'after', 0));
+      delay.mockReturnValue(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      await processing;
+      expect(state.embed).toHaveBeenCalledExactlyOnceWith(state.store, 'note.md', 'after', 100, 7, 1);
+
+      delay.mockReturnValue(750);
+      enqueueJob(job('old.md', 'stale'));
+      const old = startProcessing({ fileMetadata: metadata });
+      await vi.advanceTimersByTimeAsync(10);
+      resetQueueState();
+      enqueueJob(job('new.md', 'new'));
+      await vi.advanceTimersByTimeAsync(800);
+      await old;
+      expect(state.embed).toHaveBeenCalledTimes(1);
+      expect(getQueueLength()).toBe(1);
+    } finally {
+      delay.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('coalesces duplicate events with the latest source and upgraded priority', async () => {
     enqueueJob(job('background.md', 'background'));
     enqueueJob(job('note.md', 'old')); enqueueJob(job('note.md', 'latest', 0));

@@ -516,18 +516,44 @@ pub async fn watch_vault(app: AppHandle, state: State<'_, VaultState>) -> Result
     Ok(())
 }
 
+// Hold the selection lock only while capturing the scoped directory handle.
+fn read_handle(state: &VaultState, expected_vault: &str) -> Result<Vault, String> {
+    let inner = state.inner.lock().map_err(|e| e.to_string())?;
+    let (root, vault) = inner.current.as_ref().ok_or("No vault selected")?;
+    if std::path::Path::new(expected_vault) != root {
+        return Err("Vault changed before read".into());
+    }
+    vault.clone_handle().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn note_metadata_batch(
+    paths: Vec<String>,
+    expected_vault: String,
+    state: State<'_, VaultState>,
+) -> Result<Vec<crate::note_metadata::NoteMetadata>, String> {
+    if paths.len() > 128 || paths.iter().any(|p| !p.to_ascii_lowercase().ends_with(".md")) {
+        return Err("Invalid metadata batch".into());
+    }
+    let vault = read_handle(&state, &expected_vault)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        paths.into_iter().map(|path| {
+            let bytes = vault.read(&path).map_err(|e| e.to_string())?;
+            crate::note_metadata::extract(path, &bytes)
+        }).collect()
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn read_note(
     path: String,
     expected_vault: String,
     state: State<'_, VaultState>,
 ) -> Result<tauri::ipc::Response, String> {
-    let state = state.inner.lock().map_err(|e| e.to_string())?;
-    let (root, vault) = state.current.as_ref().ok_or("No vault selected")?;
-    if PathBuf::from(expected_vault) != *root {
-        return Err("Vault changed before read".into());
-    }
-    vault.read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+    let vault = read_handle(&state, &expected_vault)?;
+    tauri::async_runtime::spawn_blocking(move || vault.read(&path))
+        .await.map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -535,12 +561,10 @@ pub async fn vault_tree(
     expected_vault: String,
     state: State<'_, VaultState>,
 ) -> Result<Vec<crate::vault::FileEntry>, String> {
-    let state = state.inner.lock().map_err(|e| e.to_string())?;
-    let (root, vault) = state.current.as_ref().ok_or("No vault selected")?;
-    if PathBuf::from(expected_vault) != *root {
-        return Err("Vault changed before tree request".into());
-    }
-    vault.tree().map_err(|e| e.to_string())
+    let vault = read_handle(&state, &expected_vault)?;
+    tauri::async_runtime::spawn_blocking(move || vault.tree())
+        .await.map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -635,10 +659,39 @@ fn build_image_index(root: &std::path::Path) -> Result<HashMap<String, String>, 
     Ok(index)
 }
 
-pub fn read_image_asset(
+pub enum ImageAssetResult {
+    Found {
+        bytes: Vec<u8>,
+        mime: &'static str,
+        etag: String,
+    },
+    NotModified {
+        mime: &'static str,
+        etag: String,
+    },
+}
+
+fn read_image_with_etag(
+    vault: &Vault,
+    path: &str,
+    mime: &'static str,
+    if_none_match: Option<&str>,
+) -> std::io::Result<ImageAssetResult> {
+    let etag = vault.file_etag(path)?;
+    if let Some(tag) = if_none_match {
+        if tag.split(',').any(|candidate| candidate.trim() == etag) {
+            return Ok(ImageAssetResult::NotModified { mime, etag });
+        }
+    }
+    let bytes = vault.read(path)?;
+    Ok(ImageAssetResult::Found { bytes, mime, etag })
+}
+
+pub fn read_image_asset_with_cache(
     state: &VaultState,
     encoded_path: &str,
-) -> Result<(Vec<u8>, &'static str), String> {
+    if_none_match: Option<&str>,
+) -> Result<ImageAssetResult, String> {
     let decoded = percent_encoding::percent_decode_str(encoded_path.trim_start_matches('/'))
         .decode_utf8()
         .map_err(|e| e.to_string())?;
@@ -660,58 +713,64 @@ pub fn read_image_asset(
     if std::path::Path::new(&path).components().any(|part| !matches!(part, std::path::Component::Normal(name) if !name.to_string_lossy().starts_with('.'))) {
         return Err("Invalid image path".into());
     }
-    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
-    let root = inner.current.as_ref().ok_or("No vault selected")?.0.clone();
-    let direct = inner
-        .current
-        .as_ref()
-        .ok_or("No vault selected")?
-        .1
-        .read(&path);
-    let bytes = match direct {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let name = std::path::Path::new(&path)
-                .file_name()
-                .and_then(|value| value.to_str())
-                .ok_or("Invalid image name")?
-                .to_ascii_lowercase();
-            if inner.image_index.is_none() {
-                inner.image_index = Some(build_image_index(&root)?);
-            }
-            let found = inner
-                .image_index
-                .as_ref()
-                .and_then(|index| index.get(&name))
-                .cloned()
-                .ok_or("Image not found")?;
-            let read_result = inner
-                .current
-                .as_ref()
-                .ok_or("No vault selected")?
-                .1
-                .read(&found);
-            match read_result {
-                Ok(bytes) => bytes,
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    let rebuilt = build_image_index(&root)?;
-                    let retry = rebuilt.get(&name).cloned();
-                    inner.image_index = Some(rebuilt);
-                    let target = retry.ok_or("Image not found")?;
-                    inner
-                        .current
-                        .as_ref()
-                        .ok_or("No vault selected")?
-                        .1
-                        .read(&target)
-                        .map_err(|e| e.to_string())?
-                }
-                Err(err) => return Err(err.to_string()),
+    let (root, vault, cached_target, had_index) = {
+        let inner = state.inner.lock().map_err(|e| e.to_string())?;
+        let current = inner.current.as_ref().ok_or("No vault selected")?;
+        let vault = current.1.clone_handle().map_err(|e| e.to_string())?;
+        let name = std::path::Path::new(&path)
+            .file_name()
+            .and_then(|value| value.to_str())
+            .map(|value| value.to_ascii_lowercase());
+        let cached_target = name
+            .as_deref()
+            .and_then(|key| inner.image_index.as_ref().and_then(|idx| idx.get(key).cloned()));
+        (current.0.clone(), vault, cached_target, inner.image_index.is_some())
+    };
+
+    match read_image_with_etag(&vault, &path, mime, if_none_match) {
+        Ok(result) => return Ok(result),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.to_string()),
+    }
+
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or("Invalid image name")?
+        .to_ascii_lowercase();
+
+    if let Some(ref found) = cached_target {
+        match read_image_with_etag(&vault, found, mime, if_none_match) {
+            Ok(result) => return Ok(result),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.to_string()),
+        }
+    }
+
+    if !had_index || cached_target.is_some() {
+        let rebuilt = build_image_index(&root)?;
+        let target = rebuilt.get(&name).cloned();
+        if let Ok(mut inner) = state.inner.lock() {
+            if inner.current.as_ref().is_some_and(|(cur, _)| *cur == root) {
+                inner.image_index = Some(rebuilt);
             }
         }
-        Err(error) => return Err(error.to_string()),
-    };
-    Ok((bytes, mime))
+        let target = target.ok_or("Image not found")?;
+        return read_image_with_etag(&vault, &target, mime, if_none_match).map_err(|e| e.to_string());
+    }
+
+    Err("Image not found".into())
+}
+
+#[cfg(test)]
+pub fn read_image_asset(
+    state: &VaultState,
+    encoded_path: &str,
+) -> Result<(Vec<u8>, &'static str), String> {
+    match read_image_asset_with_cache(state, encoded_path, None)? {
+        ImageAssetResult::Found { bytes, mime, .. } => Ok((bytes, mime)),
+        ImageAssetResult::NotModified { .. } => Err("Unexpected 304 without condition".into()),
+    }
 }
 
 #[tauri::command]
@@ -1541,6 +1600,40 @@ mod tests {
                 .unwrap()
                 .contains_key("moved-shot.png")
         );
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn asset_protocol_supports_etag_not_modified() {
+        let base = std::env::temp_dir().join(format!("openonyx-asset-etag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let root = base.canonicalize().unwrap();
+        let state = VaultState::from_history(root.join("profile.json"));
+        {
+            let mut inner = state.inner.lock().unwrap();
+            inner.approved.insert(root.clone());
+            inner.activate(root.to_str().unwrap()).unwrap();
+            inner
+                .current
+                .as_ref()
+                .unwrap()
+                .1
+                .write("attachments/photo.png", b"png-bytes")
+                .unwrap();
+        }
+        let first = read_image_asset_with_cache(&state, "/attachments/photo.png", None).unwrap();
+        let etag = match first {
+            ImageAssetResult::Found { bytes, mime, etag } => {
+                assert_eq!(bytes, b"png-bytes");
+                assert_eq!(mime, "image/png");
+                etag
+            }
+            ImageAssetResult::NotModified { .. } => panic!("expected 200 on initial read"),
+        };
+        let second =
+            read_image_asset_with_cache(&state, "/attachments/photo.png", Some(&etag)).unwrap();
+        assert!(matches!(second, ImageAssetResult::NotModified { .. }));
         std::fs::remove_dir_all(base).unwrap();
     }
 

@@ -29,6 +29,7 @@ export class EmbeddingScheduler {
   constructor(readonly capacity = 128) {}
 
   typing(): void { this.typingUntil = performance.now() + 750; }
+  get backgroundDelayMs(): number { return Math.max(0, this.typingUntil - performance.now()); }
   invalidate(): void {
     this.generation++;
     for (const task of this.tasks.values()) task.reject(new StaleEmbeddingError());

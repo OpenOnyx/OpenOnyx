@@ -270,3 +270,31 @@ it('renders large multi-thousand-node canvases in 2D LOD without DOM or Yjs drag
     HTMLCanvasElement.prototype.getContext = origGetContext;
   }
 });
+
+it('drops cards into the shared document and undoes the drop without cloning existing cards', async () => {
+  const doc = new Y.Doc();
+  const nodes = doc.getMap('nodes');
+  const first = new Y.Map(Object.entries(textNodes(1)[0]));
+  nodes.set('n0', first);
+  const awareness = new Awareness(doc);
+  const undoManager = new Y.UndoManager(nodes);
+  cleanupDocument = () => { awareness.destroy(); undoManager.destroy(); doc.destroy(); };
+  mocks.open.mockResolvedValue({ doc, awareness, undoManager });
+  mocks.read.mockResolvedValue('{}');
+  await act(async () => root.render(React.createElement(CanvasView, {
+    canvasFilePath: 'drop.canvas', vaultPath: '/fixture', fileTree: [], theme: 'dark',
+    isFullScreen: false, onClose: vi.fn(), onToggleFullScreen: vi.fn(),
+  })));
+  const serialize = vi.spyOn(first, 'toJSON');
+  const drop = new MouseEvent('drop', { bubbles: true });
+  Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'second.md' } });
+  act(() => { host.querySelector('.cv-area')!.dispatchEvent(drop); });
+  expect(nodes.size).toBe(2);
+  act(() => host.querySelector<HTMLButtonElement>('button[title="Undo"]')!.click());
+  expect(nodes.size).toBe(1);
+  act(() => host.querySelector<HTMLButtonElement>('button[title="Redo"]')!.click());
+  expect(nodes.size).toBe(2);
+  expect(serialize).not.toHaveBeenCalled();
+  act(() => first.set('text', 'updated'));
+  expect(serialize).toHaveBeenCalledTimes(1);
+});

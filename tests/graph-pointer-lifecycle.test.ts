@@ -55,3 +55,20 @@ it('ignores secondary-button dragging and removes leave/cancel listeners on dest
     expect(remove.mock.calls.some(([name]) => name === 'pointercancel')).toBe(true);
   } finally { f.canvas.remove(); }
 });
+
+it('sleeps when settled and coalesces redraws after waking', async () => {
+  const f = await fixture();
+  try {
+    const frame = vi.mocked(window.requestAnimationFrame);
+    const draw = vi.spyOn(f.renderer as any, 'actualRender').mockImplementation(() => {});
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+    frame.mock.calls.at(-1)![0](performance.now());
+    expect(frame).toHaveBeenCalledTimes(1);
+    expect(draw).toHaveBeenCalledTimes(1);
+    f.renderer.render();
+    f.renderer.render();
+    expect(frame).toHaveBeenCalledTimes(2);
+    frame.mock.calls.at(-1)![0](performance.now());
+    expect(frame).toHaveBeenCalledTimes(2);
+  } finally { f.close(); }
+});

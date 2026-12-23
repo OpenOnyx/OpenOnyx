@@ -7,6 +7,7 @@
  *   Right: window controls (minimize, maximize, close)
  */
 
+import { useDraftModified } from "../../context/DraftStatus";
 import React, { useRef, useEffect, useState, useCallback } from "react";
 import { Tab, Theme, ViewMode } from "../../types";
 import { TabPreviewCard } from "./TabPreviewCard";
@@ -232,6 +233,7 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
   onDrop,
   onContextMenu,
 }: TitlebarTabItemProps) {
+  const draftModified = useDraftModified(tab.id);
   const tabRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -246,7 +248,7 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
     }, 180);
   }, []);
 
-  const handleMouseLeave = useCallback(() => {
+  const hidePreview = useCallback(() => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverTimer.current = null;
     setShowPreview(false);
@@ -301,23 +303,24 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
           "--tab-group-color": tabGroup?.color,
         } as React.CSSProperties}
         onClick={() => {
-          if (hoverTimer.current) clearTimeout(hoverTimer.current);
-          hoverTimer.current = null;
-          setShowPreview(false);
+          hidePreview();
           onClick(tab.id);
         }}
         draggable
-        onDragStart={(event) => onDragStart(event, tab.id)}
+        onDragStart={(event) => {
+          hidePreview();
+          onDragStart(event, tab.id);
+        }}
         onDragOver={(event) => onDragOver(event, tab.id)}
         onDragLeave={onDragLeave}
         onDragEnd={onDragEnd}
         onDrop={(event) => onDrop(event, tab.id)}
         onContextMenu={(event) => onContextMenu(event, tab)}
         onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
+        onMouseLeave={hidePreview}
       >
         <div className={titlebarTabInnerClass}>
-          {tab.isModified && (
+          {(tab.isModified || draftModified) && (
             <span className={titlebarTabDotClass}>{"\u25CF"}</span>
           )}
           {tab.path !== "__new_tab__" && (
@@ -548,6 +551,10 @@ function TitleBarComponent({
 }: TitleBarProps) {
   const api = getAPI();
   const isMac = navigator.platform.includes("Mac");
+  // On Windows the app owns the frame. Only blank surfaces move the window.
+  // Tauri also handles their double-click, independently of HTML tab drags.
+  const dragRegion = navigator.platform.startsWith("Win") && "__TAURI_INTERNALS__" in window
+    ? "true" : undefined;
   const shouldReserveMacTrafficLights = false;
   const titlebarRef = useRef<HTMLDivElement>(null);
   const { setDragCtx } = React.useContext(DragCtx);
@@ -743,10 +750,12 @@ function TitleBarComponent({
     <div
       className={titlebarClass}
       ref={titlebarRef}
+      data-tauri-drag-region={dragRegion}
       style={{
         backgroundColor: "var(--bg-primary)"
       }}
       onDoubleClick={(e) => {
+        if (dragRegion) return;
         if (
           e.target === e.currentTarget ||
           (e.target as HTMLElement).classList.contains("titlebar-drag-handle")
@@ -758,12 +767,13 @@ function TitleBarComponent({
       {/* Background drag handle for window movement */}
       <div
         className={cx(titlebarDragHandleClass, "titlebar-drag-handle")}
-        onDoubleClick={() => api.maximizeWindow()}
+        data-tauri-drag-region={dragRegion}
       />
 
       {/* Left action icons - spans over ribbon + sidebar */}
       <div
         className={titlebarLeftClass}
+        data-tauri-drag-region={dragRegion}
         style={{
           width: leftWidth
             ? `${shouldReserveMacTrafficLights ? Math.max(leftWidth, 120) : leftWidth}px`
@@ -797,10 +807,11 @@ function TitleBarComponent({
 
 
       {/* Center: tabs - starts at editor content boundary */}
-      <div className={titlebarTabsClass}>
+      <div className={titlebarTabsClass} data-tauri-drag-region={dragRegion}>
         <div 
           className={titlebarTabScrollClass}
           role="tablist"
+          data-tauri-drag-region={dragRegion}
           aria-label="Open documents"
           ref={tabScrollRef}
         >
@@ -891,7 +902,7 @@ function TitleBarComponent({
               </button>
             </div>
           )}
-          <div aria-hidden="true" className={titlebarTabsRemainderClass} />
+          <div aria-hidden="true" className={titlebarTabsRemainderClass} data-tauri-drag-region={dragRegion} />
         </div>
       </div>
 

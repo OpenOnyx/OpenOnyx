@@ -1,0 +1,53 @@
+import { createContext, useContext, useSyncExternalStore } from "react";
+import type { NoteSnapshot } from "../utils/boundedTextCache";
+
+// Only the tab dot and save indicator need to render on the first keystroke.
+// The immutable snapshot doubles as a version for in-flight writes.
+export class DraftStatus {
+  private drafts = new Map<string, NoteSnapshot>();
+  private frame: number | null = null;
+  private listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  // CodeMirror has already scheduled its selection measurement. Give the
+  // edit a frame before changing tab and footer geometry.
+  private notify() {
+    if (this.frame !== null || !this.listeners.size) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      this.listeners.forEach(listener => listener());
+    });
+  }
+
+  get(id: string) { return this.drafts.get(id); }
+
+  edit(id: string, snapshot: NoteSnapshot) {
+    const wasDirty = this.drafts.has(id);
+    this.drafts.set(id, snapshot);
+    if (!wasDirty) this.notify();
+  }
+
+  saved(id: string, snapshot: NoteSnapshot | undefined) {
+    if (!snapshot || this.drafts.get(id) !== snapshot) return;
+    this.drafts.delete(id);
+    this.notify();
+  }
+
+  retain(tabs: readonly { id: string }[]) {
+    for (const id of this.drafts.keys()) {
+      if (!tabs.some(tab => tab.id === id)) this.drafts.delete(id);
+    }
+  }
+}
+
+export const DraftContext = createContext(new DraftStatus());
+
+export function useDraftModified(id?: string) {
+  const drafts = useContext(DraftContext);
+  const read = () => !!id && !!drafts.get(id);
+  return useSyncExternalStore(drafts.subscribe, read, read);
+}

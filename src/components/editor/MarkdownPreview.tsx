@@ -24,7 +24,7 @@ import React, {
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
-import { warmNoteImages } from "../../utils/mediaWarmup";
+import { getWarmedImageSize, recordWarmedImageSize, warmNoteImages } from "../../utils/mediaWarmup";
 import { bindPreviewMediaFallbacks, sanitizePreviewHtml } from "../../utils/previewSanitize";
 import { getSmartEmbed, getDisplayDomain, cleanEmbedUrl, toggleUrlInMarkdown } from "../../utils/urlHelper";
 import { runMarkdownPostProcessors } from "../../lib/obsidian-api/markdown";
@@ -53,13 +53,28 @@ function loadPreviewMath(): Promise<void> {
   }).catch(error => { mathLoading = undefined; throw error; });
 }
 
+function buildPreviewImgTag(
+  resolvedSrc: string,
+  safeAlt: string,
+  styleParts: string[],
+  title?: string | null,
+): string {
+  const safeSrc = String(resolvedSrc).replace(/"/g, "&quot;");
+  const warmed = resolvedSrc && !resolvedSrc.startsWith(INLINE_IMAGE_PREFIX)
+    ? getWarmedImageSize(resolvedSrc)
+    : null;
+  const dimAttrs = warmed ? ` width="${warmed.width}" height="${warmed.height}"` : "";
+  const decoding = warmed ? "sync" : "async";
+  const titleAttr = title ? ` title="${String(title).replace(/"/g, "&quot;")}"` : "";
+  return `<img src="${safeSrc}" alt="${safeAlt}" loading="eager" decoding="${decoding}"${dimAttrs}${titleAttr} style="${styleParts.join(";")}" />`;
+}
+
 // Intercept all markdown images (including reference links) to resolve local vault paths
 marked.use({
   renderer: {
     image(token) {
       const { href, title, text } = token;
       const resolvedSrc = resolveVaultImageSrc(href);
-      const safeSrc = String(resolvedSrc).replace(/"/g, "&quot;");
       const safeAlt = String(text).replace(/"/g, "&quot;");
       const { width, crop, offsetX, offsetY } = parseImageRenderMeta(title, text);
       const styleParts: string[] = ["max-width:100%", "height:auto", "box-sizing:border-box"];
@@ -72,7 +87,7 @@ marked.use({
         styleParts.push("object-fit:cover");
         styleParts.push(`object-position:calc(50% + ${Math.round(offsetX)}px) calc(50% + ${Math.round(offsetY)}px)`);
       }
-      return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" ${title ? `title="${String(title).replace(/"/g, "&quot;")}"` : ""} style="${styleParts.join(";")}" />`;
+      return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title);
     }
   }
 });
@@ -811,7 +826,11 @@ export function MarkdownPreview({
   }, []);
 
   useEffect(() => {
-    if (debouncedDocumentId !== documentId || debouncedContent === content) return;
+    if (debouncedDocumentId !== documentId) {
+      setDebouncedPreview({ documentId, content });
+      return;
+    }
+    if (debouncedContent === content) return;
     let cancelIdle: (() => void) | null = null;
     const handler = setTimeout(() => {
       cancelIdle = schedulePreviewIdleWork(() => {
@@ -1088,9 +1107,8 @@ export function MarkdownPreview({
             styleParts.push("width:100%");
           }
           const resolvedSrc = resolveVaultImageSrc(cleanName);
-          const safeSrc = resolvedSrc.replace(/"/g, "&quot;");
           const safeAlt = (displayText || cleanName).replace(/"/g, "&quot;");
-          return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" style="${styleParts.join(";")}" />`;
+          return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts);
         }
         const embedContent = onEmbed ? onEmbed(noteName) : null;
         if (embedContent) {
@@ -1130,7 +1148,7 @@ export function MarkdownPreview({
 
     // Render markdown image metadata controls
     processed = processed.replace(
-      /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+      /!\[([^\]]*)\]\((<[^>\n]+>|[^)\n"]+?)(?:\s+"([^"\n]*)")?\)/g,
       (match, alt, src, title) => {
         const { width, crop, offsetX, offsetY } = parseImageRenderMeta(title, alt);
         const styleParts: string[] = ["max-width:100%", "height:auto", "box-sizing:border-box"];
@@ -1145,8 +1163,7 @@ export function MarkdownPreview({
         }
         const safeAlt = String(alt).replace(/"/g, "&quot;");
         const resolvedSrc = resolveVaultImageSrc(String(src));
-        const safeSrc = resolvedSrc.replace(/"/g, "&quot;");
-        return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" style="${styleParts.join(";")}" />`;
+        return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title);
       },
     );
 
@@ -1441,6 +1458,17 @@ export function MarkdownPreview({
       if (Number.isInteger(index) && inlineImageSources[index]) {
         image.src = inlineImageSources[index];
       }
+    });
+    previewRef.current.querySelectorAll<HTMLImageElement>("img:not(.url-preview-favicon)").forEach((image) => {
+      if (image.complete && image.naturalWidth && image.naturalHeight) {
+        recordWarmedImageSize(image.currentSrc || image.src, image.naturalWidth, image.naturalHeight);
+        return;
+      }
+      image.addEventListener("load", () => {
+        if (image.naturalWidth && image.naturalHeight) {
+          recordWarmedImageSize(image.currentSrc || image.src, image.naturalWidth, image.naturalHeight);
+        }
+      }, { once: true });
     });
     let cancelWarmup: (() => void) | undefined;
     const warmFrame = window.requestAnimationFrame(() => {

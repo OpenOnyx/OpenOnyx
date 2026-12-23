@@ -683,9 +683,11 @@ export function GraphView({
     });
     workerRef.current = worker;
 
+    let ids: string[] = [];
     worker.onmessage = (e) => {
       if (disposed) return;
-      const { type, ids, positions, alpha: a } = e.data;
+      if (e.data.ids) ids = e.data.ids;
+      const { type, positions, alpha: a } = e.data;
 
       if (type === "tick" && renderer.isInitialized()) {
         const posArray = new Float32Array(positions);

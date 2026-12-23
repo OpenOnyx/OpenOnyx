@@ -2,6 +2,7 @@
  * Status Bar — Onyx-style full-width footer with breadcrumbs + stats
  */
 
+import { useDraftModified } from "../../context/DraftStatus";
 import React from "react";
 import type { QueueStatus } from "../../utils/background-queue";
 import type { SyncStatus } from "../../lib/syncEngine";
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { Tab, Theme, ViewMode, FileEntry } from "../../types";
 import { countWords, countCharacters } from "../../utils/helpers";
+import { useLiveNoteContent } from "../../hooks/useLiveNoteContent";
 import { getAPI } from "../../utils/api";
 import type { PluginStatusBarItem } from '../../types/plugin';
 import { VimModeIndicator } from "./VimModeIndicator";
@@ -61,8 +63,11 @@ function StatusBarComponent({
   syncStatus = null,
   onRevealFolder,
 }: StatusBarProps) {
-  const wordCount = React.useMemo(() => (content ? countWords(content) : 0), [content]);
-  const charCount = React.useMemo(() => (content ? countCharacters(content) : 0), [content]);
+  const modified = useDraftModified(activeTab?.id) || activeTab?.isModified;
+  const liveContent = useLiveNoteContent(activeTab?.path, content);
+  const deferredContent = React.useDeferredValue(liveContent);
+  const wordCount = React.useMemo(() => (deferredContent ? countWords(deferredContent) : 0), [deferredContent]);
+  const charCount = React.useMemo(() => (deferredContent ? countCharacters(deferredContent) : 0), [deferredContent]);
   const isRealFileTab = Boolean(activeTab && !activeTab.path.startsWith("__"));
 
   const pathParts =
@@ -179,9 +184,9 @@ function StatusBarComponent({
           <>
             <span
               className={statusItemClass}
-              title={activeTab.isModified ? "Modified" : "Saved"}
+              title={modified ? "Modified" : "Saved"}
             >
-              {activeTab.isModified ? (
+              {modified ? (
                 <Circle size={9} fill="currentColor" />
               ) : (
                 <Check size={13} />
@@ -207,7 +212,7 @@ function StatusBarComponent({
             )}
 
             <span className={statusItemClass}>{wordCount} words</span>
-            <span className={statusItemClass}>{activeTab.isModified ? "Unsaved" : "Saved"}</span>
+            <span className={statusItemClass}>{modified ? "Unsaved" : "Saved"}</span>
           </>
         ) : (
           pluginStatusBarItems.length === 0 && (

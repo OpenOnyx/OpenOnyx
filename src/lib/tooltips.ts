@@ -248,7 +248,13 @@ export function installGlobalTooltips(): () => void {
         continue;
       }
       mutation.addedNodes.forEach((node) => {
-        if (node instanceof Element) migrateNativeTooltip(node);
+        if (!(node instanceof Element)) return;
+        // Typing in CodeMirror replaces text spans on every keystroke; widgets
+        // already emit data-tooltip or go through setAttribute interception.
+        if (node.classList.contains("cm-line") || node.parentElement?.classList.contains("cm-line")) {
+          return;
+        }
+        migrateNativeTooltip(node);
       });
     }
   });

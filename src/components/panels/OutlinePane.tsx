@@ -7,7 +7,8 @@
 
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { Search, ChevronDown, ChevronRight, ChevronsUpDown, ListCollapse } from "lucide-react";
-import { extractMarkdownHeadings, headingAtLine, type MarkdownHeading } from "../../utils/markdownHeadings";
+import { extractMarkdownHeadings, headingAtLine, headingIndexAtLine, type MarkdownHeading } from "../../utils/markdownHeadings";
+import { useLiveNoteContent } from "../../hooks/useLiveNoteContent";
 
 interface HeadingNode {
   id: string;
@@ -40,19 +41,63 @@ export function OutlinePane({
   const activeLine = activeLineRef.current;
   const activeElementRef = useRef<HTMLElement | null>(null);
 
-  // Extract headings from markdown content
-  const headings = useMemo(() => extractMarkdownHeadings(content), [content]);
+  // Follow the same container query as the floating outline. Keep receiving
+  // content and line updates while hidden, without parsing or mounting buttons.
+  const probeRef = useRef<HTMLSpanElement>(null);
+  const [hasRoom, setHasRoom] = useState(() => typeof ResizeObserver === "undefined");
+  React.useLayoutEffect(() => {
+    if (!compact || !visible || !probeRef.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setHasRoom(entry.contentRect.width > 0));
+    observer.observe(probeRef.current);
+    return () => observer.disconnect();
+  }, [compact, visible]);
+
+
+  const liveContent = useLiveNoteContent(documentPath, content);
+  const deferredContent = React.useDeferredValue(visible && (!compact || hasRoom) ? liveContent : "");
+  const headings = useMemo(() => extractMarkdownHeadings(deferredContent), [deferredContent]);
   const headingsRef = useRef(headings);
   headingsRef.current = headings;
-  const setActiveLine = React.useCallback((line: number) => {
-    const before = headingAtLine(headingsRef.current, activeLineRef.current);
-    activeLineRef.current = line;
-    const next = headingAtLine(headingsRef.current, line);
-    if (before !== next) refreshActiveHeading(value => value + 1);
+  const navRef = useRef<HTMLElement>(null);
+  const compactItemRef = useRef<Element | null>(null);
+  // Scroll events can cross many sections per frame. Only touch the two
+  // affected buttons and keep scrolling confined to the outline itself.
+  const updateCompactItem = React.useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const index = Math.max(0, headingIndexAtLine(headingsRef.current, activeLineRef.current));
+    const item = nav.children[index] as HTMLElement | undefined;
+    if (!item || compactItemRef.current === item) return;
+    const height = nav.clientHeight;
+    if (height) {
+      const top = item.offsetTop;
+      const bottom = top + item.offsetHeight;
+      if (top < nav.scrollTop) nav.scrollTop = top;
+      else if (bottom > nav.scrollTop + height) nav.scrollTop = bottom - height;
+    }
+    compactItemRef.current?.removeAttribute("aria-current");
+    compactItemRef.current = item;
+    item.setAttribute("aria-current", "location");
   }, []);
+  React.useLayoutEffect(() => {
+    if (compact && visible) updateCompactItem();
+    return () => {
+      compactItemRef.current?.removeAttribute("aria-current");
+      compactItemRef.current = null;
+    };
+  }, [headings, compact, visible, hasRoom, updateCompactItem]);
+  const setActiveLine = React.useCallback((line: number) => {
+    const previous = activeLineRef.current;
+    activeLineRef.current = line;
+    if (compact) updateCompactItem();
+    else if (headingAtLine(headingsRef.current, previous) !== headingAtLine(headingsRef.current, line)) {
+      refreshActiveHeading(value => value + 1);
+    }
+  }, [compact, updateCompactItem]);
 
   // Build hierarchical tree from headings list
   const headingTree = useMemo(() => {
+    if (compact) return [];
     const root: HeadingNode[] = [];
     const stack: HeadingNode[] = [];
 
@@ -80,7 +125,7 @@ export function OutlinePane({
     });
 
     return root;
-  }, [headings]);
+  }, [headings, compact]);
 
   // Filter tree based on search query
   const filteredTree = useMemo(() => {
@@ -146,12 +191,12 @@ export function OutlinePane({
   const activeHeading = useMemo(() => headingAtLine(headings, activeLine), [headings, activeLine]);
 
   const activeNodeId = useMemo(() => {
-    if (!activeHeading) return null;
+    if (compact || !activeHeading) return null;
     const index = headings.findIndex(
       (h) => h.line === activeHeading.line && h.text === activeHeading.text
     );
     return index !== -1 ? `${activeHeading.line}-${index}` : null;
-  }, [activeHeading, headings]);
+  }, [activeHeading, headings, compact]);
 
   // Keep the current item visible inside a long outline.
   useEffect(() => {
@@ -201,22 +246,18 @@ export function OutlinePane({
 
   if (!visible) return null;
   if (compact) {
-    if (headings.length === 0) return null;
-    const baseLevel = Math.min(...headings.map(heading => heading.level));
-    const precedingHeadings = headings.filter(heading => heading.line <= activeLine);
-    const currentLine = (precedingHeadings[precedingHeadings.length - 1] ?? headings[0]).line;
-    return <nav className="studio-outline" aria-label="Document outline">{headings.map(heading => {
-      const isCurrent = heading.line === currentLine;
+    const probe = <span ref={probeRef} aria-hidden="true" className="studio-outline-probe" />;
+    if (!hasRoom || !headings.length) return <>{probe}</>;
+    const baseLevel = headings.reduce((level, heading) => Math.min(level, heading.level), 6);
+    return <>{probe}<nav ref={navRef} className="studio-outline" aria-label="Document outline">{headings.map(heading => {
       return <button
         type="button"
         key={heading.line}
-        ref={isCurrent ? element => { activeElementRef.current = element; } : undefined}
-        aria-current={isCurrent ? "location" : undefined}
         title={heading.text}
         style={{ paddingLeft: `${12 + Math.min(heading.level - baseLevel, 3) * 12}px` }}
         onClick={() => { setActiveLine(heading.line); onHeadingClick(heading.line); }}
       >{heading.text}</button>;
-    })}</nav>;
+    })}</nav></>;
   }
 
 

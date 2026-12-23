@@ -181,3 +181,48 @@ it("inserts one attachment link for one image paste", async () => {
   expect(host.querySelector<HTMLImageElement>(".cm-image-widget-image")?.getAttribute("src")).toContain("attachments/image.png");
   await act(async () => root.unmount());
 });
+
+it("keeps image DOM stable during edits, avoids mousemove reflows, and shortens long URLs", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  let view: EditorView | null = null;
+  const longUrl = "https://cdn.example.com/very/long/nested/asset/folder/name/diagram-v2.png?sig=1234567890";
+  const content = `Intro\n\n![shot](attachments/my screenshot.png)\n\nSee ${longUrl}\n`;
+  try {
+    await act(async () => root.render(React.createElement(Editor, {
+      tabs: [{ id: "img-perf", path: "img-perf.md", name: "Perf", isModified: false }],
+      activeTabId: "img-perf",
+      content,
+      viewMode: "editor",
+      onAdjustFontSize: vi.fn(),
+      onTabSelect: vi.fn(),
+      onTabClose: vi.fn(),
+      onContentChange: vi.fn(),
+      onViewModeChange: vi.fn(),
+      onLinkClick: vi.fn(),
+      onEditorViewReady: current => { view = current; },
+    })));
+    const img = host.querySelector<HTMLImageElement>(".cm-image-widget-image")!;
+    expect(img).not.toBeNull();
+    expect(img.getAttribute("src")).toContain("my%20screenshot.png");
+    expect(host.querySelector(".cm-image-widget-src")?.getAttribute("title")).toBe("attachments/my screenshot.png");
+
+    const rectSpy = vi.spyOn(img, "getBoundingClientRect");
+    img.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
+    expect(rectSpy).not.toHaveBeenCalled();
+
+    const shortChip = host.querySelector<HTMLElement>(".cm-live-short-url");
+    expect(shortChip).not.toBeNull();
+    expect(shortChip?.getAttribute("title")).toBe(longUrl);
+    expect((shortChip?.textContent || "").length).toBeLessThan(longUrl.length);
+
+    await act(async () => {
+      view!.dispatch({ changes: { from: 0, to: 0, insert: "Prefix " } });
+    });
+    expect(host.querySelector(".cm-image-widget-image")).toBe(img);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

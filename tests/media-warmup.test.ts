@@ -106,3 +106,16 @@ it('retains warmed image dimensions across more than two distinct images', () =>
   expect(getWarmedImageSize('attachments/photo-1.png')).toEqual({ width: 801, height: 601 });
   expect(getWarmedImageSize('attachments/photo-5.png')).toEqual({ width: 805, height: 605 });
 });
+
+it('does not retain or speculatively decode large inline image data', () => {
+  vi.useFakeTimers();
+  const imageConstructor = vi.fn();
+  vi.stubGlobal('Image', imageConstructor);
+  const source = 'data:image/png;base64,' + 'A'.repeat(50000);
+  recordWarmedImageSize(source, 800, 600);
+  expect(getWarmedImageSize(source)).toBeNull();
+  const cancel = warmNoteImages([source]);
+  vi.runAllTimers();
+  expect(imageConstructor).not.toHaveBeenCalled();
+  cancel();
+});

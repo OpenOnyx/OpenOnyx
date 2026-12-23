@@ -1,17 +1,22 @@
-//! Follow the monitor's refresh rate instead of WebKit's default near-60fps
-//! preference. Feature APIs appeared in 2.42; older supported systems skip it.
+//! Linux WebKitGTK rendering configuration: keeps subresources warm in memory,
+//! enables WebGL and smooth scrolling without forcing async tiled backing across
+//! note scrollers, and follows the display refresh rate instead of 60fps.
 use std::ffi::{c_char, c_int, c_void};
-use webkit2gtk::{glib::object::ObjectType, CacheModel, WebContextExt, WebViewExt};
+use webkit2gtk::{glib::object::ObjectType, CacheModel, SettingsExt, WebContextExt, WebViewExt};
+
+pub fn configure_hardware_acceleration(webview: &webkit2gtk::WebView) {
+    let Some(settings) = webview.settings() else { return };
+    settings.set_enable_webgl(true);
+    settings.set_enable_smooth_scrolling(true);
+}
 
 pub fn configure_memory_cache(webview: &webkit2gtk::WebView) {
     if let Some(context) = webview.context() {
         // OpenOnyx updates one application document; it has no browser history
-        // to keep warm. WebKit's default WebBrowser model retains a large
-        // resource/page cache. DocumentViewer reduces that cache without
-        // disabling acceleration, changing refresh rates or clearing storage.
-        // Model files remain in our explicit vault cache. Images/remote embeds
-        // may need to reload resources when revisited after their DOM is gone.
-        context.set_cache_model(CacheModel::DocumentViewer);
+        // to keep warm. DocumentBrowser retains decoded subresources/images in
+        // WebKit's in-memory cache across tab and Edit/Read switches while
+        // avoiding full WebBrowser page-history cache overhead.
+        context.set_cache_model(CacheModel::DocumentBrowser);
     }
 }
 

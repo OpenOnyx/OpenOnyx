@@ -1,29 +1,54 @@
+import type { Text } from "@codemirror/state";
+
+// CodeMirror Text is immutable. Keep the precise version for saves without
+// joining every line on every input event. All consumers share one string.
+export class NoteSnapshot {
+  constructor(private value: Text | string) {}
+  get length() { return this.value.length; }
+  toString(): string {
+    if (typeof this.value !== "string") this.value = this.value.toString();
+    return this.value;
+  }
+}
+
+export type NoteContent = string | NoteSnapshot;
+
+export class NoteTextRef {
+  private value: NoteContent = "";
+  get current(): string { return this.value.toString(); }
+  set current(value: NoteContent) { this.value = value; }
+}
+
 /** A small LRU for reloadable note text, measured conservatively as UTF-16.
  * Unsaved notes and the most recent entry may exceed the budget: cache limits
  * must never discard the only current copy of an edit or an oversized note.
  */
-export class BoundedTextCache extends Map<string, string> {
+export class BoundedTextCache {
+  private entries = new Map<string, NoteContent>();
+  get size() { return this.entries.size; }
+  keys() { return this.entries.keys(); }
+  has(path: string) { return this.entries.has(path); }
   private bytes = 0;
   constructor(private readonly limits: {
     maxBytes: number;
     maxEntries: number;
     protect?: (path: string) => boolean;
-  }) { super(); }
+  }) {}
 
   get retainedBytes(): number { return this.bytes; }
 
-  override get(path: string): string | undefined {
-    const content = super.get(path);
+  get(path: string): string | undefined {
+    const content = this.entries.get(path);
     if (content !== undefined) {
-      super.delete(path);
-      super.set(path, content);
+      this.entries.delete(path);
+      this.entries.set(path, content);
     }
-    return content;
+    return content?.toString();
   }
 
-  override set(path: string, content: string): this {
+  set(path: string, content: NoteContent): this {
     this.delete(path);
-    super.set(path, content);
+    this.entries.set(path, content);
     this.bytes += content.length * 2;
     for (const candidate of this.keys()) {
       if (this.size <= this.limits.maxEntries && this.bytes <= this.limits.maxBytes) break;
@@ -32,11 +57,11 @@ export class BoundedTextCache extends Map<string, string> {
     return this;
   }
 
-  override delete(path: string): boolean {
-    const content = super.get(path);
+  delete(path: string): boolean {
+    const content = this.entries.get(path);
     if (content !== undefined) this.bytes -= content.length * 2;
-    return super.delete(path);
+    return this.entries.delete(path);
   }
 
-  override clear(): void { super.clear(); this.bytes = 0; }
+  clear(): void { this.entries.clear(); this.bytes = 0; }
 }

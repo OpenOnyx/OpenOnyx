@@ -5,6 +5,7 @@ import { OutlinePane } from "../panels/OutlinePane";
 import { UnlinkedMentionsPanel } from "../panels/UnlinkedMentionsPanel";
 import { getPluginScopeClass } from "../../lib/pluginStyles";
 import type { Theme, FileEntry } from "../../types";
+import { useLiveNoteContent } from "../../hooks/useLiveNoteContent";
 
 const AIPage = React.lazy(() => import("../ai/AIPage").then(m => ({ default: m.AIPage })));
 
@@ -81,7 +82,7 @@ interface RightSidebarProps {
   onClosePluginView?: (viewType: string) => void;
 }
 
-export function RightSidebar({
+function RightSidebarComponent({
   selectionContext,
   onClearSelectionContext,
   activeTab,
@@ -101,6 +102,8 @@ export function RightSidebar({
   rightPluginViews = [],
   onClosePluginView,
 }: RightSidebarProps) {
+  const liveContent = useLiveNoteContent(activeFilePath, currentContent);
+  const deferredContent = React.useDeferredValue(liveContent);
   const [hasOpenedAI, setHasOpenedAI] = React.useState(activeTab === "ai");
   React.useEffect(() => { if (activeTab === "ai") setHasOpenedAI(true); }, [activeTab]);
   const activePluginView = rightPluginViews.find((v) => v.viewType === activeTab);
@@ -115,7 +118,7 @@ export function RightSidebar({
         {activeTab === "outline" && (
           <div className="right-sidebar-view h-full">
             <OutlinePane
-              content={currentContent}
+              content={deferredContent}
               onHeadingClick={(line) => {
                 document.dispatchEvent(
                   new CustomEvent("editor:goto-line", { detail: line })
@@ -129,7 +132,7 @@ export function RightSidebar({
         {activeTab === "outgoing" && (
           <div className="right-sidebar-view h-full">
             <OutgoingLinksPanel
-              content={currentContent}
+              content={deferredContent}
               allNoteNames={allNoteNames}
               activeFileName={activeFileName}
               onLinkClick={handleLinkClick}
@@ -210,3 +213,5 @@ export function RightSidebar({
     </div>
   );
 }
+
+export const RightSidebar = React.memo(RightSidebarComponent);

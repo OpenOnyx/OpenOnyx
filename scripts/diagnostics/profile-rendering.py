@@ -118,7 +118,8 @@ with tempfile.TemporaryDirectory(prefix='openonyx-render-profile-') as directory
         (vault / 'canvas-fixture.canvas').write_bytes(args.canvas_fixture.read_bytes())
         tabs.append(dict(id='canvas-fixture', path='canvas-fixture.canvas', name='Canvas fixture', isModified=False))
     (metadata / 'workspace.json').write_text(json.dumps(dict(paneTree=dict(type='leaf',id='profile-leaf',tabs=tabs,activeTabId='profile-0'),activeTabId='profile-0',focusedLeafId='profile-leaf')))
-    data = root / 'data'; profile = data / 'com.openonyx.tauri-preview'; profile.mkdir(parents=True)
+    identifier = json.loads((Path(__file__).resolve().parents[2] / 'src-tauri/tauri.conf.json').read_text())['identifier']
+    data = root / 'data'; profile = data / identifier; profile.mkdir(parents=True)
     (profile / 'vault-history.json').write_text(json.dumps(dict(currentVaultPath=str(vault),previousVaultPaths=[str(vault)])))
     server = http.server.HTTPServer(('127.0.0.1',0),Receiver)
     threading.Thread(target=server.serve_forever,daemon=True).start()

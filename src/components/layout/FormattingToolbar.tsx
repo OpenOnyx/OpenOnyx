@@ -151,6 +151,7 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
   };
 
   useEffect(() => {
+    if (!openMenu && !expanded) return;
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node;
       if (target instanceof Element && target.closest("[data-selection-menu]")) return;
@@ -182,7 +183,7 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
       window.removeEventListener("resize", handleWindowChange);
       window.removeEventListener("scroll", handleWindowChange, true);
     };
-  }, []);
+  }, [openMenu, expanded]);
 
   useEffect(() => {
     const handleFormatState = (e: Event) => {

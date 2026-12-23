@@ -53,8 +53,8 @@
           count: input === 'wheel' ? 60 : 600, period: input === 'wheel' ? 40 : 4,
           delta: input === 'smooth-axis-fast' ? .3 : .1,
         };
-        let wheelEvents = 0, scrollEvents = 0, trustedWheelEvents = 0, layoutReads = 0;
-        const onWheel = (event) => { wheelEvents++; if (event.isTrusted) trustedWheelEvents++; };
+        let wheelEvents = 0, handledWheelEvents = 0, scrollEvents = 0, trustedWheelEvents = 0, layoutReads = 0;
+        const onWheel = (event) => { wheelEvents++; if (event.defaultPrevented) handledWheelEvents++; if (event.isTrusted) trustedWheelEvents++; };
         const onScroll = () => scrollEvents++;
         scroller.addEventListener('wheel', onWheel, { passive: true });
         scroller.addEventListener('scroll', onScroll, { passive: true });
@@ -94,7 +94,7 @@
           frameIntervals: summary(intervals), changedPositions: changes.length,
           positionChangeHz: changes.length > 1 ? 1000 * (changes.length - 1) / (changes.at(-1) - changes[0]) : null,
           positionIntervals: summary(changes.slice(1).map((t,i) => t - changes[i])),
-          wheelEvents, trustedWheelEvents, scrollEvents, layoutReads,
+          wheelEvents, handledWheelEvents, trustedWheelEvents, scrollEvents, layoutReads,
           top: scroller.scrollTop, maxScroll: scroller.scrollHeight - scroller.clientHeight,
           reachedBottom: scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 2,
           programmaticPixelsPerSecond: input === 'programmatic' ? 2000 : undefined,

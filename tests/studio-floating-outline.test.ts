@@ -99,7 +99,7 @@ it("resizes a floating panel and clamps persisted geometry after a window resize
   }
 });
 
-it('coalesces pointer updates onto animation frames and ends dragging on blur', () => {
+it('coalesces pointer updates onto animation frames using GPU transforms and ends dragging on blur', () => {
   const frames = new Map<number, FrameRequestCallback>(); let next = 0;
   const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.set(++next, callback); return next; });
   const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id); });
@@ -110,16 +110,23 @@ it('coalesces pointer updates onto animation frames and ends dragging on blur', 
     act(() => root.render(React.createElement(DraggableFixture)));
     const panel = host.querySelector<HTMLElement>('.is-floating')!;
     act(() => host.querySelector('.header')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 })));
+    expect(panel.classList.contains('is-dragging')).toBe(true);
+    expect(document.documentElement.getAttribute('data-floating-panel-dragging')).toBe('true');
     act(() => {
       for (let i = 1; i <= 20; i++) window.dispatchEvent(new MouseEvent('pointermove', { clientX: 10 + i, clientY: 10 }));
     });
     expect(panel.style.left).toBe('20px');
     expect(frames.size).toBe(1);
     act(() => { for (const [id, callback] of [...frames]) { frames.delete(id); callback(7); } });
-    expect(panel.style.left).toBe('40px');
+    // Moving keeps left/top untouched mid-drag and translates via GPU compositor transform.
+    expect(panel.style.left).toBe('20px');
+    expect(panel.style.transform).toBe('translate3d(20px, 0px, 0)');
     act(() => window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 10 })));
     act(() => window.dispatchEvent(new Event('blur')));
+    expect(panel.style.transform).toBe('');
     expect(panel.style.left).toBe('60px');
+    expect(panel.classList.contains('is-dragging')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-floating-panel-dragging')).toBe(false);
     expect(frames.size).toBe(0);
     act(() => window.dispatchEvent(new MouseEvent('pointermove', { clientX: 200, clientY: 10 })));
     expect(panel.style.left).toBe('60px');
@@ -135,7 +142,7 @@ it('keeps panels entirely inside a viewport smaller than their normal chrome mar
   }
 });
 
-it('does not rerender the outline for every scroll line within the same heading', () => {
+it('does not rerender the outline when scrolling within or across headings', () => {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host); const commit = vi.fn();
   try {
@@ -145,7 +152,37 @@ it('does not rerender the outline for every scroll line within the same heading'
     for (let line = 2; line < 40; line++) act(() => document.dispatchEvent(new CustomEvent('editor:scroll-line', { detail: { path: 'note.md', line } })));
     expect(commit).toHaveBeenCalledTimes(initialCommits);
     act(() => document.dispatchEvent(new CustomEvent('editor:scroll-line', { detail: { path: 'note.md', line: 53 } })));
-    expect(commit).toHaveBeenCalledTimes(initialCommits + 1);
+    expect(commit).toHaveBeenCalledTimes(initialCommits);
+    expect(host.querySelectorAll('[aria-current="location"]')).toHaveLength(1);
     expect(host.querySelector('[aria-current="location"]')?.textContent).toBe('Second');
   } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("restores the latest headings and reading position when the outline fits again", () => {
+  let resize!: (entries: { contentRect: { width: number } }[]) => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: typeof resize) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    act(() => root.render(React.createElement(OutlinePane, {
+      compact: true, visible: true, documentPath: "one.md", content: "# Original", onHeadingClick: vi.fn(),
+    })));
+    act(() => resize([{ contentRect: { width: 1 } }]));
+    expect(container.textContent).toBe("Original");
+    act(() => resize([{ contentRect: { width: 0 } }]));
+    act(() => {
+      window.dispatchEvent(new CustomEvent("openonyx:note-content-changed", { detail: { path: "one.md", content: "# New\n## Second" } }));
+      document.dispatchEvent(new CustomEvent("editor:scroll-line", { detail: { path: "one.md", line: 2 } }));
+    });
+    expect(container.querySelector("nav")).toBeNull();
+    act(() => resize([{ contentRect: { width: 1 } }]));
+    expect(container.querySelector("[aria-current]")?.textContent).toBe("Second");
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });

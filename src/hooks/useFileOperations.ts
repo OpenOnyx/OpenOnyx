@@ -35,7 +35,8 @@ interface FileOperationsOptions {
   setFocusedLeafId: (id: string) => void;
   activeGroupId: string | null;
   groups: any[];
-  currentContent: string;
+  currentContent?: string;
+  getCurrentContent?: () => string;
   setCurrentContent: (content: string) => void;
   closeTab: (id: string) => Promise<void>;
   refreshFileTree: () => Promise<void>;
@@ -70,7 +71,8 @@ export function useFileOperations({
   setFocusedLeafId,
   activeGroupId,
   groups,
-  currentContent,
+  currentContent = "",
+  getCurrentContent,
   setCurrentContent,
   closeTab,
   refreshFileTree,
@@ -372,9 +374,10 @@ export function useFileOperations({
     await openFile(filePath);
   };
 
-  const handleTemplateInsert = (templateContent: string) => {
+  const handleTemplateInsert = useCallback((templateContent: string) => {
     if (activeTabId) {
-      const newContent = currentContent + "\n" + templateContent;
+      const latest = getCurrentContent ? getCurrentContent() : currentContent;
+      const newContent = latest + "\n" + templateContent;
       setCurrentContent(newContent);
       setTabs((prev) =>
         prev.map((t) =>
@@ -382,9 +385,9 @@ export function useFileOperations({
         ),
       );
     }
-  };
+  }, [activeTabId, currentContent, getCurrentContent, setCurrentContent, setTabs]);
 
-  const handleImagePaste = async (file: File): Promise<string | null> => {
+  const handleImagePaste = useCallback(async (file: File): Promise<string | null> => {
     try {
       const path = await persistPastedImage(file, (name, data) => api.saveImageDedup(name, data));
       void refreshFileTree().catch((err) => console.error("Failed to refresh attachments:", err));
@@ -394,7 +397,7 @@ export function useFileOperations({
       showToast("Could not save image to the vault", "error");
       return null;
     }
-  };
+  }, [refreshFileTree, showToast]);
 
   const getNoteContent = useCallback(
     (noteName: string): string | null => {

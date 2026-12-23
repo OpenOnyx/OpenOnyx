@@ -19,7 +19,6 @@ import {
   RangeSetBuilder,
   EditorState,
 } from "@codemirror/state";
-import type { RangeSet } from "@codemirror/state";
 
 // Effect to toggle fold at a position
 const toggleFold = StateEffect.define<{ from: number; to: number }>();
@@ -114,26 +113,29 @@ class FoldMarker extends GutterMarker {
   }
 }
 
-const foldMarkersByDocument = new WeakMap<EditorState['doc'], { folded: Set<string>; markers: RangeSet<GutterMarker> }>();
-// Fold gutter
+const openMarker = new FoldMarker(false);
+const closedMarker = new FoldMarker(true);
+
+// CodeMirror asks for visible lines only. Resolve the full section boundary
+// on a fold command instead of rebuilding every heading range per keystroke.
 const foldGutter = gutter({
   class: "cm-foldGutter",
-  markers: (view) => {
-    const folded = view.state.field(foldedRanges);
-    const cached = foldMarkersByDocument.get(view.state.doc);
-    if (cached?.folded === folded) return cached.markers;
-    const builder = new RangeSetBuilder<GutterMarker>();
-    const headings = findHeadingRanges(view.state);
-
-    for (const heading of headings) {
-      const key = `${heading.foldFrom}-${heading.to}`;
-      const isFolded = folded.has(key);
-      builder.add(heading.from, heading.from, new FoldMarker(isFolded));
+  lineMarkerChange: update => update.docChanged ||
+    update.startState.field(foldedRanges) !== update.state.field(foldedRanges),
+  lineMarker(view, block) {
+    const { doc } = view.state;
+    const line = doc.lineAt(block.from);
+    if (line.to === doc.length || !line.text.startsWith("#")) return null;
+    const match = /^(#{1,6})\s/.exec(line.text);
+    if (!match) return null;
+    const next = doc.line(line.number + 1);
+    const following = /^(#{1,6})\s/.exec(next.text);
+    if (following && following[1].length <= match[1].length) return null;
+    const prefix = `${next.from}-`;
+    for (const key of view.state.field(foldedRanges)) {
+      if (key.startsWith(prefix)) return closedMarker;
     }
-
-    const markers = builder.finish();
-    foldMarkersByDocument.set(view.state.doc, { folded, markers });
-    return markers;
+    return openMarker;
   },
   domEventHandlers: {
     mousedown: (view, line, event) => {

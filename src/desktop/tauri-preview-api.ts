@@ -1,4 +1,5 @@
-import Fuse from 'fuse.js';
+import { buildSearch } from './vault-search';
+import { createSearchSession } from './search-session';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -32,22 +33,32 @@ export function createTauriPreviewApi(): DesktopAPI {
   const core = createTauriCoreApi();
   const names = (tree: VaultEntry[]): string[] => tree.flatMap((entry) => entry.isDirectory ? names(entry.children ?? []) : entry.path.toLowerCase().endsWith('.md') ? [entry.path] : []);
   const basename = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '');
-  const index = createVaultDocumentIndex({ paths: async () => names(await core.getFileTree()), read: core.readFile });
-  const invalidate = index.invalidate;
+  const paths = async () => names(await core.getFileTree());
+  const index = createVaultDocumentIndex({ paths, read: core.readFile, readMetadataBatch: core.readMetadataBatch });
+  const session = createSearchSession({ paths, readBinary: core.readBinary });
+  const invalidate = (path?: string) => {
+    if (path && !/\.md$/i.test(path)) return;
+    index.invalidate(path);
+    session.invalidate();
+  };
   const appWindow = getCurrentWindow();
   const menuListeners = new Map<string, Array<() => void>>();
 
   const api: DesktopAPI = {
     ...core,
     async setVaultPath(path: string) { invalidate(); return core.setVaultPath(path); },
-    async writeFile(path: string, content: string) { await core.writeFile(path, content); invalidate(); },
+    async writeFile(path: string, content: string) { await core.writeFile(path, content); invalidate(path); },
+    async writeBinary(path, content) { await core.writeBinary(path, content); invalidate(path); },
     async createFile(path: string, content?: string) { await core.createFile(path, content); invalidate(); },
     async deleteFile(path: string) { await core.deleteFile(path); invalidate(); },
     async trashFile(path: string) { await core.trashFile(path); invalidate(); },
     async deleteDirectory(path: string) { await core.deleteDirectory(path); invalidate(); },
     async renameFile(from: string, to: string) { await core.renameFile(from, to); invalidate(); },
     onVaultFileChanges(callback: (changes: VaultChange[]) => void) {
-      return core.onVaultFileChanges((changes) => { invalidate(); callback(changes); });
+      return core.onVaultFileChanges((changes) => {
+        if (changes.some(change => change.isDirectory || change.type === 'rename' || /\.md$/i.test(change.path))) invalidate();
+        callback(changes);
+      });
     },
     startFileDrag: (relativePath: string) => {
       void invoke<void>('start_file_drag', { relativePath }).catch((error) => {
@@ -166,9 +177,8 @@ export function createTauriPreviewApi(): DesktopAPI {
     },
     async search(query: string) {
       if (!query.trim()) return [];
-      const fuse = new Fuse(await index.searchDocuments(), { keys: [{ name: 'name', weight: 3 }, { name: 'tags', weight: 2 }, { name: 'content', weight: 1 }], includeMatches: true, includeScore: true, threshold: 0.4, minMatchCharLength: 2, ignoreLocation: true, findAllMatches: true });
-      const results = fuse.search(query, { limit: 50 }).map((result) => ({ path: result.item.path, name: result.item.name, matches: (result.matches ?? []).map((m) => ({ key: m.key ?? '', indices: m.indices, value: (m.value ?? '').slice(0, 200) })), score: result.score ?? 0 }));
-      // Short match snippets must not retain substring-backed full note text.
+      if (typeof Worker !== 'undefined') return session.search(query);
+      const results = buildSearch(await index.searchDocuments())(query);
       return JSON.parse(JSON.stringify(results)) as typeof results;
     },
     async rebuildIndex() { invalidate(); await index.metadata(); },
@@ -203,18 +213,32 @@ export function createTauriPreviewApi(): DesktopAPI {
         }
       }
       const cache = new Map<string, number>();
-      const descendants = (id: string, visited: Set<string>): number => {
-        if (visited.has(id)) return 0;
-        const prior = cache.get(id);
-        if (prior !== undefined) return prior;
-        visited.add(id);
-        const next = children.get(id) ?? new Set<string>();
-        let total = next.size;
-        for (const child of next) total += descendants(child, new Set(visited));
-        cache.set(id, total);
-        return total;
+      // Iterative postorder preserves the previous cycle and shared-child
+      // counting rules without copying the ancestor set at each depth.
+      const active = new Set<string>();
+      const frame = (id: string) => {
+        const next = children.get(id)!;
+        active.add(id);
+        return { id, iterator: next.values(), total: next.size };
       };
-      for (const [id, node] of nodes) node.connections = descendants(id, new Set());
+      for (const [id, node] of nodes) {
+        const stack = cache.has(id) ? [] : [frame(id)];
+        while (stack.length) {
+          const top = stack[stack.length - 1];
+          const child = top.iterator.next();
+          if (child.done) {
+            cache.set(top.id, top.total);
+            active.delete(top.id);
+            stack.pop();
+            if (stack.length) stack[stack.length - 1].total += top.total;
+          } else if (!active.has(child.value)) {
+            const prior = cache.get(child.value);
+            if (prior === undefined) stack.push(frame(child.value));
+            else top.total += prior;
+          }
+        }
+        node.connections = cache.get(id)!;
+      }
       return { nodes: [...nodes.values()], edges };
     },
   };

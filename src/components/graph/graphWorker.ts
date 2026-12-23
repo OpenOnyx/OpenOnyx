@@ -40,6 +40,7 @@ interface ForceParams {
 
 let simulation: d3.Simulation<WorkerNode, WorkerEdge> | null = null;
 let nodes: WorkerNode[] = [];
+let pendingIds: string[] | undefined;
 let edges: WorkerEdge[] = [];
 let isRunning = false;
 let nodeMap = new Map<string, WorkerNode>();
@@ -59,10 +60,15 @@ let forceParams: ForceParams = {
 let defaultLinkStrengthFn: ((link: WorkerEdge, i: number, links: WorkerEdge[]) => number) | null = null;
 
 function initSimulation() {
+  // Replacing a layout must also retire its timer, including keep-alive
+  // simulations whose alpha never falls below the stopping threshold.
+  simulation?.stop();
+  simulation = null;
+  defaultLinkStrengthFn = null;
+  isRunning = false;
+  nodeMap.clear();
   if (nodes.length === 0) return;
 
-  // Build node map
-  nodeMap.clear();
   nodes.forEach((n) => nodeMap.set(n.id, n));
 
   // Create link force first so we can capture its default strength function
@@ -76,6 +82,7 @@ function initSimulation() {
   // velocityDecay = 0.6 -- Obsidian applies `vx *= 0.6` and `vy *= 0.6` each tick
   simulation = d3
     .forceSimulation<WorkerNode>(nodes)
+    .stop() // Saved layouts stay idle until an explicit start or interaction.
     .alphaDecay(1 - Math.pow(0.001, 1 / 300))
     .velocityDecay(0.6)
     // Obsidian uses forceX/forceY for centering (NOT forceCenter which shifts nodes each tick)
@@ -108,7 +115,8 @@ function initSimulation() {
 function onTick() {
   if (!simulation) return;
 
-  const ids = nodes.map((n) => n.id);
+  const ids = pendingIds;
+  pendingIds = undefined;
   const positions = new Float32Array(nodes.length * 2);
 
   for (let i = 0; i < nodes.length; i++) {
@@ -189,6 +197,7 @@ self.onmessage = (e: MessageEvent) => {
           vy: 0,
         };
       });
+      pendingIds = nodes.map(node => node.id);
       keepAlive = Boolean(data.keepAlive);
       edges = data.edges.map((e: any) => ({ ...e }));
       if (data.forces) {

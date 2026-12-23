@@ -23,6 +23,8 @@ export const PREVIEW_ADD_ATTR = [
   "scrolling",
   "width",
   "height",
+  "loading",
+  "decoding",
   "sandbox",
   "src",
   "viewBox",

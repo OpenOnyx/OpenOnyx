@@ -108,8 +108,17 @@
 .studio-app .cm-editor {
   font-size: var(--preview-font-size, 17px) !important;
 }
+/* The note view fills a fixed pane. Keep CodeMirror's viewport changes
+   from forcing WebKit to measure the surrounding workspace on every scroll.
+   Embedded editors can still size themselves to their contents. */
+.studio-app .editor-container .cm-editor[data-note-path] {
+  contain: size layout style;
+}
 .studio-app .cm-scroller {
   line-height: 1.6 !important;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scroll-behavior: auto;
 }
 .studio-app .cm-scroller,
 .studio-app .editor-preview-scroller {
@@ -190,11 +199,16 @@
   margin-bottom: 0;
   padding-bottom: 14px;
 }
+/* Keep editable line boxes measurable even while WebKit moves focus. */
 .studio-app .cm-live-blank-line {
-  display: none !important;
-}
-.studio-app .cm-editor.cm-focused .cm-live-blank-active {
   display: block !important;
+  min-height: 1lh;
+}
+/* CodeMirror paints the caret. Override the document theme's native caret
+   only in the editor, leaving inputs inside widgets alone. */
+.studio-app .editor-container .cm-editor .cm-scroller .cm-content,
+.studio-app .editor-container .cm-editor .cm-scroller .cm-line {
+  caret-color: transparent !important;
 }
 /* Match Read mode's collapsed vertical margins across adjacent blocks. */
 .studio-app .cm-heading-2.cm-live-after-p {
@@ -219,10 +233,12 @@
   padding-top: 0 !important;
 }
 .studio-app .cm-live-blockquote-first.cm-live-after-p {
-  margin-top: calc(1rem - 14px) !important;
+  margin-top: 0 !important;
+  padding-top: 0.5rem !important;
 }
 .studio-app .cm-live-list-first.cm-live-after-p {
   margin-top: 0 !important;
+  padding-top: 0.25rem !important;
 }
 .studio-app .cm-live-rule-line.cm-live-after-p .cm-live-horizontal-rule {
   margin-top: calc(1.5rem - 14px) !important;
@@ -252,13 +268,17 @@
 .studio-app .cm-live-task-line {
   line-height: 1.6 !important;
   color: var(--text-secondary) !important;
-  margin-block: 0.25rem !important;
+  margin-block: 0 !important;
+  padding-top: 0.25rem !important;
+  padding-bottom: 0.25rem !important;
 }
 .studio-app .cm-live-list-first {
-  margin-top: 0.5rem !important;
+  margin-top: 0 !important;
+  padding-top: 0.5rem !important;
 }
 .studio-app .cm-live-list-last {
-  margin-bottom: 0.5rem !important;
+  margin-bottom: 0 !important;
+  padding-bottom: 0.5rem !important;
 }
 .studio-app .cm-live-list-line.cm-live-indent-0 { padding-left: 1.5rem !important; }
 .studio-app .cm-live-list-line.cm-live-indent-1 { padding-left: 3.0rem !important; }
@@ -305,12 +325,12 @@
   color: inherit !important;
 }
 .studio-app .cm-live-blockquote-first {
-  padding-top: 0.5rem !important;
-  margin-top: 1rem !important;
+  padding-top: 0.75rem !important;
+  margin-top: 0 !important;
 }
 .studio-app .cm-live-blockquote-last {
-  padding-bottom: 0.5rem !important;
-  margin-bottom: 1rem !important;
+  padding-bottom: 0.75rem !important;
+  margin-bottom: 0 !important;
 }
 .studio-app .cm-live-link,
 .studio-app .cm-live-wikilink {
@@ -347,7 +367,7 @@
   border-bottom: 1px solid var(--border-subtle) !important;
   border-bottom-left-radius: 6px !important;
   border-bottom-right-radius: 6px !important;
-  margin-bottom: var(--space-4, 16px) !important;
+  margin-bottom: 0 !important;
   padding-bottom: var(--space-4, 16px) !important;
 }
 .studio-app .cm-live-codeblock-fence-hidden {
@@ -360,7 +380,8 @@
   margin: 1.5rem 0 !important;
 }
 .studio-app .cm-live-image-line {
-  margin-bottom: var(--space-4, 16px) !important;
+  margin-bottom: 0 !important;
+  padding-bottom: var(--space-4, 16px) !important;
 }
 .studio-app .cm-live-table-wrapper {
   margin: 0 0 var(--space-4, 16px) !important;
@@ -920,6 +941,50 @@ button.text-white[class*="bg-(--interactive-accent)"] {
   min-width: 0;
   min-height: 0;
   overflow: visible;
+  contain: layout style;
+}
+.studio-panel.is-floating.is-open {
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+.studio-panel.is-floating:not(.is-open) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.studio-panel.is-floating .studio-panel-content {
+  contain: layout style paint;
+}
+.studio-panel.is-floating.is-dragging {
+  will-change: transform;
+  backface-visibility: hidden;
+  box-shadow: none !important;
+  transition: none !important;
+}
+.studio-panel.is-floating.is-dragging .studio-panel-content {
+  pointer-events: none !important;
+}
+.studio-panel.is-floating.is-resizing {
+  box-shadow: 0 2px 8px #00000028 !important;
+}
+html[data-floating-panel-dragging="true"] .studio-panel:not(.is-dragging),
+html[data-floating-panel-dragging="true"] .cm-editor,
+html[data-floating-panel-dragging="true"] .markdown-preview,
+html[data-floating-panel-dragging="true"] .editor-preview-scroller,
+html[data-floating-panel-dragging="true"] .cv {
+  pointer-events: none !important;
+}
+.studio-app .cm-image-widget-image,
+.studio-app .markdown-preview img,
+.studio-app .cv-embedded-image img {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+html[data-floating-panel-dragging="true"] .cm-image-widget-image,
+html[data-floating-panel-dragging="true"] .markdown-preview img,
+html[data-floating-panel-dragging="true"] .cv-embedded-image img {
+  image-rendering: optimizeSpeed;
 }
 .left-sidebar-shell.is-floating,
 .right-sidebar-shell.is-floating,
@@ -962,8 +1027,10 @@ button.text-white[class*="bg-(--interactive-accent)"] {
 .studio-app .studio-editor-chrome button { pointer-events: auto; }
 
 .studio-leaf-outline-host { container-type: inline-size; }
-.studio-leaf-outline-host .studio-outline { display: none; }
+.studio-outline-probe { position: absolute; width: 1px; height: 1px; visibility: hidden; pointer-events: none; }
+.studio-leaf-outline-host :is(.studio-outline, .studio-outline-probe) { display: none; }
 @container (min-width: 1230px) {
+  .studio-leaf-outline-host .studio-outline-probe { display: block; }
   .studio-leaf-outline-host .studio-outline { display: flex; top: 134px; right: 14px; width: 216px; max-width: 216px; max-height: calc(100% - 210px); overflow-y: auto; overscroll-behavior: contain; }
 }
 .studio-outline button { min-height: 34px; padding: 6px 12px; line-height: 1.45; font-size: 12px; }
@@ -1102,6 +1169,57 @@ html.tauri-desktop .studio-bottom-veil {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* Disable expensive framebuffer backdrop-filter readbacks across desktop UI
+   overlays (menus, tab previews, full-screen dialogs, live graph HUDs, and
+   PDF controls) while keeping crisp translucent or elevated surfaces. */
+html.tauri-desktop .tab-preview-card,
+html.tauri-desktop .context-menu,
+html.tauri-desktop .context-menu-submenu,
+html.tauri-desktop .group-editor-popup,
+html.tauri-desktop .menu.oo-plugin-menu,
+html.tauri-desktop .oo-plugin-menu,
+html.tauri-desktop .motion-dialog-backdrop,
+html.tauri-desktop .inline-ai-toolbar,
+html.tauri-desktop .graph-settings-panel,
+html.tauri-desktop .graph-tools-group,
+html.tauri-desktop .graph-tools-group .graph-btn,
+html.tauri-desktop .graph-mode-switch,
+html.tauri-desktop .graph-view-container.fullscreen,
+html.tauri-desktop .pdf-viewer-pager,
+html.tauri-desktop .resource-page-controls {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.tauri-desktop .tab-preview-card,
+html.tauri-desktop .context-menu,
+html.tauri-desktop .context-menu-submenu,
+html.tauri-desktop .group-editor-popup,
+html.tauri-desktop .menu.oo-plugin-menu,
+html.tauri-desktop .oo-plugin-menu,
+html.tauri-desktop .graph-settings-panel {
+  background: var(--bg-elevated, #1e1f22) !important;
+}
+html.tauri-desktop .graph-tools-group,
+html.tauri-desktop .graph-tools-group .graph-btn,
+html.tauri-desktop .graph-mode-switch {
+  background: color-mix(in srgb, var(--bg-elevated) 95%, var(--bg-primary)) !important;
+}
+
+/* Isolate editor pane roots cleanly without forcing WebKit async composited
+   tile layers onto note scrollers; skip layout/paint of off-screen tree rows. */
+.studio-app .leaf-editor-host,
+.studio-app .editor-column {
+  contain: layout style;
+}
+.studio-app .file-tree-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 30px;
+}
+.studio-app .nn-note-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 58px;
+}
 .studio-app .cm-content,
 .studio-app .markdown-preview {
   padding-bottom: max(150px, 28vh) !important;
@@ -1114,6 +1232,8 @@ html.tauri-desktop .studio-bottom-veil {
   --studio-tab-hover: var(--bg-hover);
 }
 .studio-app .studio-titlebar-tabs { padding-left: 0; }
+/* Leave a window grab area even when tabs fill the entire strip. */
+.studio-app .studio-titlebar-tabs[data-tauri-drag-region] { padding-right: 32px; }
 .studio-app .studio-titlebar-tabs [role="tablist"] {
   gap: 0;
   /* Keep the first tab and its 10px outer curve clear of the window edge.

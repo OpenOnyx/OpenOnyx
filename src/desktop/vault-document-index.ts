@@ -20,9 +20,12 @@ const SEARCH_CACHE_IDLE_MS = 10_000;
 export function createVaultDocumentIndex(source: {
   paths: () => Promise<string[]>;
   read: (path: string) => Promise<string>;
+  readMetadataBatch?: (paths: string[]) => Promise<VaultDocumentMetadata[]>;
 }, options: { searchCacheBytes?: number; searchIdleMs?: number } = {}) {
   let revision = 0;
   let metadata: Promise<VaultDocumentMetadata[]> | null = null;
+  let ready: VaultDocumentMetadata[] | undefined;
+  const changed = new Set<string>();
   let search: Promise<VaultSearchDocument[]> | null = null;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -31,7 +34,16 @@ export function createVaultDocumentIndex(source: {
     searchTimer = undefined;
     search = null;
   };
-  const invalidate = () => { revision++; metadata = null; clearSearch(); };
+  const invalidate = (path?: string) => {
+    revision++;
+    metadata = null;
+    clearSearch();
+    if (path && ready && source.readMetadataBatch) changed.add(path);
+    else {
+      ready = undefined;
+      changed.clear();
+    }
+  };
   const check = (generation: number) => {
     if (generation !== revision) throw new Error('Vault changed during indexing');
   };
@@ -72,10 +84,32 @@ export function createVaultDocumentIndex(source: {
       links: [...links], tags: [...tags],
     }));
   };
+  const scanMetadata = async (generation: number) => {
+    if (!source.readMetadataBatch) return read(generation, projectMetadata);
+    // A completed index can be patched after ordinary note saves. A new
+    // path or structural change needs a fresh tree to preserve vault order.
+    const previous = ready;
+    const partial = previous && changed.size > 0 &&
+      previous.reduce((count, note) => count + Number(changed.has(note.path)), 0) === changed.size;
+    const paths = partial ? [...changed] : await source.paths();
+    check(generation);
+    const summaries: VaultDocumentMetadata[] = [];
+    for (let i = 0; i < paths.length; i += 128) {
+      const batch = await source.readMetadataBatch(paths.slice(i, i + 128));
+      check(generation);
+      summaries.push(...batch);
+    }
+    if (partial && previous) {
+      const replacements = new Map(summaries.map(note => [note.path, note]));
+      ready = previous.map(note => replacements.get(note.path) ?? note);
+    } else ready = summaries;
+    changed.clear();
+    return ready;
+  };
   const getMetadata = () => {
     if (!metadata) {
       const generation = revision;
-      metadata = read(generation, projectMetadata).catch(error => {
+      metadata = scanMetadata(generation).catch(error => {
         if (generation === revision) metadata = null;
         throw error;
       });

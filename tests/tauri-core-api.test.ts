@@ -37,3 +37,31 @@ it('does not write without a selected vault', () => {
   const api = createTauriCoreApi();
   expect(() => api.writeFile('note.md', 'body')).toThrow('No vault selected');
 });
+
+it('suppresses recent self-write modify echoes and avoids restarting active vault watchers', async () => {
+  let emitChanges: ((changes: Array<{ path: string; type: 'create' | 'modify' | 'delete' | 'rename'; isDirectory: boolean }>) => void) | null = null;
+  vault.watchVault.mockImplementation(async (cb: typeof emitChanges) => {
+    emitChanges = cb;
+    return () => {};
+  });
+  vault.saveNote.mockResolvedValue(undefined);
+  const api = createTauriCoreApi();
+  await api.setVaultPath('/a');
+  const listenerA = vi.fn();
+  const listenerB = vi.fn();
+  const unsubA = api.onVaultFileChanges(listenerA);
+  const unsubB = api.onVaultFileChanges(listenerB);
+  await Promise.resolve();
+  expect(vault.watchVault).toHaveBeenCalledTimes(1);
+
+  await api.writeFile('note.md', 'updated');
+  emitChanges!([
+    { path: 'note.md', type: 'modify', isDirectory: false },
+    { path: 'other.md', type: 'modify', isDirectory: false },
+  ]);
+  expect(listenerA).toHaveBeenCalledWith([{ path: 'other.md', type: 'modify', isDirectory: false }]);
+  expect(listenerB).toHaveBeenCalledWith([{ path: 'other.md', type: 'modify', isDirectory: false }]);
+
+  unsubA();
+  unsubB();
+});

@@ -121,3 +121,25 @@ it('bounds concurrent vault reads while preserving all indexed documents', async
     expect(peak).toBeLessThanOrEqual(4);
   } finally { core.readFile.mockImplementation(original!); }
 });
+
+it('counts long graph chains without recursion and skips back edges through active ancestors', async () => {
+  const size = 12000;
+  core.getFileTree.mockResolvedValueOnce(Array.from({ length: size }, (_, i) =>
+    ({ path: i + '.md', name: i + '.md', isDirectory: false })));
+  const original = core.readFile.getMockImplementation();
+  core.readFile.mockImplementation(async path => '[[' + ((parseInt(path) + 1) % size) + ']]');
+  try {
+    const graph = await createTauriPreviewApi().getGraphData();
+    expect(graph.nodes[0].connections).toBe(size);
+    expect(graph.nodes.at(-1)?.connections).toBe(1);
+  } finally { core.readFile.mockImplementation(original!); }
+});
+
+it('keeps the Markdown index warm when a Canvas viewport is saved', async () => {
+  core.getFileTree.mockClear();
+  const api = createTauriPreviewApi();
+  await api.getBacklinks('B.md');
+  await api.writeFile('board.canvas', '{}');
+  await api.getAllTags();
+  expect(core.getFileTree).toHaveBeenCalledTimes(1);
+});

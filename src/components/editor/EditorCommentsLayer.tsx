@@ -171,8 +171,10 @@ const ActiveEditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
     return () => observer.disconnect();
   }, [targetScrollEl, isReadMode, comments, pendingComment, activeCommentId, layoutTick]);
 
+  const hasRenderableComments = comments.length > 0 || Boolean(pendingComment);
+
   useEffect(() => {
-    if (!targetScrollEl) return;
+    if (!targetScrollEl || !hasRenderableComments) return;
 
     let frame = 0;
     const handleUpdate = () => {
@@ -212,7 +214,7 @@ const ActiveEditorCommentsLayer: React.FC<EditorCommentsLayerProps> = ({
       ro?.disconnect();
       mutationObserver?.disconnect();
     };
-  }, [targetScrollEl, view, isReadMode]);
+  }, [targetScrollEl, view, isReadMode, hasRenderableComments]);
 
   // If an active comment is selected, open its popover in compact mode
   useEffect(() => {

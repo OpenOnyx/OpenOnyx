@@ -130,6 +130,7 @@ function splitOversizedBlock(lines: string[], startLine: number, maxChars: numbe
 
 /** Split Markdown into source-faithful passages while retaining exact line ranges. */
 export function chunkMarkdown(path: string, content: string, maxChars = 1100): Passage[] {
+  const title = noteTitle(path);
   const lines = content.replace(/\r\n?/g, "\n").split("\n");
   const passages: Passage[] = [];
   let heading: string | null = null;
@@ -151,7 +152,7 @@ export function chunkMarkdown(path: string, content: string, maxChars = 1100): P
       if (!excerpt) continue;
       passages.push({
         path,
-        title: noteTitle(path),
+        title,
         heading,
         startLine: part.startLine,
         endLine: part.startLine + part.lines.length - 1,
@@ -183,6 +184,23 @@ export function chunkMarkdown(path: string, content: string, maxChars = 1100): P
   return passages;
 }
 
+// Keep parsed passages only for the lifetime of their source objects. A caller
+// may edit a document in place, or change its semantic score between queries.
+const parsedNotes = new WeakMap<VaultRagDocument, {
+  path: string;
+  content: string;
+  passages: Passage[];
+}>();
+
+function passagesFor(document: VaultRagDocument) {
+  const { path, content } = document;
+  const prior = parsedNotes.get(document);
+  if (prior && prior.path === path && prior.content === content) return prior.passages;
+  const passages = chunkMarkdown(path, content);
+  parsedNotes.set(document, { path, content, passages });
+  return passages;
+}
+
 /** Rank exact passages using lexical coverage plus the note-level semantic score. */
 export function rankVaultPassages(
   question: string,
@@ -202,27 +220,47 @@ export function rankVaultPassages(
     .map((term) => term.toLowerCase());
   const isExactLookup = exactTerms.length > 0;
 
-  const ranked = documents.flatMap((document) => {
-    return chunkMarkdown(document.path, document.content).map((passage) => {
-      const body = `${passage.title} ${passage.heading || ""} ${passage.excerpt}`.toLowerCase();
-      const exactMatch = exactTerms.some((term) => body.includes(term));
-      const bodyTokens = tokens(body);
-      const bodyCounts = new Map<string, number>();
-      bodyTokens.forEach((token) => bodyCounts.set(token, (bodyCounts.get(token) || 0) + 1));
-      const matched = queryTokens.filter((token) => bodyCounts.has(token));
-      const coverage = queryTokens.length > 0 ? matched.length / queryTokens.length : 0;
-      const frequency = matched.reduce((sum, token) => sum + Math.min(bodyCounts.get(token) || 0, 3), 0);
+  // Query tokens contain only Unicode letters and numbers. Check boundaries
+  // only at substring hits instead of building a vocabulary for every passage.
+  const before = /[\p{L}\p{N}]$/u;
+  const after = /^[\p{L}\p{N}]/u;
+  const ranked: { passage: Passage; score: number; lexicalMatch: boolean; exactMatch: boolean }[] = [];
+  for (const document of documents) {
+    const semantic = Math.max(0, document.semanticScore || 0);
+    const title = noteTitle(document.path);
+    const exactTitleBonus = normalizedQuestion && tokens(title).join(" ") === normalizedQuestion ? 0.8 : 0;
+    for (const passage of passagesFor(document)) {
+      const titleHeading = `${title} ${passage.heading || ""}`.toLowerCase();
+      const body = titleHeading + " " + passage.excerpt.toLowerCase();
+      const exactMatch = exactTerms.some(term => body.includes(term));
+      if (isExactLookup && !exactMatch) continue;
+      let matched = 0;
+      let frequency = 0;
+      let titleHits = 0;
+      for (const token of queryTokens) {
+        let count = 0;
+        let offset = body.indexOf(token);
+        while (offset !== -1) {
+          const end = offset + token.length;
+          if (!before.test(body.slice(Math.max(0, offset - 2), offset)) &&
+              !after.test(body.slice(end, end + 2)) && ++count === 3) break;
+          offset = body.indexOf(token, end);
+        }
+        if (count) {
+          matched++;
+          frequency += count;
+          if (titleHeading.includes(token)) titleHits++;
+        }
+      }
+      const coverage = queryTokens.length > 0 ? matched / queryTokens.length : 0;
       const phraseBonus = normalizedQuestion.length > 3 && body.includes(normalizedQuestion) ? 0.35 : 0;
-      const titleHeading = `${passage.title} ${passage.heading || ""}`.toLowerCase();
-      const titleBonus = matched.filter((token) => titleHeading.includes(token)).length * 0.12;
-      const normalizedTitle = tokens(passage.title).join(" ");
-      const exactTitleBonus = normalizedQuestion && normalizedTitle === normalizedQuestion ? 0.8 : 0;
-      const semantic = Math.max(0, document.semanticScore || 0);
-      const exactLookupBonus = exactMatch ? 3 : 0;
-      const score = coverage * 0.55 + Math.min(frequency * 0.04, 0.2) + phraseBonus + titleBonus + exactTitleBonus + semantic * 0.35 + exactLookupBonus;
-      return { passage, score, lexicalMatch: matched.length > 0, exactMatch };
-    });
-  });
+      const score = coverage * 0.55 + Math.min(frequency * 0.04, 0.2) + phraseBonus + titleHits * 0.12 +
+        exactTitleBonus + semantic * 0.35 + (exactMatch ? 3 : 0);
+      if (matched || diversify || score >= 0.12) {
+        ranked.push({ passage, score, lexicalMatch: matched > 0, exactMatch });
+      }
+    }
+  }
   const hasLexicalMatches = ranked.some((entry) => entry.lexicalMatch);
 
   const sorted = ranked

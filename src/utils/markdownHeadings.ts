@@ -5,6 +5,10 @@ export interface MarkdownHeading {
 }
 
 export function headingAtLine(headings: readonly MarkdownHeading[], line: number): MarkdownHeading | null {
+  return headings[headingIndexAtLine(headings, line)] ?? null;
+}
+
+export function headingIndexAtLine(headings: readonly MarkdownHeading[], line: number): number {
   let low = 0;
   let high = headings.length;
   while (low < high) {
@@ -12,7 +16,7 @@ export function headingAtLine(headings: readonly MarkdownHeading[], line: number
     if (headings[mid].line <= line) low = mid + 1;
     else high = mid;
   }
-  return low === 0 ? null : headings[low - 1];
+  return low - 1;
 }
 
 export function extractMarkdownHeadings(content: string): MarkdownHeading[] {

@@ -12,10 +12,14 @@
 
 import { positionAdjacentPopover, positionSelectionPopover } from "../../utils/selectionPopover";
 import { extractMarkdownHeadings } from "../../utils/markdownHeadings";
-import { createEditorScrollTracker } from "../../utils/editorScroll";
+import { NoteSnapshot } from "../../utils/boundedTextCache";
+import { attachNoteWheel } from "../../utils/noteWheel";
+import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
+import { createEditorScrollTracker, restoreEditorScroll } from "../../utils/editorScroll";
+import { caretMotion } from "../../editor/caretMotion";
 import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
 import { FormattingToolbar } from "../layout/FormattingToolbar";
-import React, { useEffect, useRef, useCallback, useState, useMemo } from "react";
+import React, { useEffect, useRef, useCallback, useState, useMemo, useDeferredValue } from "react";
 import { createPortal } from "react-dom";
 import { X, Lightbulb, BookOpen, Pen, RefreshCw, Sparkles, ZoomIn, ZoomOut, RotateCcw, MessageSquare } from "lucide-react";
 import {
@@ -44,6 +48,7 @@ import { cleanInlineAIResponse } from "../../utils/inline-ai-response";
 import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection, type Range as CMRange, type Text } from "@codemirror/state";
 import {
   EditorView,
+  drawSelection,
   keymap,
   lineNumbers,
   ViewUpdate,
@@ -91,7 +96,7 @@ import {
   setAvailableNotes,
 } from "../../utils/linkAutocomplete";
 import { headingFold, foldTheme } from "../../utils/headingFold";
-import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
+import { formatShortImageSrc, resolveVaultImageSrc } from "../../utils/resolveImageSrc";
 import { getWarmedImageSize, recordWarmedImageSize, warmNoteImages } from "../../utils/mediaWarmup";
 import { vimCompartment, toggleVimMode } from "../../editor/vimExtension";
 import { type LinkType } from "../ai/SuggestionBanner";
@@ -297,6 +302,7 @@ interface EditorProps {
   ) => void;
   onTabSelect: (id: string) => void;
   onTabClose: (id: string) => void;
+  onLocalDocumentChange?: (content: NoteSnapshot, isUserEdit: true, path: string) => void;
   onContentChange: (content: string, isUserEdit?: boolean, path?: string) => void;
   onViewModeChange: (mode: ViewMode) => void;
   onLinkClick: (linkName: string, heading?: string) => void;
@@ -352,10 +358,11 @@ function getEditorSettingsExtensions(settings?: AppSettings) {
         overflowX: settings?.wordWrap === false ? "auto" : "hidden",
       },
       ".cm-line": {
-        boxShadow:
+        boxShadow: "none",
+        borderInlineStart:
           settings?.indentationGuides === false
             ? "none"
-            : "inset 1px 0 var(--indentation-guide-color, var(--border-subtle))",
+            : "1px solid var(--indentation-guide-color, var(--border-subtle))",
       },
     }),
   ];
@@ -424,6 +431,7 @@ const handleBackspace = (view: EditorView): boolean => {
     const pos = range.head;
     const line = state.doc.lineAt(pos);
 
+    if (!line.text.includes("![")) return range;
     const regex = new RegExp(MARKDOWN_IMAGE_GLOBAL_REGEX.source, "g");
     let match: RegExpExecArray | null;
     while ((match = regex.exec(line.text)) !== null) {
@@ -465,6 +473,7 @@ const handleDelete = (view: EditorView): boolean => {
     const pos = range.head;
     const line = state.doc.lineAt(pos);
 
+    if (!line.text.includes("![")) return range;
     const regex = new RegExp(MARKDOWN_IMAGE_GLOBAL_REGEX.source, "g");
     let match: RegExpExecArray | null;
     while ((match = regex.exec(line.text)) !== null) {
@@ -517,6 +526,83 @@ function getEditorBehaviorExtensions(settings?: AppSettings) {
   ];
 }
 
+// Plain typing within a paragraph cannot change Markdown syntax. Map existing
+// decorations through the edit, including all later links and atomic widgets.
+const plainEdits = new WeakMap<ViewUpdate, boolean>();
+function isPlainParagraphEdit(update: ViewUpdate): boolean {
+  const cached = plainEdits.get(update);
+  if (cached !== undefined) return cached;
+  const { startState, state } = update;
+  // viewportChanged also fires when an edit shifts the end offset by one.
+  // Only a newly exposed range needs fresh decorations.
+  if (update.viewportMoved || !update.docChanged || startState.selection.ranges.length !== 1 ||
+      state.selection.ranges.length !== 1 || !startState.selection.main.empty || !state.selection.main.empty) return false;
+  const before = startState.doc.lineAt(startState.selection.main.head);
+  const after = state.doc.lineAt(state.selection.main.head);
+  const plain = /^(?!\d+\. )[\p{L}\p{N}][\p{L}\p{N} .,;:!?'’]*$/u;
+  let safe = before.from === after.from && before.number === after.number;
+  if (safe) {
+    const plainLine = plain.test(before.text) && plain.test(after.text);
+    // Formatting later in a paragraph is unaffected by edits in the plain
+    // prefix. Stop before the last space preceding syntax, so URL schemes,
+    // tags, list markers and delimiters still take the full parsing path.
+    const prefixEnd = (text: string) => {
+      if (text.includes("|")) return -1;
+      const prefix = /^\p{L}[\p{L}\p{N} .,;!?'’]*/u.exec(text)?.[0];
+      return prefix?.lastIndexOf(" ") ?? -1;
+    };
+    const beforeEnd = plainLine ? before.to : before.from + prefixEnd(before.text);
+    const afterEnd = plainLine ? after.to : after.from + prefixEnd(after.text);
+    update.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+      if (fromA <= before.from || fromB <= after.from || toA > before.to || toB > after.to) {
+        safe = false;
+      } else if (toA > beforeEnd || toB > afterEnd) {
+        const tail = plainTailStart(before.text);
+        if (tail < 0 || fromA < before.from + tail || fromB < after.from + tail ||
+            plainTailStart(after.text) !== tail) {
+          const run = plainRunStart(before.text, fromA - before.from, toA - before.from);
+          if (run < 0 || plainRunStart(after.text, fromB - after.from, toB - after.from) !== run) safe = false;
+        }
+      }
+    });
+  }
+  plainEdits.set(update, safe);
+  return safe;
+}
+
+// Keep a few screens of decorations. Otherwise scrolling through a long note
+// makes subsequent cache invalidation proportional to every line ever seen.
+const MAX_CACHED_LINES = 512;
+class DecorationLineCache<K, V> extends Map<K, V> {
+  set(key: K, value: V): this {
+    if (this.size >= MAX_CACHED_LINES) this.delete(this.keys().next().value!);
+    return super.set(key, value);
+  }
+}
+
+function invalidateLineCacheFromChanges(
+  cache: Map<any, any>,
+  update: ViewUpdate,
+  parseLine?: (key: any) => number,
+) {
+  let minFrom = Infinity;
+  update.changes.iterChangedRanges((fromA) => {
+    if (fromA < minFrom) minFrom = fromA;
+  });
+  if (!Number.isFinite(minFrom)) return;
+  const maxPos = update.startState.doc.length;
+  const dirtyFromLine = Math.max(
+    1,
+    update.startState.doc.lineAt(Math.min(minFrom, maxPos)).number - 1,
+  );
+  for (const key of cache.keys()) {
+    const lineNum = parseLine ? parseLine(key) : Number(key);
+    if (lineNum >= dirtyFromLine) {
+      cache.delete(key);
+    }
+  }
+}
+
 /**
  * CodeMirror plugin to highlight [[wiki-links]] in the editor.
  * Creates decorations for text matching the [[...]] pattern.
@@ -525,12 +611,21 @@ function wikiLinkPlugin(onLinkClick: (name: string) => void) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private lineCache = new DecorationLineCache<number, any[]>();
 
       constructor(view: EditorView) {
         this.decorations = this.buildDecorations(view);
       }
 
       update(update: ViewUpdate) {
+        if (update.docChanged) {
+          if (isPlainParagraphEdit(update)) {
+            this.lineCache.clear();
+            this.decorations = this.decorations.map(update.changes);
+            return;
+          }
+          invalidateLineCacheFromChanges(this.lineCache, update);
+        }
         if (update.docChanged || update.viewportChanged) {
           this.decorations = this.buildDecorations(update.view);
         }
@@ -545,26 +640,34 @@ function wikiLinkPlugin(onLinkClick: (name: string) => void) {
           const endLine = doc.lineAt(to).number;
 
           for (let i = startLine; i <= endLine; i++) {
-            const line = doc.line(i);
-            const regex = /\[\[([^\]]+)\]\]/g;
-            let match;
+            let cached = this.lineCache.get(i);
+            if (!cached) {
+              cached = [];
+              const line = doc.line(i);
+              if (line.text.includes("[[")) {
+                const regex = /\[\[([^\]]+)\]\]/g;
+                let match;
 
-            while ((match = regex.exec(line.text)) !== null) {
-              const fromPos = line.from + match.index;
-              const toPos = fromPos + match[0].length;
+                while ((match = regex.exec(line.text)) !== null) {
+                  const fromPos = line.from + match.index;
+                  const toPos = fromPos + match[0].length;
 
-              if (fromPos < toPos) {
-                decorations.push(
-                  Decoration.mark({
-                    class: "cm-wikilink",
-                    attributes: {
-                      "data-link": match[1],
-                      title: `Open: ${match[1]}`,
-                    },
-                  }).range(fromPos, toPos),
-                );
+                  if (fromPos < toPos) {
+                    cached.push(
+                      Decoration.mark({
+                        class: "cm-wikilink",
+                        attributes: {
+                          "data-link": match[1],
+                          "data-tooltip": `Open: ${match[1]}`,
+                        },
+                      }).range(fromPos, toPos),
+                    );
+                  }
+                }
               }
+              this.lineCache.set(i, cached);
             }
+            for (let k = 0; k < cached.length; k++) decorations.push(cached[k]);
           }
         }
 
@@ -602,12 +705,21 @@ function tagPlugin() {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private lineCache = new DecorationLineCache<number, any[]>();
 
       constructor(view: EditorView) {
         this.decorations = this.buildDecorations(view);
       }
 
       update(update: ViewUpdate) {
+        if (update.docChanged) {
+          if (isPlainParagraphEdit(update)) {
+            this.lineCache.clear();
+            this.decorations = this.decorations.map(update.changes);
+            return;
+          }
+          invalidateLineCacheFromChanges(this.lineCache, update);
+        }
         if (update.docChanged || update.viewportChanged) {
           this.decorations = this.buildDecorations(update.view);
         }
@@ -622,28 +734,36 @@ function tagPlugin() {
           const endLine = doc.lineAt(to).number;
 
           for (let i = startLine; i <= endLine; i++) {
-            const line = doc.line(i);
-            const regex = /(?:^|\s)(#[a-zA-Z][a-zA-Z0-9_-]*)/g;
-            let match;
+            let cached = this.lineCache.get(i);
+            if (!cached) {
+              cached = [];
+              const line = doc.line(i);
+              if (line.text.includes("#")) {
+                const regex = /(?:^|\s)(#[a-zA-Z][a-zA-Z0-9_-]*)/g;
+                let match;
 
-            while ((match = regex.exec(line.text)) !== null) {
-              const tag = match[1];
-              // Skip hex color codes (e.g. #ef4444) from tag decorators
-              const hexColorRegex = /^#[a-fA-F0-9]{3,4}$|^#[a-fA-F0-9]{6}$|^#[a-fA-F0-9]{8}$/;
-              if (hexColorRegex.test(tag)) {
-                continue;
+                while ((match = regex.exec(line.text)) !== null) {
+                  const tag = match[1];
+                  // Skip hex color codes (e.g. #ef4444) from tag decorators
+                  const hexColorRegex = /^#[a-fA-F0-9]{3,4}$|^#[a-fA-F0-9]{6}$|^#[a-fA-F0-9]{8}$/;
+                  if (hexColorRegex.test(tag)) {
+                    continue;
+                  }
+
+                  const tagStart =
+                    line.from + match.index + (match[0].startsWith(" ") ? 1 : 0);
+                  const tagEnd = tagStart + match[1].length;
+
+                  if (tagStart < tagEnd) {
+                    cached.push(
+                      Decoration.mark({ class: "cm-tag-mark" }).range(tagStart, tagEnd),
+                    );
+                  }
+                }
               }
-
-              const tagStart =
-                line.from + match.index + (match[0].startsWith(" ") ? 1 : 0);
-              const tagEnd = tagStart + match[1].length;
-
-              if (tagStart < tagEnd) {
-                decorations.push(
-                  Decoration.mark({ class: "cm-tag-mark" }).range(tagStart, tagEnd),
-                );
-              }
+              this.lineCache.set(i, cached);
             }
+            for (let k = 0; k < cached.length; k++) decorations.push(cached[k]);
           }
         }
 
@@ -670,9 +790,11 @@ interface MarkdownImageMatch {
 }
 
 const MARKDOWN_IMAGE_GLOBAL_REGEX =
-  /!\[([^\]]*)\]\((<[^>]+>|[^)\s"]+)(?:\s+"([^"]*)")?\)|!\[\[([^\n\]|]+)(?:\|([^\n\]]+))?\]\]/g;
+  /!\[([^\]]*)\]\((<[^>\n]+>|[^)\n"]+?)(?:\s+"([^"\n]*)")?\)|!\[\[([^\n\]|]+)(?:\|([^\n\]]+))?\]\]/g;
 const MARKDOWN_IMAGE_SINGLE_REGEX =
-  /^!\[([^\]]*)\]\((<[^>]+>|[^)\s"]+)(?:\s+"([^"]*)")?\)$/;
+  /^!\[([^\]]*)\]\((<[^>\n]+>|[^)\n"]+?)(?:\s+"([^"\n]*)")?\)$/;
+const WIKI_IMAGE_SINGLE_REGEX =
+  /^!\[\[([^\n\]|]+)(?:\|([^\n\]]+))?\]\]$/;
 
 function parseImageMeta(title?: string): {
   width?: number;
@@ -834,9 +956,7 @@ class MarkdownImageWidget extends WidgetType {
       this.image.width === other.image.width &&
       this.image.crop === other.image.crop &&
       this.image.offsetX === other.image.offsetX &&
-      this.image.offsetY === other.image.offsetY &&
-      this.image.from === other.image.from &&
-      this.image.to === other.image.to
+      this.image.offsetY === other.image.offsetY
     );
   }
 
@@ -852,8 +972,6 @@ class MarkdownImageWidget extends WidgetType {
     const root = document.createElement("div");
     root.className = "cm-image-widget";
     root.setAttribute("contenteditable", "false");
-    root.dataset.from = String(this.image.from);
-    root.dataset.to = String(this.image.to);
     if (this.image.width) {
       root.dataset.width = String(this.image.width);
     }
@@ -876,27 +994,30 @@ class MarkdownImageWidget extends WidgetType {
     const img = document.createElement("img");
     img.className = "cm-image-widget-image";
     img.loading = "eager";
-    img.decoding = "async";
     const resolvedSrc = resolveVaultImageSrc(this.image.src);
     const warmedSize = getWarmedImageSize(resolvedSrc);
+    img.decoding = warmedSize ? "sync" : "async";
     if (warmedSize) {
       img.width = warmedSize.width;
       img.height = warmedSize.height;
     }
     img.src = resolvedSrc;
     img.alt = this.image.alt || "Image";
+    if (img.complete && img.naturalWidth && img.naturalHeight) {
+      img.decoding = "sync";
+      recordWarmedImageSize(resolvedSrc, img.naturalWidth, img.naturalHeight);
+    }
 
     const widthLabel = document.createElement("span");
     widthLabel.className = "cm-image-widget-width";
-    widthLabel.textContent = this.image.width
-      ? `${Math.round(this.image.width)}px`
-      : warmedSize
-        ? `${warmedSize.width}px`
-        : "auto";
+    const knownWidth = this.image.width
+      ? Math.round(this.image.width)
+      : warmedSize?.width || (img.complete && img.naturalWidth ? img.naturalWidth : 0);
+    widthLabel.textContent = knownWidth ? `${knownWidth}px` : "auto";
 
     let observesSize = false;
-    let lastMeasuredWidth = warmedSize ? img.getBoundingClientRect().width : 0;
-    let lastMeasuredHeight = warmedSize ? img.getBoundingClientRect().height : 0;
+    let lastMeasuredWidth = warmedSize ? Math.round(this.image.width ?? warmedSize.width) : 0;
+    let lastMeasuredHeight = warmedSize ? warmedSize.height : 0;
     img.addEventListener("load", () => {
       if (img.naturalWidth && img.naturalHeight) {
         recordWarmedImageSize(resolvedSrc, img.naturalWidth, img.naturalHeight);
@@ -904,13 +1025,23 @@ class MarkdownImageWidget extends WidgetType {
       if (!this.image.width && widthLabel && img.naturalWidth) {
         widthLabel.textContent = `${img.naturalWidth}px`;
       }
-      if (!observesSize) {
+      if (!observesSize && !warmedSize) {
         const view = this.view || EditorView.findFromDOM(root.closest(".cm-editor") || root);
         try { view?.requestMeasure(); } catch { }
       }
-    });
+    }, { once: true });
     applyWidgetImageStyles(img, this.image);
     stage.appendChild(img);
+
+    const leftResizeStrip = document.createElement("span");
+    leftResizeStrip.className = "cm-image-widget-resize-edge cm-image-widget-resize-edge-left";
+    leftResizeStrip.setAttribute("aria-hidden", "true");
+    stage.appendChild(leftResizeStrip);
+
+    const rightResizeStrip = document.createElement("span");
+    rightResizeStrip.className = "cm-image-widget-resize-edge cm-image-widget-resize-edge-right";
+    rightResizeStrip.setAttribute("aria-hidden", "true");
+    stage.appendChild(rightResizeStrip);
 
     const resizeHandle = document.createElement("button");
     resizeHandle.className = "cm-image-widget-resize";
@@ -923,13 +1054,15 @@ class MarkdownImageWidget extends WidgetType {
     try {
       const ro = new ResizeObserver((entries) => {
         const rect = entries[0]?.contentRect;
-        if (rect && rect.width === lastMeasuredWidth && rect.height === lastMeasuredHeight) {
+        if (!rect) return;
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        if (w <= 0 || h <= 0) return;
+        if (w === lastMeasuredWidth && h === lastMeasuredHeight) {
           return;
         }
-        if (rect) {
-          lastMeasuredWidth = rect.width;
-          lastMeasuredHeight = rect.height;
-        }
+        lastMeasuredWidth = w;
+        lastMeasuredHeight = h;
         const view = this.view || EditorView.findFromDOM(root.closest(".cm-editor") || root);
         try { view?.requestMeasure(); } catch { }
       });
@@ -947,6 +1080,12 @@ class MarkdownImageWidget extends WidgetType {
       metaRow.style.maxWidth = "100%";
       metaRow.style.width = "auto";
     }
+
+    const srcLabel = document.createElement("span");
+    srcLabel.className = "cm-image-widget-src";
+    srcLabel.textContent = formatShortImageSrc(this.image.src);
+    srcLabel.title = this.image.src;
+    metaRow.appendChild(srcLabel);
 
     metaRow.appendChild(widthLabel);
 
@@ -1009,6 +1148,8 @@ const imageDecorationField = StateField.define<DecorationSet>({
     const added = mergedLines.flatMap(({ first, last }) => imageDecorationsForLines(doc, first, last));
     added.sort((a, b) => a.from - b.from);
     return decorations.map(transaction.changes).update({
+      filterFrom: affected[0].from,
+      filterTo: affected[affected.length - 1].to,
       filter: (from, to) => !affected.some(range => from <= range.to && to >= range.from),
       add: added,
     });
@@ -1022,7 +1163,7 @@ function warmEditorImages(view: EditorView): () => void {
   );
   let offscreenSources = 0;
   view.state.field(imageDecorationField).between(view.viewport.to, view.state.doc.length, (_from, _to, decoration) => {
-    if (offscreenSources >= 2) return;
+    if (offscreenSources >= 2) return false;
     const widget = decoration.spec.widget;
     if (widget instanceof MarkdownImageWidget) {
       sources.push(resolveVaultImageSrc(widget.imageSrc));
@@ -1272,33 +1413,6 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
           view.dispatch({ changes: { from: range.from, to: range.to, insert: replacement } });
         },
 
-        mousemove: (e: MouseEvent) => {
-          const target = e.target as HTMLElement;
-          const widget = target.closest(
-            ".cm-image-widget",
-          ) as HTMLElement | null;
-          if (!widget) return;
-          const imageEl = widget.querySelector(
-            ".cm-image-widget-image",
-          ) as HTMLImageElement | null;
-          if (!imageEl) return;
-          const rect = imageEl.getBoundingClientRect();
-          const edgeThreshold = 10;
-          const nearLeft = Math.abs(e.clientX - rect.left) <= edgeThreshold;
-          const nearRight = Math.abs(rect.right - e.clientX) <= edgeThreshold;
-          imageEl.style.cursor = nearLeft || nearRight ? "ew-resize" : "grab";
-        },
-
-        mouseleave: (e: MouseEvent) => {
-          const target = e.target as HTMLElement;
-          const imageEl = target
-            .closest(".cm-image-widget")
-            ?.querySelector(
-              ".cm-image-widget-image",
-            ) as HTMLImageElement | null;
-          if (imageEl) imageEl.style.cursor = "grab";
-        },
-
         click: (e: MouseEvent) => {
           const target = e.target as HTMLElement;
           if (target.closest(".cm-image-widget")) {
@@ -1388,18 +1502,20 @@ class InlineTextWidget extends WidgetType {
   constructor(
     private readonly text: string,
     private readonly className: string,
+    private readonly title?: string,
   ) {
     super();
   }
 
   eq(other: InlineTextWidget): boolean {
-    return this.text === other.text && this.className === other.className;
+    return this.text === other.text && this.className === other.className && this.title === other.title;
   }
 
   toDOM(): HTMLElement {
     const span = document.createElement("span");
     span.className = this.className;
     span.textContent = this.text;
+    if (this.title) span.title = this.title;
     return span;
   }
 }
@@ -2156,14 +2272,14 @@ function applyTableAction(view: EditorView, action: TableAction, lineNumber: num
   view.focus();
 }
 
-function hideMarkdownSyntax(decorations: any[], from: number, to: number) {
-  if (to <= from) return;
-  decorations.push(
-    Decoration.replace({
-      widget: new EmptyInlineWidget(),
-      inclusive: false,
-    }).range(from, to),
-  );
+const hiddenSyntax = Decoration.replace({ widget: new EmptyInlineWidget(), inclusive: false });
+const inactiveParagraph = Decoration.line({
+  attributes: { class: "cm-live-paragraph-line cm-live-inactive-paragraph" },
+});
+const activeParagraph = Decoration.line({ attributes: { class: "cm-live-paragraph-line" } });
+
+function hideMarkdownSyntax(decorations: CMRange<Decoration>[], from: number, to: number) {
+  if (to > from) decorations.push(hiddenSyntax.range(from, to));
 }
 
 function replaceMarkdownSyntax(
@@ -2205,108 +2321,197 @@ function addInlineRange(
   hideMarkdownSyntax(decorations, contentTo, closeTo);
 }
 
+function maskImageAndLongUrls(
+  lineText: string,
+  lineFrom: number,
+  selection: EditorSelection,
+  shortUrlRanges: Array<{ from: number; to: number; label: string; raw: string }>,
+): string {
+  // Replace inline image targets and data URIs with spaces of equal length so
+  // inline regexes never backtrack over base64 or long CDN URLs while keeping
+  // character indices exact.
+  if (
+    lineText.length <= 240 &&
+    !lineText.includes("![") &&
+    !lineText.includes("data:image/") &&
+    !lineText.includes("http://") &&
+    !lineText.includes("https://")
+  ) {
+    return lineText;
+  }
+  const chars = lineText.split("");
+  const cursorInside = (from: number, to: number) =>
+    selection.ranges.some((r) => r.from <= to && r.to >= from);
+
+  if (lineText.includes("![")) {
+    const imgRegex = new RegExp(MARKDOWN_IMAGE_GLOBAL_REGEX.source, "g");
+    let m: RegExpExecArray | null;
+    while ((m = imgRegex.exec(lineText)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      for (let i = start; i < end; i++) chars[i] = " ";
+    }
+  }
+
+  const longUrlRegex = /data:image\/[a-z0-9.+;=-]+,[^\s"')>]+|https?:\/\/[^\s"')>]{56,}/gi;
+  let u: RegExpExecArray | null;
+  while ((u = longUrlRegex.exec(lineText)) !== null) {
+    const start = u.index;
+    const end = start + u[0].length;
+    if (chars[start] === " ") continue;
+    const isMdLinkTarget =
+      start >= 2 && /\[[^\]\n]+\]\($/.test(lineText.slice(Math.max(0, start - 256), start));
+    if (isMdLinkTarget) continue;
+    for (let i = start; i < end; i++) chars[i] = " ";
+    const absFrom = lineFrom + start;
+    const absTo = lineFrom + end;
+    if (!cursorInside(absFrom, absTo)) {
+      shortUrlRanges.push({
+        from: absFrom,
+        to: absTo,
+        label: formatShortImageSrc(u[0]),
+        raw: u[0],
+      });
+    }
+  }
+
+  return chars.join("");
+}
+
 function addInactiveInlinePreviewDecorations(
   decorations: any[],
   lineFrom: number,
-  lineText: string,
+  rawLineText: string,
+  selection: EditorSelection,
 ) {
-  const inlineCodeRegex = /(`)([^`\n]+)(`)/g;
+  const shortUrlRanges: Array<{ from: number; to: number; label: string; raw: string }> = [];
+  const lineText = maskImageAndLongUrls(rawLineText, lineFrom, selection, shortUrlRanges);
+  for (const shortUrl of shortUrlRanges) {
+    decorations.push(
+      Decoration.replace({
+        widget: new InlineTextWidget(shortUrl.label, "cm-live-short-url", shortUrl.raw),
+      }).range(shortUrl.from, shortUrl.to),
+    );
+  }
+  if (lineText.trim().length === 0) return;
+
+  const hasTick = lineText.includes("`");
+  const hasStarOrUnderscore = lineText.includes("*") || lineText.includes("_");
+  const hasTilde = lineText.includes("~");
+  const hasEquals = lineText.includes("=");
+  const hasBracket = lineText.includes("[");
+
   let match: RegExpExecArray | null;
-  while ((match = inlineCodeRegex.exec(lineText)) !== null) {
-    addInlineRange(decorations, lineFrom, match, { open: 1, content: 2, close: 3 }, "cm-live-code");
-  }
-
-  const strongRegex = /(\*\*|__)(?=\S)(.+?\S)(\1)/g;
-  while ((match = strongRegex.exec(lineText)) !== null) {
-    addInlineRange(decorations, lineFrom, match, { open: 1, content: 2, close: 3 }, "cm-live-strong");
-  }
-
-  const strikeRegex = /(~~)(?=\S)(.+?\S)(~~)/g;
-  while ((match = strikeRegex.exec(lineText)) !== null) {
-    addInlineRange(decorations, lineFrom, match, { open: 1, content: 2, close: 3 }, "cm-live-strike");
-  }
-
-  const highlightRegex = /(^|\s)(==)([^\s=](?:[^\n=]*?[^\s=])?)(==)(?=\s|[.,;:!?\x27\x22]|$)/g;
-  while ((match = highlightRegex.exec(lineText)) !== null) {
-    const prefix = match[1] || "";
-    const marker = match[2];
-    const content = match[3];
-    const openFrom = lineFrom + match.index + prefix.length;
-    const contentFrom = openFrom + marker.length;
-    const contentTo = contentFrom + content.length;
-    const closeTo = contentTo + marker.length;
-    if (contentFrom < contentTo) {
-      hideMarkdownSyntax(decorations, openFrom, contentFrom);
-      decorations.push(Decoration.mark({ class: "cm-live-highlight" }).range(contentFrom, contentTo));
-      hideMarkdownSyntax(decorations, contentTo, closeTo);
+  if (hasTick) {
+    const inlineCodeRegex = /(`)([^`\n]+)(`)/g;
+    while ((match = inlineCodeRegex.exec(lineText)) !== null) {
+      addInlineRange(decorations, lineFrom, match, { open: 1, content: 2, close: 3 }, "cm-live-code");
     }
   }
 
-  const emphasisRegex = /(^|[^\w*])(\*|_)(?=\S)([^*_]+?\S)(\2)(?!\w)/g;
-  while ((match = emphasisRegex.exec(lineText)) !== null) {
-    const prefix = match[1] || "";
-    const marker = match[2];
-    const content = match[3];
-    const openFrom = lineFrom + match.index + prefix.length;
-    const contentFrom = openFrom + marker.length;
-    const contentTo = contentFrom + content.length;
-    const closeTo = contentTo + marker.length;
-    if (contentFrom < contentTo) {
-      hideMarkdownSyntax(decorations, openFrom, contentFrom);
-      decorations.push(Decoration.mark({ class: "cm-live-emphasis" }).range(contentFrom, contentTo));
-      hideMarkdownSyntax(decorations, contentTo, closeTo);
+  if (hasStarOrUnderscore) {
+    const strongRegex = /(\*\*|__)(?=\S)(.+?\S)(\1)/g;
+    while ((match = strongRegex.exec(lineText)) !== null) {
+      addInlineRange(decorations, lineFrom, match, { open: 1, content: 2, close: 3 }, "cm-live-strong");
     }
   }
 
-  const markdownLinkRegex = /(!?)\[([^\]\n]+)\]\(([^)\n]+)\)/g;
-  while ((match = markdownLinkRegex.exec(lineText)) !== null) {
-    if (match[1] === "!") continue;
-    const fullFrom = lineFrom + match.index;
-    const labelFrom = fullFrom + 1;
-    const labelTo = labelFrom + match[2].length;
-    const fullTo = fullFrom + match[0].length;
-    if (labelFrom < labelTo) {
-      hideMarkdownSyntax(decorations, fullFrom, labelFrom);
-      decorations.push(
-        Decoration.mark({
-          class: "cm-live-link",
-          attributes: { title: match[3] },
-        }).range(labelFrom, labelTo),
-      );
-      hideMarkdownSyntax(decorations, labelTo, fullTo);
+  if (hasTilde) {
+    const strikeRegex = /(~~)(?=\S)(.+?\S)(~~)/g;
+    while ((match = strikeRegex.exec(lineText)) !== null) {
+      addInlineRange(decorations, lineFrom, match, { open: 1, content: 2, close: 3 }, "cm-live-strike");
     }
   }
 
-  const wikiLinkRegex = /\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]/g;
-  while ((match = wikiLinkRegex.exec(lineText)) !== null) {
-    const fullFrom = lineFrom + match.index;
-    const target = match[1];
-    const alias = match[2];
-    if (alias) {
-      const aliasFrom = fullFrom + 2 + target.length + 1;
-      const aliasTo = aliasFrom + alias.length;
-      if (aliasFrom < aliasTo) {
-        hideMarkdownSyntax(decorations, fullFrom, aliasFrom);
-        decorations.push(
-          Decoration.mark({
-            class: "cm-live-wikilink",
-            attributes: { "data-link": target, title: `Open: ${target}` },
-          }).range(aliasFrom, aliasTo),
-        );
-        hideMarkdownSyntax(decorations, aliasTo, fullFrom + match[0].length);
-      }
-    } else {
-      const contentFrom = fullFrom + 2;
-      const contentTo = contentFrom + target.length;
+  if (hasEquals) {
+    const highlightRegex = /(^|\s)(==)([^\s=](?:[^\n=]*?[^\s=])?)(==)(?=\s|[.,;:!?\x27\x22]|$)/g;
+    while ((match = highlightRegex.exec(lineText)) !== null) {
+      const prefix = match[1] || "";
+      const marker = match[2];
+      const content = match[3];
+      const openFrom = lineFrom + match.index + prefix.length;
+      const contentFrom = openFrom + marker.length;
+      const contentTo = contentFrom + content.length;
+      const closeTo = contentTo + marker.length;
       if (contentFrom < contentTo) {
-        hideMarkdownSyntax(decorations, fullFrom, contentFrom);
+        hideMarkdownSyntax(decorations, openFrom, contentFrom);
+        decorations.push(Decoration.mark({ class: "cm-live-highlight" }).range(contentFrom, contentTo));
+        hideMarkdownSyntax(decorations, contentTo, closeTo);
+      }
+    }
+  }
+
+  if (hasStarOrUnderscore) {
+    const emphasisRegex = /(^|[^\w*])(\*|_)(?=\S)([^*_]+?\S)(\2)(?!\w)/g;
+    while ((match = emphasisRegex.exec(lineText)) !== null) {
+      const prefix = match[1] || "";
+      const marker = match[2];
+      const content = match[3];
+      const openFrom = lineFrom + match.index + prefix.length;
+      const contentFrom = openFrom + marker.length;
+      const contentTo = contentFrom + content.length;
+      const closeTo = contentTo + marker.length;
+      if (contentFrom < contentTo) {
+        hideMarkdownSyntax(decorations, openFrom, contentFrom);
+        decorations.push(Decoration.mark({ class: "cm-live-emphasis" }).range(contentFrom, contentTo));
+        hideMarkdownSyntax(decorations, contentTo, closeTo);
+      }
+    }
+  }
+
+  if (hasBracket) {
+    const markdownLinkRegex = /(!?)\[([^\]\n]+)\]\(([^)\n]+)\)/g;
+    while ((match = markdownLinkRegex.exec(lineText)) !== null) {
+      if (match[1] === "!") continue;
+      const fullFrom = lineFrom + match.index;
+      const labelFrom = fullFrom + 1;
+      const labelTo = labelFrom + match[2].length;
+      const fullTo = fullFrom + match[0].length;
+      if (labelFrom < labelTo) {
+        hideMarkdownSyntax(decorations, fullFrom, labelFrom);
         decorations.push(
           Decoration.mark({
-            class: "cm-live-wikilink",
-            attributes: { "data-link": target, title: `Open: ${target}` },
-          }).range(contentFrom, contentTo),
+            class: "cm-live-link",
+            attributes: { "data-tooltip": match[3] },
+          }).range(labelFrom, labelTo),
         );
-        hideMarkdownSyntax(decorations, contentTo, fullFrom + match[0].length);
+        hideMarkdownSyntax(decorations, labelTo, fullTo);
+      }
+    }
+
+    if (lineText.includes("[[")) {
+      const wikiLinkRegex = /\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]/g;
+      while ((match = wikiLinkRegex.exec(lineText)) !== null) {
+        const fullFrom = lineFrom + match.index;
+        const target = match[1];
+        const alias = match[2];
+        if (alias) {
+          const aliasFrom = fullFrom + 2 + target.length + 1;
+          const aliasTo = aliasFrom + alias.length;
+          if (aliasFrom < aliasTo) {
+            hideMarkdownSyntax(decorations, fullFrom, aliasFrom);
+            decorations.push(
+              Decoration.mark({
+                class: "cm-live-wikilink",
+                attributes: { "data-link": target, "data-tooltip": `Open: ${target}` },
+              }).range(aliasFrom, aliasTo),
+            );
+            hideMarkdownSyntax(decorations, aliasTo, fullFrom + match[0].length);
+          }
+        } else {
+          const contentFrom = fullFrom + 2;
+          const contentTo = contentFrom + target.length;
+          if (contentFrom < contentTo) {
+            hideMarkdownSyntax(decorations, fullFrom, contentFrom);
+            decorations.push(
+              Decoration.mark({
+                class: "cm-live-wikilink",
+                attributes: { "data-link": target, "data-tooltip": `Open: ${target}` },
+              }).range(contentFrom, contentTo),
+            );
+            hideMarkdownSyntax(decorations, contentTo, fullFrom + match[0].length);
+          }
+        }
       }
     }
   }
@@ -2317,6 +2522,7 @@ function addInactiveInlineHTMLDecorations(
   lineFrom: number,
   lineText: string,
 ) {
+  if (!lineText.includes("<")) return;
   const htmlRegex = /(<([a-zA-Z]+)([^>]*)>)([\s\S]*?)(<\/\2>)/g;
   let match;
   while ((match = htmlRegex.exec(lineText)) !== null) {
@@ -2524,10 +2730,12 @@ function markdownLivePreviewPlugin() {
   const headingRegex = /^([ \t]*)(?:<[a-zA-Z]+[^>]*>)?(#{1,6})\s/;
   const codeFenceRegex = /^\s*```/;
 
-  return ViewPlugin.fromClass(
+  const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      atomicRanges: DecorationSet = Decoration.none;
       private dragging = false;
+      private lineCache = new DecorationLineCache<string, { decos: any[]; atoms: any[] }>();
       private readonly startDrag = (event: PointerEvent) => {
         if (event.button === 0) this.dragging = true;
       };
@@ -2538,39 +2746,61 @@ function markdownLivePreviewPlugin() {
       };
 
       constructor(private readonly view: EditorView) {
-        this.decorations = this.buildDecorations(view);
+        const built = this.buildDecorations(view);
+        this.decorations = built.decorations;
+        this.atomicRanges = built.atomicRanges;
         view.dom.addEventListener("pointerdown", this.startDrag);
         window.addEventListener("pointerup", this.endDrag);
         window.addEventListener("pointercancel", this.endDrag);
       }
 
       destroy() {
+        this.lineCache.clear();
         this.view.dom.removeEventListener("pointerdown", this.startDrag);
         window.removeEventListener("pointerup", this.endDrag);
         window.removeEventListener("pointercancel", this.endDrag);
       }
 
       update(update: ViewUpdate) {
+        const commentsChanged = update.transactions.some((tr) =>
+          tr.effects.some(
+            (e) =>
+              e.is(setCommentsEffect) ||
+              e.is(setPendingCommentEffect) ||
+              e.is(setActiveCommentEffect),
+          ),
+        );
+        if (commentsChanged) {
+          this.lineCache.clear();
+        } else if (update.docChanged) {
+          if (isPlainParagraphEdit(update)) {
+            this.lineCache.clear();
+            this.decorations = this.decorations.map(update.changes);
+            this.atomicRanges = this.atomicRanges.map(update.changes);
+            return;
+          }
+          invalidateLineCacheFromChanges(this.lineCache, update, (key: string) =>
+            Number(key.slice(0, key.indexOf(":"))),
+          );
+        }
         if (
           update.docChanged ||
           (update.selectionSet && !this.dragging) ||
           update.viewportChanged ||
+          commentsChanged ||
           update.transactions.some((tr) =>
-            tr.effects.some(
-              (e) =>
-                e.is(refreshLivePreviewAfterDrag) ||
-                e.is(setCommentsEffect) ||
-                e.is(setPendingCommentEffect) ||
-                e.is(setActiveCommentEffect),
-            ),
+            tr.effects.some((e) => e.is(refreshLivePreviewAfterDrag)),
           )
         ) {
-          this.decorations = this.buildDecorations(update.view);
+          const built = this.buildDecorations(update.view);
+          this.decorations = built.decorations;
+          this.atomicRanges = built.atomicRanges;
         }
       }
 
-      buildDecorations(view: EditorView): DecorationSet {
+      buildDecorations(view: EditorView): { decorations: DecorationSet; atomicRanges: DecorationSet } {
         const decorations: any[] = [];
+        const atomicList: any[] = [];
         const state = view.state;
         const doc = state.doc;
         const selection = state.selection;
@@ -2657,6 +2887,10 @@ function markdownLivePreviewPlugin() {
 
             if (line.text.includes("![")) {
               decorations.push(Decoration.line({ attributes: { class: "cm-live-image-line" } }).range(line.from));
+              const trimmedLine = line.text.trim();
+              if (MARKDOWN_IMAGE_SINGLE_REGEX.test(trimmedLine) || WIKI_IMAGE_SINGLE_REGEX.test(trimmedLine)) {
+                continue;
+              }
             }
 
             // Callout block detection
@@ -2773,7 +3007,11 @@ function markdownLivePreviewPlugin() {
               }
             }
 
-            if (isTableRow(line.text) && i < doc.lines && isTableSeparator(doc.line(i + 1).text)) {
+            if (
+              isTableRow(line.text) &&
+              i < doc.lines &&
+              isTableSeparator(doc.line(i + 1).text)
+            ) {
               const tableStart = i;
               const tableRows: string[] = [line.text, doc.line(i + 1).text];
               let tableEnd = i + 1;
@@ -2810,6 +3048,31 @@ function markdownLivePreviewPlugin() {
               continue;
             }
 
+            let lineHasSelection = false;
+            for (const range of selection.ranges) {
+              if (range.from <= line.to && range.to >= line.from) {
+                lineHasSelection = true;
+                break;
+              }
+            }
+            const cacheKey = lineHasSelection
+              ? null
+              : `${i}:${inCodeBlock ? 1 : 0}:${isActive ? 1 : 0}:${activeLinesSet.has(i - 1) ? 1 : 0}`;
+            if (cacheKey) {
+              const cachedEntry = this.lineCache.get(cacheKey);
+              if (cachedEntry) {
+                for (let k = 0; k < cachedEntry.decos.length; k++) {
+                  decorations.push(cachedEntry.decos[k]);
+                }
+                for (let k = 0; k < cachedEntry.atoms.length; k++) {
+                  atomicList.push(cachedEntry.atoms[k]);
+                }
+                continue;
+              }
+            }
+
+            const lineDecos: any[] = [];
+
             if (match) {
               const level = match[2].length;
 
@@ -2819,11 +3082,11 @@ function markdownLivePreviewPlugin() {
               const tagMatch = match[0].match(/^(?:[ \t]*)(?:<[a-zA-Z]+[^>]*>)/);
               const offset = tagMatch ? tagMatch[0].length : match[1].length;
               const hashesLength = match[2].length + 1;
-              hideMarkdownSyntax(decorations, line.from + offset, line.from + offset + hashesLength);
+              hideMarkdownSyntax(lineDecos, line.from + offset, line.from + offset + hashesLength);
 
               const prevKind = level >= 2 ? classifyPreviousBlock(doc, i, activeLinesSet) : null;
               const afterClass = prevKind === "h1" ? " cm-live-after-h1" : prevKind === "p" ? " cm-live-after-p" : "";
-              decorations.push(
+              lineDecos.push(
                 Decoration.line({
                   attributes: {
                     class: `cm-heading-${level}${afterClass}`,
@@ -2832,23 +3095,25 @@ function markdownLivePreviewPlugin() {
               );
             }
 
-            if (!match && !isFence && !line.text.includes("![") && !/^\s*(?:[-*+]\s|\d+[.)]\s|>\s?|\|)/.test(line.text)) {
-              decorations.push(Decoration.line({ attributes: { class: "cm-live-paragraph-line" } }).range(line.from));
+            const paragraph = !match && !isFence && !line.text.includes("![") &&
+              !/^\s*(?:[-*+]\s|\d+[.)]\s|>\s?|\|)/.test(line.text);
+            if (paragraph) {
+              lineDecos.push((lineHasSelection ? activeParagraph : inactiveParagraph).range(line.from));
               const nextLine = i < doc.lines ? doc.line(i + 1).text : "";
               if (
-                !nextLine.trim() ||
+                i === doc.lines ||
                 headingRegex.test(nextLine) ||
                 codeFenceRegex.test(nextLine) ||
                 /^\s*(?:[-*+]\s|\d+[.)]\s|>|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(nextLine)
               ) {
-                decorations.push(Decoration.line({ attributes: { class: "cm-live-paragraph-end" } }).range(line.from));
+                lineDecos.push(Decoration.line({ attributes: { class: "cm-live-paragraph-end" } }).range(line.from));
               }
             }
 
             // Keep rendered formatting in place as the cursor moves. The
             // Markdown source remains in EditorState for editing and undo.
             addInactiveBlockPreviewDecorations(
-              decorations,
+              lineDecos,
               doc,
               i,
               line.from,
@@ -2857,18 +3122,46 @@ function markdownLivePreviewPlugin() {
               i < doc.lines ? doc.line(i + 1).text : "",
               classifyPreviousBlock(doc, i, activeLinesSet),
             );
-            addInactiveInlinePreviewDecorations(decorations, line.from, line.text);
-            addInactiveInlineHTMLDecorations(decorations, line.from, line.text);
+            addInactiveInlinePreviewDecorations(lineDecos, line.from, line.text, selection);
+            if (line.text.length <= 8000 && !line.text.includes("data:image/")) {
+              addInactiveInlineHTMLDecorations(lineDecos, line.from, line.text);
+            }
+            const lineAtoms: any[] = [];
+            for (let k = 0; k < lineDecos.length; k++) {
+              const entry = lineDecos[k];
+              decorations.push(entry);
+              const widget = entry.value?.spec?.widget;
+              if (
+                entry.from < entry.to &&
+                (widget instanceof EmptyInlineWidget ||
+                  widget instanceof InlineTextWidget ||
+                  widget instanceof CheckboxWidget)
+              ) {
+                lineAtoms.push(entry);
+                atomicList.push(entry);
+              }
+            }
+            if (cacheKey) {
+              this.lineCache.set(cacheKey, { decos: lineDecos, atoms: lineAtoms });
+            }
           }
         }
 
-        return Decoration.set(decorations, true);
+        return {
+          decorations: Decoration.set(decorations, true),
+          atomicRanges: Decoration.set(atomicList, true),
+        };
       }
     },
     {
       decorations: (v) => v.decorations,
     },
   );
+
+  return [
+    plugin,
+    EditorView.atomicRanges.of((view) => view.plugin(plugin)?.atomicRanges ?? Decoration.none),
+  ];
 }
 
 const INLINE_PHRASE_STOP_WORDS = new Set([
@@ -3620,6 +3913,8 @@ interface SuggestionContentStateFieldOptions {
   setIntentShiftUntil: (val: number) => void;
 }
 
+const setSuggestionsRefreshEffect = StateEffect.define<null>();
+
 function buildSuggestionsDecorations(
   state: EditorState,
   options: SuggestionContentStateFieldOptions,
@@ -3627,6 +3922,7 @@ function buildSuggestionsDecorations(
   // Context detection walks the surrounding section (potentially the whole
   // note). Do not run it on each keystroke/cursor move when no widget is drawn.
   if (!options.showEndSuggestions ||
+      options.isActivelyTyping ||
       (options.endSuggestions.length === 0 && options.nextStepSuggestions.length === 0)) {
     return Decoration.none;
   }
@@ -3739,14 +4035,22 @@ function buildSuggestionsDecorations(
   return Decoration.set(decorations, true);
 }
 
-function suggestionContentStateField(options: SuggestionContentStateFieldOptions) {
+function suggestionContentStateField(getOptions: () => SuggestionContentStateFieldOptions) {
   return StateField.define<DecorationSet>({
     create(state) {
-      return buildSuggestionsDecorations(state, options);
+      return buildSuggestionsDecorations(state, getOptions());
     },
     update(decorations, tr) {
+      const hasRefresh = tr.effects.some((e) => e.is(setSuggestionsRefreshEffect));
+      if (hasRefresh) {
+        return buildSuggestionsDecorations(tr.state, getOptions());
+      }
+      const opts = getOptions();
+      if (!opts.showEndSuggestions || opts.isActivelyTyping) {
+        return decorations === Decoration.none ? decorations : Decoration.none;
+      }
       if (tr.docChanged || tr.selection) {
-        return buildSuggestionsDecorations(tr.state, options);
+        return buildSuggestionsDecorations(tr.state, opts);
       }
       return decorations.map(tr.changes);
     },
@@ -3928,7 +4232,9 @@ Do not include analysis, reasoning, planning, explanations, labels, or commentar
   return cleaned;
 }
 
-export function Editor({
+const EMPTY_COMMENTS: NoteComment[] = [];
+
+export const Editor = React.memo(function Editor({
   tabs,
   activeTabId,
   documentPath,
@@ -3940,6 +4246,7 @@ export function Editor({
   onTabSelect,
   onTabClose,
   onContentChange,
+  onLocalDocumentChange,
   onViewModeChange,
   onLinkClick,
   onGetNoteContent,
@@ -4044,6 +4351,7 @@ export function Editor({
   };
   const wheelRemainderRef = useRef(0);
   const suggestionContentCompartmentRef = useRef(new Compartment());
+  const suggestionOptionsRef = useRef<SuggestionContentStateFieldOptions | null>(null);
   const pluginExtensionsCompartmentRef = useRef(new Compartment());
   const spellcheckCompartmentRef = useRef(new Compartment());
   const editorSettingsCompartmentRef = useRef(new Compartment());
@@ -4061,6 +4369,7 @@ export function Editor({
   // update listener which is created once per tab and never re-created when
   // the collab space becomes active asynchronously.
   const onContentChangeRef = useRef(onContentChange);
+  const localDocumentRef = useRef(onLocalDocumentChange);
   const onCollabOperationsRef = useRef(onCollabOperations);
   const onCursorChangeRef = useRef(onCursorChange);
   const localClientIdRef = useRef(localClientId);
@@ -4068,6 +4377,7 @@ export function Editor({
   // Keep callback refs in sync on every render
   useEffect(() => {
     onContentChangeRef.current = onContentChange;
+    localDocumentRef.current = onLocalDocumentChange;
     onCollabOperationsRef.current = onCollabOperations;
     onCursorChangeRef.current = onCursorChange;
     localClientIdRef.current = localClientId;
@@ -4103,10 +4413,8 @@ export function Editor({
   const isActivelyTypingRef = useRef(false);
   const [isActivelyTyping, setIsActivelyTyping] = useState(false);
   const [isSuggestionIdle, setIsSuggestionIdle] = useState(false);
-  const [isSectionPauseReady, setIsSectionPauseReady] = useState(false);
-  const [hasSectionEnterTrigger, setHasSectionEnterTrigger] = useState(false);
-  const [hasFlowTrigger, setHasFlowTrigger] = useState(false);
   const [isNearNoteEnd, setIsNearNoteEnd] = useState(false);
+  const hadRenderedEndSuggestionsRef = useRef(false);
   const editorScrollTrackerRef = useRef<ReturnType<typeof createEditorScrollTracker> | null>(null);
 
   // Smoothly animated suggestions closing states
@@ -4301,7 +4609,7 @@ export function Editor({
   const [pendingCommentSurface, setPendingCommentSurface] = useState<"editor" | "preview" | null>(null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const anchoredComments = useMemo(
-    () => normalizeCommentAnchors(comments, content),
+    () => (comments.length === 0 ? EMPTY_COMMENTS : normalizeCommentAnchors(comments, content)),
     [comments, content],
   );
   const handleSelectComment = useCallback((commentId: string) => {
@@ -4337,6 +4645,7 @@ export function Editor({
   const handleSelectionChange = useCallback(() => {
     if (isSpecialTab) return;
     const sel = window.getSelection();
+    if ((!sel || sel.isCollapsed) && !selectionRangeRef.current) return;
     const selectionAnchor = sel?.anchorNode;
     const selectionFocus = sel?.focusNode;
     const selectionElement =
@@ -4950,8 +5259,9 @@ export function Editor({
     if (primary.length > 0) return primary;
     return broaderPool.slice(0, Math.min(1, broaderPool.length));
   }, [activeSuggestions]);
+  const deferredContent = useDeferredValue(content);
   const nextStepEndSuggestions = useMemo(() => {
-    const docText = content || "";
+    const docText = deferredContent || "";
     return activeNextStepSuggestions
       .filter((suggestion) => {
         const titleEscaped = suggestion.title.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
@@ -4960,16 +5270,18 @@ export function Editor({
       })
       .filter((suggestion) => suggestion.similarity >= 0.35)
       .slice(0, 3);
-  }, [activeNextStepSuggestions, content]);
+  }, [activeNextStepSuggestions, deferredContent]);
   const showEndSuggestionContent =
     !isSpecialTab &&
     (activeSuggestions.length > 0 || nextStepEndSuggestions.length > 0) &&
     !isActivelyTyping &&
-    (isSuggestionIdle || isNearNoteEnd || hasFlowTrigger);
+    (isSuggestionIdle || isNearNoteEnd);
+  const hasAnySuggestionsRef = useRef(false);
+  const hasSuggestions = activeSuggestions.length > 0 || activeNextStepSuggestions.length > 0;
+  hasAnySuggestionsRef.current = hasSuggestions;
 
   const markActiveTyping = useCallback(() => {
-    // Update the ref synchronously (no render) on every keystroke.
-    // Only promote to state when the value actually *transitions*.
+    if (!hasAnySuggestionsRef.current) return;
     if (!isActivelyTypingRef.current) {
       isActivelyTypingRef.current = true;
       setIsActivelyTyping(true);
@@ -4981,74 +5293,7 @@ export function Editor({
       isActivelyTypingRef.current = false;
       setIsActivelyTyping(false);
       typingPauseTimerRef.current = null;
-    }, 750);
-  }, []);
-
-  const markFlowTrigger = useCallback(() => {
-    setHasFlowTrigger(false);
-    if (flowTriggerDelayTimerRef.current) {
-      window.clearTimeout(flowTriggerDelayTimerRef.current);
-      flowTriggerDelayTimerRef.current = null;
-    }
-    if (flowTriggerWindowTimerRef.current) {
-      window.clearTimeout(flowTriggerWindowTimerRef.current);
-      flowTriggerWindowTimerRef.current = null;
-    }
-
-    flowTriggerDelayTimerRef.current = window.setTimeout(() => {
-      setHasFlowTrigger(true);
-      flowTriggerDelayTimerRef.current = null;
-
-      flowTriggerWindowTimerRef.current = window.setTimeout(() => {
-        setHasFlowTrigger(false);
-        flowTriggerWindowTimerRef.current = null;
-      }, 1600);
-    }, 190);
-  }, []);
-
-  const markSectionPauseReady = useCallback(() => {
-    setIsSectionPauseReady(false);
-    if (sectionPauseTimerRef.current) {
-      window.clearTimeout(sectionPauseTimerRef.current);
-      sectionPauseTimerRef.current = null;
-    }
-
-    sectionPauseTimerRef.current = window.setTimeout(() => {
-      setIsSectionPauseReady(true);
-      sectionPauseTimerRef.current = null;
-    }, 380);
-  }, []);
-
-  const markSectionEnterTrigger = useCallback(() => {
-    setHasSectionEnterTrigger(true);
-    if (sectionEnterTriggerTimerRef.current) {
-      window.clearTimeout(sectionEnterTriggerTimerRef.current);
-    }
-    sectionEnterTriggerTimerRef.current = window.setTimeout(() => {
-      setHasSectionEnterTrigger(false);
-      sectionEnterTriggerTimerRef.current = null;
-    }, 900);
-  }, []);
-
-  const didCompleteSentenceOrParagraph = useCallback((update: ViewUpdate): boolean => {
-    let triggered = false;
-    update.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
-      const text = inserted.toString();
-      if (text.includes(".") || text.includes("!") || text.includes("?") || text.includes("\n")) {
-        triggered = true;
-      }
-    });
-    return triggered;
-  }, []);
-
-  const didPressEnter = useCallback((update: ViewUpdate): boolean => {
-    let pressedEnter = false;
-    update.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
-      if (inserted.toString().includes("\n")) {
-        pressedEnter = true;
-      }
-    });
-    return pressedEnter;
+    }, 1200);
   }, []);
 
   const isNearScrollEnd = useCallback((element: HTMLElement | null): boolean => {
@@ -5087,12 +5332,9 @@ export function Editor({
     }, 600);
 
     return () => window.clearTimeout(timer);
-  }, [activeSuggestions.length, activeTabId, content, isSpecialTab]);
+  }, [activeSuggestions.length, activeTabId, isSpecialTab]);
 
   useEffect(() => {
-    setHasFlowTrigger(false);
-    setIsSectionPauseReady(false);
-    setHasSectionEnterTrigger(false);
     if (flowTriggerDelayTimerRef.current) {
       window.clearTimeout(flowTriggerDelayTimerRef.current);
       flowTriggerDelayTimerRef.current = null;
@@ -5182,11 +5424,24 @@ export function Editor({
     };
   }, []);
 
+  useEffect(() => {
+    if (isSpecialTab || !("__TAURI_INTERNALS__" in window) || !navigator.platform.startsWith("Linux")) return;
+    const editor = viewMode !== "preview" && viewRef.current?.scrollDOM;
+    const preview = viewMode !== "editor" && previewRef.current;
+    const stopEditor = editor ? attachNoteWheel(editor) : undefined;
+    const stopPreview = preview ? attachNoteWheel(preview) : undefined;
+    return () => {
+      stopEditor?.();
+      stopPreview?.();
+    };
+  }, [activePath, editorMountTick, isSpecialTab, previewEl, viewMode]);
+
   const previewHeadingLinesRef = useRef<number[]>([]);
   const previewHeadingElementsRef = useRef<HTMLElement[]>([]);
   useEffect(() => {
+    if (isSpecialTab || viewMode === "editor") return;
     previewHeadingLinesRef.current = extractMarkdownHeadings(content).map(heading => heading.line);
-  }, [content]);
+  }, [content, isSpecialTab, viewMode]);
 
   useEffect(() => {
     if (isSpecialTab) {
@@ -5243,12 +5498,12 @@ export function Editor({
 
     const scrollTracker = editorView ? createEditorScrollTracker(editorView, (position) => {
       if (viewRef.current !== editorView) return;
-      setIsNearNoteEnd(position.nearEnd);
+      if (hasAnySuggestionsRef.current) setIsNearNoteEnd(position.nearEnd);
       publishLine(position.line);
       if (activePathRef.current) {
         onViewStateChangeRef.current?.(activePathRef.current, { scroll: position.scroll });
       }
-    }, () => viewMode === "split" && isNearScrollEnd(previewScroller)) : undefined;
+    }, () => viewMode === "split" && isNearScrollEnd(previewScroller), () => hasAnySuggestionsRef.current) : undefined;
     editorScrollTrackerRef.current = scrollTracker || null;
     previewScroller?.addEventListener("scroll", handleScroll, { passive: true });
     updatePreviewHeadings();
@@ -5275,10 +5530,10 @@ export function Editor({
   ]);
 
   useEffect(() => {
-    if (isSpecialTab) return;
+    if (isSpecialTab || !hasSuggestions) return;
     const rafId = window.requestAnimationFrame(updateEndSuggestionProximity);
     return () => window.cancelAnimationFrame(rafId);
-  }, [content, isSpecialTab, updateEndSuggestionProximity]);
+  }, [content, hasSuggestions, isSpecialTab, updateEndSuggestionProximity]);
   const handleOpenImageLightbox = useCallback((src: string, alt: string) => {
     setImageLightbox({ src, alt });
     setZoomScale(1);
@@ -5412,11 +5667,11 @@ export function Editor({
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container || settings?.quickFontSizeAdjustment === false) return;
 
     container.addEventListener("wheel", handleZoomWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleZoomWheel);
-  }, [handleZoomWheel]);
+  }, [handleZoomWheel, settings?.quickFontSizeAdjustment]);
 
   // Handle image paste from clipboard
   const handlePaste = useCallback(
@@ -5617,6 +5872,13 @@ export function Editor({
       syncObsidianEditorContext();
       toggleVimMode(view, readVimModeSetting());
       if (reused) view.requestMeasure();
+      let restoreFrame: number | undefined;
+      if (view.state.doc.length > 0 && pendingViewStateRestorePathRef.current === activePath) {
+        pendingViewStateRestorePathRef.current = null;
+        if (!reused && activePath) {
+          restoreFrame = restoreEditorScroll(view, getViewStateRef.current?.(activePath)?.scroll);
+        }
+      }
       const stopGutterAlignment = observeEditorGutterAlignment(view, editorRef.current!);
       let cancelWarmup: (() => void) | undefined;
       const warmFrame = window.requestAnimationFrame(() => {
@@ -5626,6 +5888,7 @@ export function Editor({
       setEditorMountTick((tick) => tick + 1);
 
       return () => {
+        if (restoreFrame !== undefined) window.cancelAnimationFrame(restoreFrame);
         stopGutterAlignment();
         window.cancelAnimationFrame(warmFrame);
         cancelWarmup?.();
@@ -5670,7 +5933,6 @@ export function Editor({
     // Create new editor view
     const cachedState = activePathRef.current ? getViewStateRef.current?.(activePathRef.current) : undefined;
     const initialCursor = cachedState?.cursor ?? 0;
-    const initialScroll = cachedState?.scroll ?? 0;
 
     const cachedEditorState = activePath ? editorStateCacheRef.current.get(activePath) : undefined;
     const reusableState = !yCollabExtensionRef.current && cachedEditorState &&
@@ -5692,6 +5954,8 @@ export function Editor({
             : [history(), remoteCursorsExtension()]
         ),
         search(),
+        drawSelection({ cursorBlinkRate: 1200 }),
+        caretMotion,
         highlightSelectionMatches(),
         editorKeymapCompartmentRef.current.of(getEditorKeymapExtensions(settings)),
         markdown(),
@@ -5717,28 +5981,16 @@ export function Editor({
           getSafePluginEditorExtensions(),
         ),
         suggestionContentCompartmentRef.current.of(
-          suggestionContentStateField({
-            endSuggestions: endOfNoteSuggestions,
-            nextStepSuggestions: renderedNextStepSuggestions,
-            showEndSuggestions: renderedShowEndSuggestions,
-            isActivelyTyping,
-            isClosing: isClosingSuggestions,
-            onEndAccept: handleEndOfNoteAccept,
-            getStableEnd: () => stableEndRef.current,
-            setStableEnd: (val) => { stableEndRef.current = val; },
-            getPreviousContextVector: () => previousContextVectorRef.current,
-            setPreviousContextVector: (val) => { previousContextVectorRef.current = val; },
-            getIntentShiftUntil: () => intentShiftUntilRef.current,
-            setIntentShiftUntil: (val) => { intentShiftUntilRef.current = val; },
-          }),
+          suggestionContentStateField(() => suggestionOptionsRef.current!),
         ),
         inlineAIPreviewField,
         EditorView.updateListener.of((update) => {
           if (viewRef.current !== update.view || activePathRef.current !== activePath) return;
           if (update.selectionSet && isFocusedRef.current) {
             const selected = update.state.selection.main;
-            if (selected.empty) setSelectionRange(null);
-            else requestAnimationFrame(() => {
+            if (selected.empty) {
+              if (selectionRangeRef.current || !update.startState.selection.main.empty) setSelectionRange(null);
+            } else requestAnimationFrame(() => {
               if (!viewRef.current || !isFocusedRef.current) return;
               const current = viewRef.current.state.selection.main;
               if (current.empty) return;
@@ -5755,11 +6007,15 @@ export function Editor({
               try {
                 const pos = update.state.selection.main.head;
                 const line = update.state.doc.lineAt(pos).number;
-                document.dispatchEvent(
-                  new CustomEvent("editor:cursor-line", {
-                    detail: { line, path: activePathRef.current },
-                  })
-                );
+                const cursorKey = `${activePathRef.current}\0${line}`;
+                if ((update.view as any).__ooLastCursorLineKey !== cursorKey) {
+                  (update.view as any).__ooLastCursorLineKey = cursorKey;
+                  document.dispatchEvent(
+                    new CustomEvent("editor:cursor-line", {
+                      detail: { line, path: activePathRef.current },
+                    })
+                  );
+                }
               } catch (err) {
                 console.error("Error dispatching cursor-line event:", err);
               }
@@ -5774,11 +6030,15 @@ export function Editor({
               if (match) {
                 headingLevel = match[1].length;
               }
-              document.dispatchEvent(
-                new CustomEvent("editor:format-state", {
-                  detail: { path: activePathRef.current, heading: headingLevel },
-                })
-              );
+              const formatKey = `${activePathRef.current}\0${headingLevel ?? ""}`;
+              if ((update.view as any).__ooLastFormatStateKey !== formatKey) {
+                (update.view as any).__ooLastFormatStateKey = formatKey;
+                document.dispatchEvent(
+                  new CustomEvent("editor:format-state", {
+                    detail: { path: activePathRef.current, heading: headingLevel },
+                  })
+                );
+              }
             } catch (err) {
               // Ignore
             }
@@ -5798,11 +6058,16 @@ export function Editor({
             // Read from refs to avoid stale closures -- the CM view is
             // created once per tab and these callbacks change when the
             // collab space becomes active asynchronously.
-            onContentChangeRef.current(update.state.doc.toString(), isUserEdit, activePath || undefined);
+            if (isUserEdit && activePath && localDocumentRef.current) {
+              localDocumentRef.current(new NoteSnapshot(update.state.doc), true, activePath);
+            } else {
+              onContentChangeRef.current(update.state.doc.toString(), isUserEdit, activePath || undefined);
+            }
             if (isUserEdit) {
               // Record that a local edit just happened, so the content-sync
               // effect knows not to overwrite the CM doc with stale content.
               lastLocalEditTsRef.current = Date.now();
+              pendingViewStateRestorePathRef.current = null;
 
               // Extract granular operations for legacy collaboration broadcast.
               // Skip when Yjs CRDT is active -- Yjs handles update propagation
@@ -5819,16 +6084,6 @@ export function Editor({
               }
 
               markActiveTyping();
-              markSectionPauseReady();
-              const pressedEnter = didPressEnter(update);
-              if (didCompleteSentenceOrParagraph(update)) {
-                markFlowTrigger();
-              }
-              if (pressedEnter) {
-                markSectionEnterTrigger();
-              } else {
-                setHasSectionEnterTrigger(false);
-              }
             }
           }
           // Cursor/selection change detection for presence broadcast.
@@ -5842,6 +6097,10 @@ export function Editor({
           }
         }),
         EditorView.domEventHandlers({
+          pointerdown() {
+            pendingViewStateRestorePathRef.current = null;
+            return false;
+          },
           scroll(event, view) {
             if (event.target === view.scrollDOM && viewRef.current === view) {
               editorScrollTrackerRef.current?.schedule();
@@ -5920,12 +6179,11 @@ export function Editor({
           },
           ".cm-line": {
             padding: "0",
-            borderRadius: "4px",
+            borderRadius: "0",
             width: "100%",
             maxWidth: "100%",
             boxSizing: "border-box",
-            overflowWrap: "anywhere",
-            wordBreak: "break-word",
+            overflowWrap: "break-word",
             caretColor: "var(--editor-caret)",
             lineHeight: "inherit",
           },
@@ -5937,6 +6195,7 @@ export function Editor({
             boxSizing: "border-box",
             margin: "0",
             clear: "both",
+            contain: "layout style",
           },
           ".cm-image-widget-stage": {
             display: "block",
@@ -5945,6 +6204,7 @@ export function Editor({
             width: "fit-content",
             boxSizing: "border-box",
             overflow: "hidden",
+            contain: "layout style",
           },
           ".cm-image-widget-image": {
             display: "block",
@@ -5952,6 +6212,35 @@ export function Editor({
             height: "auto !important",
             boxSizing: "border-box",
             userSelect: "none",
+            cursor: "grab",
+          },
+          ".cm-image-widget-resize-edge": {
+            position: "absolute",
+            top: "0",
+            bottom: "0",
+            width: "10px",
+            cursor: "ew-resize",
+            zIndex: "1",
+          },
+          ".cm-image-widget-resize-edge-left": {
+            left: "0",
+          },
+          ".cm-image-widget-resize-edge-right": {
+            right: "0",
+          },
+          ".cm-image-widget-src": {
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            maxWidth: "240px",
+          },
+          ".cm-live-short-url": {
+            fontFamily: "var(--font-mono)",
+            fontSize: "0.85em",
+            color: "var(--text-muted)",
+            backgroundColor: "var(--bg-tertiary)",
+            borderRadius: "var(--radius-sm, 4px)",
+            padding: "1px 6px",
           },
           ".cm-image-widget-resize": {
             position: "absolute",
@@ -5966,6 +6255,7 @@ export function Editor({
             color: "var(--text-primary)",
             cursor: "ew-resize",
             opacity: "0",
+            zIndex: "2",
           },
           ".cm-image-widget-resize::after": {
             content: '""',
@@ -6106,13 +6396,12 @@ export function Editor({
             paddingTop: "0",
           },
           ".cm-live-blank-line": {
-            display: "none",
-          },
-          ".cm-focused .cm-live-blank-active": {
             display: "block",
+            minHeight: "1lh",
           },
           ".cm-live-image-line": {
-            marginBottom: "14px",
+            marginBottom: "0",
+            paddingBottom: "14px",
             position: "relative",
           },
           ".cm-live-image-line > .cm-widgetBuffer": {
@@ -6141,20 +6430,15 @@ export function Editor({
           ".cm-live-paragraph-line": {
             lineHeight: "var(--editor-line-height, 1.5)",
           },
-          ".cm-cursorLayer .cm-cursor": {
-            borderLeft: "2px solid var(--editor-caret)",
-            maxHeight: "1.2em !important",
-            animation: "smooth-cursor-blink 1s ease-in-out infinite !important",
+          "&.cm-focused > .cm-scroller > .cm-cursorLayer .cm-cursor": {
+            borderLeft: "2px solid var(--editor-caret, var(--text-primary, #eef3ff))",
             transition: "none !important",
           },
           ".cm-cursor": {
-            maxHeight: "1.2em !important",
-            animation: "smooth-cursor-blink 1s ease-in-out infinite !important",
             transition: "none !important",
           },
           ".cm-dropCursor": {
-            borderLeft: "2px solid var(--editor-caret)",
-            maxHeight: "1.2em !important",
+            borderLeft: "2px solid var(--editor-caret, var(--text-primary, #eef3ff))",
           },
           ".cm-fatCursor": {
             backgroundColor: "var(--editor-caret)",
@@ -6194,8 +6478,15 @@ export function Editor({
             borderRadius: "999px",
             padding: "0 5px",
           },
+          // Keep CodeMirror's cursor buffers on selected lines and around
+          // actual widgets. Inactive Markdown markers need no layout boxes.
+          ".cm-live-inactive-paragraph .cm-live-hidden-mark, .cm-live-inactive-paragraph .cm-widgetBuffer:has(+ .cm-live-hidden-mark), .cm-live-inactive-paragraph .cm-live-hidden-mark + .cm-widgetBuffer": {
+            display: "none",
+          },
           ".cm-live-hidden-mark": {
-            display: "inline-block",
+            display: "inline",
+            fontSize: "0",
+            lineHeight: "0",
             width: "0",
             overflow: "hidden",
             opacity: "0",
@@ -6260,7 +6551,7 @@ export function Editor({
             borderBottom: "1px solid var(--border-subtle)",
             borderBottomLeftRadius: "6px",
             borderBottomRightRadius: "6px",
-            marginBottom: "var(--space-4, 16px)",
+            marginBottom: "0",
           },
           ".cm-live-codeblock-fence": {
             minHeight: "0",
@@ -6504,13 +6795,6 @@ export function Editor({
       handleContextMenuRef.current?.(e);
     };
     view.dom.addEventListener('contextmenu', handleNativeContextMenu);
-    if (initialScroll > 0) {
-      setTimeout(() => {
-        if (view.scrollDOM) {
-          view.scrollDOM.scrollTop = initialScroll;
-        }
-      }, 0);
-    }
     const record: CachedEditorView = {
       view,
       editor: obsidianEditor,
@@ -6676,29 +6960,31 @@ export function Editor({
     settings?.defaultEditingMode,
   ]);
 
+  suggestionOptionsRef.current = {
+    endSuggestions: endOfNoteSuggestions,
+    nextStepSuggestions: renderedNextStepSuggestions,
+    showEndSuggestions: renderedShowEndSuggestions,
+    isActivelyTyping,
+    isClosing: isClosingSuggestions,
+    onEndAccept: handleEndOfNoteAccept,
+    getStableEnd: () => stableEndRef.current,
+    setStableEnd: (val) => { stableEndRef.current = val; },
+    getPreviousContextVector: () => previousContextVectorRef.current,
+    setPreviousContextVector: (val) => { previousContextVectorRef.current = val; },
+    getIntentShiftUntil: () => intentShiftUntilRef.current,
+    setIntentShiftUntil: (val) => { intentShiftUntilRef.current = val; },
+  };
+
   useEffect(() => {
     if (isSpecialTab || !viewRef.current) return;
+    const active = renderedShowEndSuggestions && !isActivelyTyping;
+    if (!active && !hadRenderedEndSuggestionsRef.current) return;
+    hadRenderedEndSuggestionsRef.current = active;
 
     viewRef.current.dispatch({
-      effects: suggestionContentCompartmentRef.current.reconfigure(
-        suggestionContentStateField({
-          endSuggestions: endOfNoteSuggestions,
-          nextStepSuggestions: renderedNextStepSuggestions,
-          showEndSuggestions: renderedShowEndSuggestions,
-          isActivelyTyping,
-          isClosing: isClosingSuggestions,
-          onEndAccept: handleEndOfNoteAccept,
-          getStableEnd: () => stableEndRef.current,
-          setStableEnd: (val) => { stableEndRef.current = val; },
-          getPreviousContextVector: () => previousContextVectorRef.current,
-          setPreviousContextVector: (val) => { previousContextVectorRef.current = val; },
-          getIntentShiftUntil: () => intentShiftUntilRef.current,
-          setIntentShiftUntil: (val) => { intentShiftUntilRef.current = val; },
-        }),
-      ),
+      effects: setSuggestionsRefreshEffect.of(null),
     });
   }, [
-    didPressEnter,
     endOfNoteSuggestions,
     renderedNextStepSuggestions,
     renderedShowEndSuggestions,
@@ -6725,21 +7011,23 @@ export function Editor({
       return;
     }
 
-    // If the user edited locally very recently, the content prop is stale.
-    // Skip the full-doc replace to avoid clobbering ongoing typing.
+    // If the user edited locally recently, the content prop may be stale.
+    // Skip the full-doc replace to avoid clobbering ongoing typing or jumping scroll.
     const msSinceLocalEdit = Date.now() - lastLocalEditTsRef.current;
-    if (msSinceLocalEdit < 500) return;
+    if (msSinceLocalEdit < 2000) return;
 
     const currentDoc = viewRef.current.state.doc.toString();
     if (currentDoc !== content) {
+      const view = viewRef.current;
       const newContent = content || "";
-      // Preserve cursor position: clamp to new document length
-      const oldSel = viewRef.current.state.selection;
+      // Preserve cursor position and scroll offset: clamp to new document length
+      const oldSel = view.state.selection;
+      const prevScroll = view.scrollDOM?.scrollTop ?? 0;
       const maxPos = newContent.length;
       const clampedAnchor = Math.min(oldSel.main.anchor, maxPos);
       const clampedHead = Math.min(oldSel.main.head, maxPos);
 
-      viewRef.current.dispatch({
+      view.dispatch({
         changes: { from: 0, to: currentDoc.length, insert: newContent },
         selection: { anchor: clampedAnchor, head: clampedHead },
         annotations: [
@@ -6748,6 +7036,7 @@ export function Editor({
           Transaction.addToHistory.of(false),
         ],
       });
+      restoreEditorScroll(view, prevScroll);
     }
   }, [content, isSpecialTab, activePath]);
 
@@ -6763,15 +7052,10 @@ export function Editor({
       selection: { anchor: cursor },
     });
 
-    const restoreScroll = cachedState?.scroll ?? 0;
-    const rafId = window.requestAnimationFrame(() => {
-      if (activePathRef.current === activePath && view.scrollDOM) {
-        view.scrollDOM.scrollTop = restoreScroll;
-      }
-    });
+    const rafId = restoreEditorScroll(view, cachedState?.scroll);
     pendingViewStateRestorePathRef.current = null;
 
-    return () => window.cancelAnimationFrame(rafId);
+    return () => { if (rafId !== undefined) window.cancelAnimationFrame(rafId); };
   }, [activePath, content, isSpecialTab]);
 
   // Push remote cursor presence data into CodeMirror state
@@ -8207,7 +8491,7 @@ export function Editor({
 
                 <PreviewErrorBoundary documentKey={activePath || activeTabId} onEdit={() => onViewModeChange("editor")}>
                 <MarkdownPreview
-                  content={content}
+                  content={viewMode === "split" ? deferredContent : content}
                   documentId={activePath}
                   onLinkClick={onLinkClick}
                   onCheckboxToggle={handleCheckboxToggle}
@@ -8327,4 +8611,4 @@ export function Editor({
       )}
     </>
   );
-}
+});

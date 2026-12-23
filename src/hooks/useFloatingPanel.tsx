@@ -82,7 +82,9 @@ export function useFloatingPanel(
     element.style.width = `${next.width}px`;
     element.style.height = `${next.height}px`;
   };
-  const bringToFront = useCallback(() => setZIndex(++frontPanel), []);
+  const bringToFront = useCallback(() => {
+    setZIndex((current) => (current === frontPanel ? current : ++frontPanel));
+  }, []);
 
   useEffect(() => { writeStudioPreference(`panel.${id}`, geometry); }, [geometry, id]);
   useEffect(() => () => cancelDragRef.current?.(), []);
@@ -116,16 +118,40 @@ export function useFloatingPanel(
     const startX = event.clientX;
     const startY = event.clientY;
     const pointerId = event.pointerId;
+    const dragHandle = event.currentTarget as HTMLElement | null;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    const frame = createFrameTask(paint);
+    const isMoveDrag = !edge;
+    const panelElement = elementRef.current;
+    if (panelElement?.classList.contains("is-floating")) {
+      panelElement.classList.add("is-dragging");
+      if (edge) panelElement.classList.add("is-resizing");
+    }
+    document.documentElement.setAttribute("data-floating-panel-dragging", "true");
+    try {
+      dragHandle?.setPointerCapture?.(pointerId);
+    } catch {
+      // Synthetic pointer events in tests or detached handles may not have an active pointer id.
+    }
+
+    const paintMove = (next: PanelGeometry) => {
+      geometryRef.current = next;
+      const element = elementRef.current;
+      if (!element?.classList.contains("is-floating")) return;
+      const offsetX = next.x - original.x;
+      const offsetY = next.y - original.y;
+      element.style.transform = offsetX === 0 && offsetY === 0
+        ? "translate3d(0, 0, 0)"
+        : `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+    };
+    const frame = createFrameTask(isMoveDrag ? paintMove : paint);
     const matchesPointer = (pointer: PointerEvent) => pointer.pointerId === pointerId;
 
     const move = (pointer: PointerEvent) => {
       if (!matchesPointer(pointer)) return;
       const dx = pointer.clientX - startX;
       const dy = pointer.clientY - startY;
-      if (!edge) {
+      if (isMoveDrag) {
         frame.schedule(clampPanelGeometry(
           { ...original, x: original.x + dx, y: original.y + dy },
           viewportWidth, viewportHeight, minWidth, minHeight,
@@ -159,6 +185,19 @@ export function useFloatingPanel(
     const cleanup = () => {
       frame.cancel();
       draggingRef.current = false;
+      const element = elementRef.current;
+      if (element) {
+        element.style.transform = "";
+        element.classList.remove("is-dragging", "is-resizing");
+      }
+      document.documentElement.removeAttribute("data-floating-panel-dragging");
+      try {
+        if (dragHandle?.hasPointerCapture?.(pointerId)) {
+          dragHandle.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors when element has already been detached.
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
@@ -169,6 +208,7 @@ export function useFloatingPanel(
       if (pointer.type !== "blur" && !matchesPointer(pointer as PointerEvent)) return;
       frame.flush();
       cleanup();
+      paint(geometryRef.current);
       setGeometry({ ...geometryRef.current });
     };
     cancelDragRef.current = cleanup;

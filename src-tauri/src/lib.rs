@@ -2,6 +2,7 @@ mod desktop;
 #[cfg(target_os = "linux")]
 mod linux_rendering;
 mod native_vault;
+mod note_metadata;
 mod network;
 #[allow(dead_code)]
 mod vault;
@@ -105,26 +106,54 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             let is_main = ctx.webview_label() == "main";
             let path = request.uri().path().to_owned();
+            let if_none_match = request
+                .headers()
+                .get("if-none-match")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
             tauri::async_runtime::spawn_blocking(move || {
                 let result = if is_main {
                     app.try_state::<native_vault::VaultState>()
                         .ok_or_else(|| "Vault unavailable".to_string())
-                        .and_then(|state| native_vault::read_image_asset(&state, &path))
+                        .and_then(|state| {
+                            native_vault::read_image_asset_with_cache(
+                                &state,
+                                &path,
+                                if_none_match.as_deref(),
+                            )
+                        })
                 } else {
                     Err("Invalid window".into())
                 };
+                let cache_control = if path.trim_start_matches('/').starts_with("attachments/") {
+                    "private, max-age=86400, immutable"
+                } else {
+                    "private, max-age=3600"
+                };
                 let response = match result {
-                    Ok((bytes, mime)) => tauri::http::Response::builder()
-                        .status(200)
-                        .header("Content-Type", mime)
-                        .header("X-Content-Type-Options", "nosniff")
-                        .header(
-                            "Content-Security-Policy",
-                            "default-src 'none'; style-src 'unsafe-inline'",
-                        )
-                        .header("Cache-Control", "private, max-age=300")
-                        .body(bytes)
-                        .expect("valid asset response"),
+                    Ok(native_vault::ImageAssetResult::Found { bytes, mime, etag }) => {
+                        tauri::http::Response::builder()
+                            .status(200)
+                            .header("Content-Type", mime)
+                            .header("ETag", etag)
+                            .header("X-Content-Type-Options", "nosniff")
+                            .header(
+                                "Content-Security-Policy",
+                                "default-src 'none'; style-src 'unsafe-inline'",
+                            )
+                            .header("Cache-Control", cache_control)
+                            .body(bytes)
+                            .expect("valid asset response")
+                    }
+                    Ok(native_vault::ImageAssetResult::NotModified { mime, etag }) => {
+                        tauri::http::Response::builder()
+                            .status(304)
+                            .header("Content-Type", mime)
+                            .header("ETag", etag)
+                            .header("Cache-Control", cache_control)
+                            .body(Vec::new())
+                            .expect("valid not-modified response")
+                    }
                     Err(_) => tauri::http::Response::builder()
                         .status(404)
                         .body(Vec::new())
@@ -149,6 +178,7 @@ pub fn run() {
             native_vault::import_selected_files,
             native_vault::set_vault,
             native_vault::read_note,
+            native_vault::note_metadata_batch,
             native_vault::save_note,
             native_vault::save_note_bytes,
             native_vault::vault_tree,
@@ -185,6 +215,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.with_webview(|webview| {
                     let view = webview.inner();
+                    linux_rendering::configure_hardware_acceleration(&view);
                     linux_rendering::configure_memory_cache(&view);
                     linux_rendering::follow_display_refresh_rate(&view);
                 })?;

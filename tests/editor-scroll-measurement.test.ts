@@ -3,7 +3,7 @@ import type { EditorView, MeasureRequest } from '@codemirror/view';
 import { expect, it, vi } from 'vitest';
 import { createEditorScrollTracker, type EditorScrollPosition } from '../src/utils/editorScroll';
 
-function fixture() {
+function fixture(trackNearEnd = () => true) {
   const scroller = document.createElement('div');
   let pending: MeasureRequest<EditorScrollPosition | null> | undefined;
   const lineBlockAtHeight = vi.fn(() => ({ from: 20 }));
@@ -14,7 +14,7 @@ function fixture() {
   } as unknown as EditorView;
   const publish = vi.fn();
   const otherNearEnd = vi.fn(() => false);
-  const tracker = createEditorScrollTracker(view, publish, otherNearEnd);
+  const tracker = createEditorScrollTracker(view, publish, otherNearEnd, trackNearEnd);
   Object.defineProperties(scroller, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } });
   return { scroller, view, lineBlockAtHeight, publish, otherNearEnd, stop: tracker.dispose, onScroll: tracker.schedule,
     flush: () => { const value = pending!.read(view); pending!.write!(value, view); },
@@ -53,4 +53,13 @@ it('preserves split-view end proximity and ignores measurements queued before a 
   expect(f.publish).not.toHaveBeenCalled();
   expect(f.lineBlockAtHeight).not.toHaveBeenCalled();
   expect(f.view.requestMeasure).toHaveBeenCalledTimes(1);
+});
+
+it('skips split pane geometry when no suggestions need end tracking', () => {
+  const f = fixture(() => false);
+  f.onScroll();
+  f.flush();
+  expect(f.otherNearEnd).not.toHaveBeenCalled();
+  expect(f.publish).toHaveBeenCalledWith({ scroll: 0, line: 4, nearEnd: false });
+  f.stop();
 });

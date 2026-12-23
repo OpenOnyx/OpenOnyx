@@ -297,6 +297,7 @@ function DropZoneOverlay({
         (zone) => (
           <div
             key={zone}
+            data-drop-zone={zone}
             className={`${splitClasses.dropZoneBase} ${splitClasses.dropZones[zone]}`}
             onDragOver={(e) => handleDragOver(e, zone)}
             onDragLeave={handleDragLeave}

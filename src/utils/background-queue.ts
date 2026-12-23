@@ -22,6 +22,7 @@ import {
   pruneMissingEmbeddings,
 } from "./embeddings";
 import { recordEmbeddingMetric, countEmbeddingMetric, timeEmbeddingOperation } from "./embedding-performance";
+import { embeddingScheduler } from "./embedding-scheduler";
 import { getAnnotation } from "./ai-core";
 import { readData, writeData } from "./disk-store";
 import { requestFileMetadata, MissingIpcCapabilityError } from "./filesystem-ipc";
@@ -366,9 +367,21 @@ export async function startProcessing(api?: any): Promise<void> {
   _isProcessing = true;
   const runGeneration = queueGeneration;
   const started = performance.now();
-  reportStatus("Analyzing your notes...");
-
+  let announced = false;
   while (_queue.length > 0) {
+    // The inference scheduler pauses model work during input, but reading,
+    // hashing and splitting the next batch also compete with editor frames.
+    // Leave jobs in the queue so later saves coalesce while we wait.
+    const delay = isTauriDesktop() ? embeddingScheduler.backgroundDelayMs : 0;
+    if (delay > 0) {
+      await new Promise<void>(resolve => setTimeout(resolve, Math.ceil(delay)));
+      if (runGeneration !== queueGeneration) return;
+      continue;
+    }
+    if (!announced) {
+      reportStatus("Analyzing your notes...");
+      announced = true;
+    }
     const canContinue = await processBatch(api, runGeneration);
     if (!canContinue) return;
     // Yield between batches; the Tauri preview uses a longer pause to reduce

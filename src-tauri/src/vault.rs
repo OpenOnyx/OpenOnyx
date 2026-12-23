@@ -67,6 +67,13 @@ impl Vault {
         &self.root
     }
 
+    pub fn clone_handle(&self) -> io::Result<Self> {
+        Ok(Self {
+            dir: self.dir.try_clone()?,
+            root: self.root.clone(),
+        })
+    }
+
     pub fn resolve_existing_inside(&self, path: &str) -> io::Result<PathBuf> {
         let rel = relative(path)?;
         // Verify through the capability-scoped directory handle first so symlinks
@@ -85,6 +92,20 @@ impl Vault {
 
     pub fn read(&self, path: &str) -> io::Result<Vec<u8>> {
         self.dir.read(relative(path)?)
+    }
+
+    pub fn file_etag(&self, path: &str) -> io::Result<String> {
+        let meta = self.dir.metadata(relative(path)?)?;
+        if !meta.is_file() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "not a file"));
+        }
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.into_std().duration_since(UNIX_EPOCH).ok())
+            .map(|time| time.as_nanos())
+            .unwrap_or(0);
+        Ok(format!("\"{:x}-{:x}\"", meta.len(), modified))
     }
 
     pub fn metadata(&self, path: &str) -> io::Result<Option<FileMetadata>> {

@@ -189,6 +189,14 @@
     opacity var(--motion-duration-hover) var(--motion-ease-out) !important;
 }
 
+.studio-panel.is-floating {
+  transition: opacity var(--motion-duration-hover) var(--motion-ease-out) !important;
+}
+
+.studio-panel.is-floating.is-dragging {
+  transition: none !important;
+}
+
 .right-sidebar-shell:not(.is-open) {
   opacity: 0;
   pointer-events: none;

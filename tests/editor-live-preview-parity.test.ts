@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot } from 'react-dom/client';
-import type { EditorView } from '@codemirror/view';
+import { Decoration, EditorView } from '@codemirror/view';
 import { expect, it, vi } from 'vitest';
 import { Editor } from '../src/components/editor/Editor';
 
@@ -22,8 +22,7 @@ it('uses one layout rule for Read and Edit column typography', () => {
   expect(sharedRule).toContain('font-size: var(--preview-font-size, 17px)');
   expect(css).toMatch(/\.studio-app \.cm-content\s*\{\s*padding-top: calc\(80px - 1\.5em\) !important;/);
   expect(css).toMatch(/\.studio-app \.cm-scroller,\s*\.studio-app \.editor-preview-scroller\s*\{\s*scrollbar-gutter: stable both-edges;/);
-  expect(css).toMatch(/\.studio-app \.cm-live-blank-line\s*\{\s*display: none !important;/);
-  expect(css).toMatch(/\.studio-app \.cm-editor\.cm-focused \.cm-live-blank-active\s*\{\s*display: block !important;/);
+  expect(css).toMatch(/\.studio-app \.cm-live-blank-line\s*\{\s*display: block !important;\s*min-height: 1lh;/);
   expect(css).toMatch(/\.studio-app \.markdown-preview h1,\s*\.studio-app \.cm-heading-1\s*\{/);
   expect(css).toMatch(/\.studio-app \.markdown-preview h2,\s*\.studio-app \.cm-heading-2\s*\{/);
 });
@@ -55,7 +54,7 @@ it('includes paragraph and heading gaps in the editor line boxes used for scroll
   // This section has the note rules before the container-query overrides.
   const css = readFileSync('src/styles/studio.css', 'utf8');
   const style = document.createElement('style');
-  style.textContent = css.slice(css.indexOf('.studio-app .markdown-preview h1,'), css.indexOf('.studio-panel {'));
+  style.textContent = css.slice(css.indexOf('.studio-app .cm-editor {'), css.indexOf('.studio-panel {'));
   document.head.append(style);
   try {
     await act(async () => root.render(React.createElement(Editor, {
@@ -64,9 +63,14 @@ it('includes paragraph and heading gaps in the editor line boxes used for scroll
       onAdjustFontSize: vi.fn(), onTabSelect: vi.fn(), onTabClose: vi.fn(),
       onContentChange: vi.fn(), onViewModeChange: vi.fn(), onLinkClick: vi.fn(),
     })));
+    const note = host.querySelector('.cm-editor')!;
+    expect(getComputedStyle(note).contain).toBe('size layout style');
+    expect(getComputedStyle(host.querySelector('.cm-content')!).contain).not.toContain('size');
     const paragraph = getComputedStyle(host.querySelector('.cm-live-paragraph-end')!);
     expect(paragraph.marginBottom).toBe('0px');
     expect(paragraph.paddingBottom).toBe('14px');
+    expect(host.querySelector('.cm-live-paragraph-line')!.classList.contains('cm-live-paragraph-end')).toBe(false);
+    expect(getComputedStyle(host.querySelector('.cm-live-blank-line')!).display).toBe('block');
     for (const selector of ['.cm-heading-1', '.cm-heading-2']) {
       const heading = getComputedStyle(host.querySelector(selector)!);
       expect(heading.marginTop).toBe('0px');
@@ -189,7 +193,7 @@ it('marks headings, paragraph gaps, lists, and quotes for Read-style live layout
     expect(view!.state.doc.line(1).text).toBe('# Title');
     expect(host.querySelector('.cm-heading-2')).not.toBeNull();
     expect(host.querySelectorAll('.cm-live-blank-line').length).toBeGreaterThan(0);
-    expect(host.querySelectorAll('.cm-live-paragraph-end').length).toBeGreaterThan(0);
+    expect(host.querySelector('.cm-live-paragraph-end + .cm-live-blank-line')).toBeNull();
     expect(host.querySelectorAll('.cm-live-paragraph-line').length).toBeGreaterThan(0);
     expect(host.querySelector('.cm-live-list-first')).not.toBeNull();
     expect(host.querySelector('.cm-live-list-last')).not.toBeNull();
@@ -255,6 +259,7 @@ it('keeps common inline formats rendered while their text is edited', async () =
     expect(paragraph?.querySelector('.cm-live-code')?.textContent).toBe('code');
     expect(paragraph?.querySelector('.cm-live-link')?.textContent).toBe('links');
     expect(paragraph?.textContent).not.toContain('**');
+    expect(paragraph?.classList.contains('cm-live-inactive-paragraph')).toBe(true);
     expect(host.querySelector('.cm-live-list-first')?.textContent).toBe('1.First');
     expect(host.querySelector('.cm-live-blockquote-first')?.textContent).toBe('Quote');
     expect(host.querySelector('.cm-live-rule-line hr.cm-live-horizontal-rule')).not.toBeNull();
@@ -267,6 +272,8 @@ it('keeps common inline formats rendered while their text is edited', async () =
 
     const boldFrom = view!.state.doc.line(3).from + view!.state.doc.line(3).text.indexOf('bold');
     act(() => view!.dispatch({ selection: { anchor: boldFrom + 2 } }));
+    expect(host.querySelector('.cm-live-paragraph-line')?.textContent).not.toContain('**');
+    expect(host.querySelector('.cm-live-paragraph-line')?.classList.contains('cm-live-inactive-paragraph')).toBe(false);
     expect(host.querySelector('.cm-live-strong')?.textContent).toBe('bold');
     act(() => view!.dispatch({ changes: { from: boldFrom, to: boldFrom + 4, insert: 'stronger' } }));
     expect(view!.state.doc.line(3).text).toContain('**stronger**');
@@ -364,9 +371,105 @@ it('matches Read mode typography, nested list indentation, collapsed gaps, and a
     expect(codeLines.length).toBeGreaterThanOrEqual(3);
     expect(codeLines.some(el => el.textContent === 'const x = 1;')).toBe(true);
     expect(getComputedStyle(codeLines[1]).fontSize).toBe('0.9em');
+
+    // Interactive atomicRanges skips hidden markdown syntax like '# ' so cursor stays visible on text.
+    const atomicSets = view!.state.facet(EditorView.atomicRanges).map(fn => fn(view!));
+    const atomicRanges: Array<[number, number]> = [];
+    for (const set of atomicSets) {
+      set.between(0, view!.state.doc.length, (from, to) => { atomicRanges.push([from, to]); });
+    }
+    expect(atomicRanges.some(([from, to]) => from === 0 && to === 2)).toBe(true);
+    expect(css).not.toMatch(/\.cm-live-(?:list-line|task-line|list-first|list-last|blockquote-first|blockquote-last|codeblock-last|image-line)\s*\{[^}]*margin-(?:top|bottom|block):\s+(?!0\b)/);
   } finally {
     await act(async () => root.unmount());
     host.remove();
     style.remove();
+  }
+});
+
+it('does not jump cursor back to 0 when content updates after user typing starts on an empty note', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  let view: EditorView | null = null;
+  const props = {
+    tabs: [{ id: 'empty', path: 'empty.md', name: 'Empty', isModified: false }],
+    activeTabId: 'empty',
+    documentPath: 'empty.md',
+    viewMode: 'editor' as const,
+    getViewState: () => ({ cursor: 0, scroll: 0 }),
+    onAdjustFontSize: vi.fn(),
+    onTabSelect: vi.fn(),
+    onTabClose: vi.fn(),
+    onContentChange: vi.fn(),
+    onViewModeChange: vi.fn(),
+    onLinkClick: vi.fn(),
+    onEditorViewReady: (current: EditorView | null) => { view = current; },
+  };
+  try {
+    await act(async () => root.render(React.createElement(Editor, { ...props, content: '' })));
+    await act(async () => {
+      view!.dispatch({
+        changes: { from: 0, to: 0, insert: 'Hello' },
+        selection: { anchor: 5 },
+      });
+    });
+    expect(view!.state.selection.main.head).toBe(5);
+    await act(async () => root.render(React.createElement(Editor, { ...props, content: 'Hello' })));
+    expect(view!.state.selection.main.head).toBe(5);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it('maps existing inline formatting for plain prefix and trailing edits and restores caret buffers on selection', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const content = 'Title\n\nSome text with **bold** and [[Note]] links.';
+  let view: EditorView | null = null;
+  const mark = vi.spyOn(Decoration, 'mark');
+  try {
+    await act(async () => root.render(React.createElement(Editor, {
+      tabs: [{ id: 'mapped', path: 'mapped.md', name: 'Mapped', isModified: false }],
+      activeTabId: 'mapped', documentPath: 'mapped.md', content, viewMode: 'editor',
+      onAdjustFontSize: vi.fn(), onTabSelect: vi.fn(), onTabClose: vi.fn(),
+      onContentChange: vi.fn(), onViewModeChange: vi.fn(), onLinkClick: vi.fn(),
+      onEditorViewReady: (current: EditorView | null) => { view = current; },
+    })));
+    const editor = view! as EditorView;
+    const buffer = () => host.querySelector('.cm-live-paragraph-line .cm-live-hidden-mark + .cm-widgetBuffer')!;
+    expect(getComputedStyle(buffer()).display).toBe('none');
+    const pos = content.indexOf('text') + 2;
+    act(() => editor.dispatch({ selection: { anchor: pos } }));
+    expect(getComputedStyle(buffer()).display).not.toBe('none');
+    mark.mockClear();
+    act(() => editor.dispatch({ ...editor.state.replaceSelection('a'), userEvent: 'input.type' }));
+    expect(mark.mock.calls.some(([spec]) => spec?.class === 'cm-live-strong')).toBe(false);
+    const bold = host.querySelector('.cm-live-strong')!;
+    expect(editor.posAtDOM(bold)).toBe(content.indexOf('bold') + 1);
+    expect(editor.posAtDOM(host.querySelector('.cm-live-wikilink')!)).toBe(content.indexOf('Note') + 1);
+    act(() => editor.dispatch({ changes: { from: pos, to: pos + 1 }, userEvent: 'delete.backward' }));
+    expect(editor.posAtDOM(host.querySelector('.cm-live-strong')!)).toBe(content.indexOf('bold'));
+    expect(editor.state.doc.toString()).toBe(content);
+    act(() => editor.dispatch({ selection: { anchor: content.length } }));
+    mark.mockClear();
+    act(() => {
+      for (const ch of ' More words') {
+        editor.dispatch({ ...editor.state.replaceSelection(ch), userEvent: 'input.type' });
+      }
+      editor.dispatch({ changes: { from: content.length, to: editor.state.doc.length }, userEvent: 'delete.backward' });
+    });
+    expect(mark.mock.calls.some(([spec]) => spec?.class === 'cm-live-strong')).toBe(false);
+    expect(editor.state.doc.toString()).toBe(content);
+    expect(editor.posAtDOM(host.querySelector('.cm-live-wikilink')!)).toBe(content.indexOf('Note'));
+    act(() => editor.dispatch({ selection: { anchor: pos } }));
+    act(() => editor.dispatch({ ...editor.state.replaceSelection('**new**'), userEvent: 'input.type' }));
+    expect([...host.querySelectorAll('.cm-live-strong')].map(node => node.textContent)).toEqual(['new', 'bold']);
+  } finally {
+    mark.mockRestore();
+    await act(async () => root.unmount());
+    host.remove();
   }
 });
