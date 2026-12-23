@@ -41,6 +41,10 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    watch: {
+      // Tauri watches its own Rust sources and may lock native build artifacts on Windows.
+      ignored: ['**/src-tauri/**', '**/.tauri-dist/**'],
+    },
   },
   test: {
     include: ["tests/**/*.test.ts"],
