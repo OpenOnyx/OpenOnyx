@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { promises as fs } from "node:fs";
+import { syntheticDataset } from '../../scripts/generate-retrieval-dataset.mjs';
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -16,25 +16,7 @@ import {
   type VaultRagDocument,
 } from "../../src/utils/vault-rag";
 
-const vaultRoot = process.env.OO_EVAL_VAULT;
-const describeRealVault = vaultRoot ? describe : describe.skip;
-
-const IGNORED_DIRECTORIES = new Set([".git", ".openonyx", ".trash", "node_modules"]);
-
-async function collectMarkdownFiles(root: string, current = root): Promise<string[]> {
-  const entries = await fs.readdir(current, { withFileTypes: true });
-  const paths: string[] = [];
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!IGNORED_DIRECTORIES.has(entry.name)) {
-        paths.push(...await collectMarkdownFiles(root, path.join(current, entry.name)));
-      }
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
-      paths.push(path.relative(root, path.join(current, entry.name)).replace(/\\/g, "/"));
-    }
-  }
-  return paths.sort();
-}
+const fixture = syntheticDataset(process.env);
 
 function sampleEvenly<T>(items: T[], limit: number): T[] {
   if (items.length <= limit) return items;
@@ -43,15 +25,11 @@ function sampleEvenly<T>(items: T[], limit: number): T[] {
   );
 }
 
-describeRealVault("Vault Intelligence real-vault evaluation", () => {
+describe("Vault Intelligence synthetic evaluation", () => {
   let documents: VaultRagDocument[] = [];
 
   beforeAll(async () => {
-    const paths = await collectMarkdownFiles(vaultRoot!);
-    documents = await Promise.all(paths.map(async (notePath) => ({
-      path: notePath,
-      content: await fs.readFile(path.join(vaultRoot!, notePath), "utf8"),
-    })));
+    documents = fixture.documents;
     seedLexicalEmbeddings(Object.fromEntries(
       documents.map((document) => [document.path, document.content]),
     ));
@@ -81,7 +59,7 @@ describeRealVault("Vault Intelligence real-vault evaluation", () => {
     }
   });
 
-  it("retrieves real notes from title-derived questions with high recall", () => {
+  it("retrieves synthetic notes from title-derived questions with high recall", () => {
     const titleCounts = new Map<string, number>();
     for (const document of documents) {
       const title = path.basename(document.path, ".md").toLowerCase();

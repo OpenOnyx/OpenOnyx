@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
-import { promises as fs, existsSync } from 'node:fs';
-import path from 'node:path';
+import { syntheticDataset } from '../../scripts/generate-retrieval-dataset.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   loadStore,
@@ -14,10 +13,7 @@ import {
   type VaultRagDocument,
 } from '../../src/utils/vault-rag';
 
-const vaultRoot = process.env.OO_EVAL_VAULT || (existsSync('/home/varshith/VOLT/Engineers') ? '/home/varshith/VOLT/Engineers' : undefined);
-const datasetPath = path.resolve(__dirname, '../fixtures/retrieval-evaluation-dataset.json');
-
-const describeEval = vaultRoot && existsSync(datasetPath) ? describe : describe.skip;
+const fixture = syntheticDataset(process.env);
 
 interface EvalItem {
   id: number;
@@ -48,36 +44,15 @@ function calculatePercentile(values: number[], percentile: number): number {
   return sorted[idx];
 }
 
-describeEval('Vault Intelligence Broadened Retrieval Evaluation', () => {
+describe('Vault Intelligence Broadened Retrieval Evaluation', () => {
   let documents: VaultRagDocument[] = [];
   let dataset: DatasetFile;
   const titleResults: QueryResult[] = [];
   const bodyResults: QueryResult[] = [];
 
   beforeAll(async () => {
-    dataset = JSON.parse(await fs.readFile(datasetPath, 'utf8'));
-
-    // Collect all markdown documents in vault
-    const collectMarkdown = async (dir: string): Promise<string[]> => {
-      const entries = await fs.readdir(dir, { withFileTypes: true });
-      const paths: string[] = [];
-      for (const entry of entries) {
-        if (entry.isDirectory()) {
-          if (!['.git', '.openonyx', '.trash', 'node_modules'].includes(entry.name)) {
-            paths.push(...await collectMarkdown(path.join(dir, entry.name)));
-          }
-        } else if (entry.isFile() && entry.name.endsWith('.md')) {
-          paths.push(path.relative(vaultRoot!, path.join(dir, entry.name)).replace(/\\/g, '/'));
-        }
-      }
-      return paths;
-    };
-
-    const filePaths = await collectMarkdown(vaultRoot!);
-    documents = await Promise.all(filePaths.map(async (p) => ({
-      path: p,
-      content: await fs.readFile(path.join(vaultRoot!, p), 'utf8'),
-    })));
+    dataset = fixture;
+    documents = fixture.documents;
 
     // Seed lexical embeddings
     seedLexicalEmbeddings(Object.fromEntries(
@@ -90,7 +65,6 @@ describeEval('Vault Intelligence Broadened Retrieval Evaluation', () => {
 
     if (titleResults.length > 0 && bodyResults.length > 0) {
       const summary = {
-        vault: vaultRoot,
         totalVaultNotes: documents.length,
         datasetItems: dataset.items.length,
         titleRetrieval: {
@@ -119,9 +93,7 @@ describeEval('Vault Intelligence Broadened Retrieval Evaluation', () => {
         },
       };
 
-      const outPath = path.resolve('docs/performance/embedding/retrieval-evaluation-results.json');
-      await fs.writeFile(outPath, JSON.stringify(summary, null, 2));
-      console.log(`\n[Retrieval Evaluation] Results written to: ${outPath}`);
+      console.log('OO_SUMMARY ' + JSON.stringify(summary));
     }
   });
 
