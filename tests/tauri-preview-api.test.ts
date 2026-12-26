@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const core = vi.hoisted(() => ({
+  getVaultPath: vi.fn(async () => null),
   getFileTree: vi.fn(async () => [
     { path: 'A.md', name: 'A.md', isDirectory: false },
     { path: 'folder', name: 'folder', isDirectory: true, children: [{ path: 'folder/B.md', name: 'B.md', isDirectory: false }] },

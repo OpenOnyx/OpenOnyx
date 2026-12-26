@@ -61,3 +61,31 @@ it('shares one scan for simultaneous queries even when a vault exceeds the cache
   expect(readBinary).toHaveBeenCalledTimes(4);
   expect(terminate).toHaveBeenCalledTimes(1);
 });
+
+it('ignores queued callbacks from a terminated selection worker', async () => {
+  const workers: Array<{ onmessage: (event: unknown) => void; onerror: (event: unknown) => void }> = [];
+  let begin!: () => void;
+  vi.stubGlobal('Worker', class {
+    terminate = vi.fn();
+    onmessage!: (event: unknown) => void;
+    onerror!: (event: unknown) => void;
+    postMessage() { workers.push(this); begin(); }
+  });
+  const session = createSearchSession({
+    paths: async () => ['same.md'], readBinary: async () => new Uint8Array(1),
+  });
+  const ready = () => new Promise<void>(resolve => { begin = resolve; });
+  const a = ready();
+  const old = session.search('first');
+  await a;
+  session.invalidate();
+  await expect(old).rejects.toThrow('Vault changed');
+  const b = ready();
+  const current = session.search('second');
+  await b;
+  workers[0].onerror({ message: 'late error' });
+  workers[0].onmessage({ data: { hits: [[]] } });
+  workers[1].onmessage({ data: { hits: [[{ path: 'B.md' }]] } });
+  expect(await current).toEqual([{ path: 'B.md' }]);
+  session.invalidate();
+});

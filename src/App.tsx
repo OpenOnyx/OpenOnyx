@@ -1063,7 +1063,12 @@ export default function App() {
   }, [activeTabId, tabs]);
 
   const [viewMode, setViewMode] = useState<ViewMode>("editor");
-  const [backlinks, setBacklinks] = useState<string[]>([]);
+  const [backlinks, publishBacklinks] = useState<string[]>([]);
+  const backlinkRequest = useRef(0);
+  const setBacklinks = useCallback((links: string[]) => {
+    backlinkRequest.current++;
+    publishBacklinks(links);
+  }, []);
   
   // Toast notifications state
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
@@ -2847,13 +2852,16 @@ export default function App() {
 
   // ── Backlinks ───────────────────────────────────────
   const loadBacklinks = useCallback(async (filePath: string) => {
+    const request = ++backlinkRequest.current;
+    const root = (window as any).__oo_vault_path;
+    const current = () => request === backlinkRequest.current && root === (window as any).__oo_vault_path;
     try {
       const links = await api.getBacklinks(filePath);
-      setBacklinks(links);
+      if (current()) setBacklinks(links);
     } catch {
-      setBacklinks([]);
+      if (current()) setBacklinks([]);
     }
-  }, [api]);
+  }, [api, setBacklinks]);
 
   // The visible leaf owns note loading. Avoid a second read for every tab switch.
   useEffect(() => {

@@ -30,23 +30,68 @@ function subscribeEvent<T>(eventName: string, handler: (payload: T) => void): ()
 
 /** Native Tauri desktop bridge implementing the complete DesktopAPI contract. */
 export function createTauriPreviewApi(): DesktopAPI {
-  const core = createTauriCoreApi();
+  const core = createTauriCoreApi(() => invalidate());
   const names = (tree: VaultEntry[]): string[] => tree.flatMap((entry) => entry.isDirectory ? names(entry.children ?? []) : entry.path.toLowerCase().endsWith('.md') ? [entry.path] : []);
   const basename = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '');
   const paths = async () => names(await core.getFileTree());
   const index = createVaultDocumentIndex({ paths, read: core.readFile, readMetadataBatch: core.readMetadataBatch });
   const session = createSearchSession({ paths, readBinary: core.readBinary });
+  let revision = 0;
+  let switching = 0;
+  let uncertain = false;
+  let selectionTail = Promise.resolve();
   const invalidate = (path?: string) => {
     if (path && !/\.md$/i.test(path)) return;
+    revision++;
     index.invalidate(path);
     session.invalidate();
   };
+  // Serialize only operations which can replace the adapter's selected root.
+  // Count queued switches immediately so there is no readable gap between them.
+  function ordered<T>(run: () => Promise<T>): Promise<T> {
+    const result = selectionTail.then(run);
+    selectionTail = result.then(() => {}, () => {});
+    return result;
+  }
+  const reconcile = async () => {
+    const root = await core.getVaultPath();
+    uncertain = false;
+    return root;
+  };
+  function transition<T>(run: () => Promise<T>): Promise<T> {
+    switching++;
+    invalidate();
+    return ordered(async () => {
+      try {
+        const result = await run();
+        uncertain = false;
+        return result;
+      } catch (error) {
+        // A lost reply may follow a successful backend commit.
+        uncertain = true;
+        try { await reconcile(); } catch { /* keep derived reads blocked */ }
+        throw error;
+      } finally {
+        invalidate();
+        switching--;
+      }
+    });
+  }
+  function acquire() {
+    const owner = revision;
+    const check = () => {
+      if (switching || uncertain || revision !== owner) throw new Error('Vault changed during indexing');
+    };
+    check();
+    return check;
+  }
   const appWindow = getCurrentWindow();
   const menuListeners = new Map<string, Array<() => void>>();
 
   const api: DesktopAPI = {
     ...core,
-    async setVaultPath(path: string) { invalidate(); return core.setVaultPath(path); },
+    setVaultPath: path => transition(() => core.setVaultPath(path)),
+    getVaultPath: () => ordered(reconcile),
     async writeFile(path: string, content: string) { await core.writeFile(path, content); invalidate(path); },
     async writeBinary(path, content) { await core.writeBinary(path, content); invalidate(path); },
     async createFile(path: string, content?: string) { await core.createFile(path, content); invalidate(); },
@@ -71,11 +116,11 @@ export function createTauriPreviewApi(): DesktopAPI {
       invoke<string>('open_path', { targetPath }),
     showItemInFolder: (targetPath: string) =>
       invoke<void>('show_item_in_folder', { targetPath }),
-    renamePath: async (oldPath: string, newPath: string) => {
+    renamePath: (oldPath: string, newPath: string) => transition(async () => {
       const result = await invoke<{ success: true }>('rename_vault_path', { oldPath, newPath });
-      invalidate();
+      await reconcile();
       return result;
-    },
+    }),
     onMenuEvent: (channel: string, callback: (...args: any[]) => void) => {
       const unlisten = subscribeEvent<unknown>(channel, () => callback());
       const existing = menuListeners.get(channel) ?? [];
@@ -164,7 +209,9 @@ export function createTauriPreviewApi(): DesktopAPI {
       return { canceled: paths.length === 0, filePaths: paths };
     },
     async listFiles(dirPath?: string) {
+      const check = acquire();
       const tree = await core.getFileTree();
+      check();
       if (!dirPath) return tree;
       const find = (entries: VaultEntry[]): VaultEntry[] | undefined => {
         for (const entry of entries) {
@@ -177,11 +224,23 @@ export function createTauriPreviewApi(): DesktopAPI {
     },
     async search(query: string) {
       if (!query.trim()) return [];
-      if (typeof Worker !== 'undefined') return session.search(query);
-      const results = buildSearch(await index.searchDocuments())(query);
+      const check = acquire();
+      if (typeof Worker !== 'undefined') {
+        const hits = await session.search(query);
+        check();
+        return hits;
+      }
+      const documents = await index.searchDocuments();
+      check();
+      const results = buildSearch(documents)(query);
       return JSON.parse(JSON.stringify(results)) as typeof results;
     },
-    async rebuildIndex() { invalidate(); await index.metadata(); },
+    async rebuildIndex() {
+      invalidate();
+      const check = acquire();
+      await index.metadata();
+      check();
+    },
     async createDailyNote() {
       const date = new Date().toISOString().slice(0, 10);
       const path = `Daily Notes/${date}.md`;
@@ -190,15 +249,23 @@ export function createTauriPreviewApi(): DesktopAPI {
     },
     async getBacklinks(path: string) {
       const target = basename(path).toLowerCase();
-      return (await index.metadata()).filter((note) => note.path !== path && note.links.some((link) => link.toLowerCase() === target)).map((note) => note.path);
+      const check = acquire();
+      const notes = await index.metadata();
+      check();
+      return notes.filter((note) => note.path !== path && note.links.some((link) => link.toLowerCase() === target)).map((note) => note.path);
     },
     async getAllTags() {
       const result: Record<string, string[]> = {};
-      for (const note of await index.metadata()) for (const tag of note.tags) (result[tag] ??= []).push(note.path);
+      const check = acquire();
+      const notes = await index.metadata();
+      check();
+      for (const note of notes) for (const tag of note.tags) (result[tag] ??= []).push(note.path);
       return result;
     },
     async getGraphData() {
+      const check = acquire();
       const notes = await index.metadata();
+      check();
       const nodes = new Map<string, { id: string; name: string; path: string; connections: number }>();
       const edges: { source: string; target: string }[] = [];
       const children = new Map<string, Set<string>>();

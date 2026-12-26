@@ -29,6 +29,7 @@ export function createSearchSession(source: {
     const active = worker ??= new Worker(new URL('./searchWorker.ts', import.meta.url), { type: 'module' });
     let failure: Error | undefined;
     active.onerror = event => {
+      if (active !== worker) return;
       failure = new Error(event.message || 'Search worker failed');
       pending?.(failure);
     };
@@ -38,6 +39,7 @@ export function createSearchSession(source: {
       return new Promise<SearchHit[][]>((resolve, reject) => {
         pending = reject;
         active.onmessage = ({ data }) => {
+          if (active !== worker || pending !== reject) return;
           pending = undefined;
           if (data.error) reject(new Error(data.error));
           else resolve(data.hits);

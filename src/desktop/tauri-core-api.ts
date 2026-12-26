@@ -6,7 +6,7 @@ import { createVaultSaveQueue } from '../utils/vaultSaveQueue';
 
 /** Core adapter under development. It is not installed as the application API
  * until the remaining desktop services and settings migration are ready. */
-export function createTauriCoreApi(): Pick<DesktopAPI,
+export function createTauriCoreApi(onRootChange?: () => void): Pick<DesktopAPI,
   | 'openVaultDialog' | 'setVaultPath' | 'getVaultPath' | 'getPreviouslyOpenedVaults' | 'removePreviouslyOpenedVault'
   | 'readFile' | 'readBinary' | 'writeFile' | 'writeBinary' | 'createFile' | 'createDirectory'
   | 'deleteFile' | 'trashFile' | 'deleteDirectory' | 'fileExists' | 'fileMetadata' | 'getFileTree' | 'onVaultFileChanges'
@@ -89,16 +89,17 @@ export function createTauriCoreApi(): Pick<DesktopAPI,
     openVaultDialog: () => tauriVault.selectVault(),
     async setVaultPath(path) {
       const next = path || null;
-      const changed = next !== current;
       await tauriVault.setVault(path);
       current = next;
-      refreshWatch(changed);
+      // A successful reopen replaces the native watcher even at the same root.
+      refreshWatch(true);
       return true;
     },
     async getVaultPath() {
       const next = await tauriVault.currentVault();
       const changed = next !== current;
       current = next;
+      if (changed) onRootChange?.();
       refreshWatch(changed);
       return current;
     },
