@@ -181,6 +181,7 @@ pub fn run() {
             native_vault::save_note,
             native_vault::save_note_bytes,
             native_vault::vault_tree,
+            native_vault::vault_markdown_paths,
             native_vault::create_note,
             native_vault::current_vault,
             native_vault::vault_history,

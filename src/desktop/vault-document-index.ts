@@ -84,14 +84,14 @@ export function createVaultDocumentIndex(source: {
       links: [...links], tags: [...tags],
     }));
   };
-  const scanMetadata = async (generation: number) => {
+  const scanMetadata = async (generation: number, membership: () => Promise<string[]>) => {
     if (!source.readMetadataBatch) return read(generation, projectMetadata);
     // A completed index can be patched after ordinary note saves. A new
     // path or structural change needs a fresh tree to preserve vault order.
     const previous = ready;
     const partial = previous && changed.size > 0 &&
       previous.reduce((count, note) => count + Number(changed.has(note.path)), 0) === changed.size;
-    const paths = partial ? [...changed] : await source.paths();
+    const paths = partial ? [...changed] : await membership();
     check(generation);
     const summaries: VaultDocumentMetadata[] = [];
     for (let i = 0; i < paths.length; i += 128) {
@@ -106,10 +106,10 @@ export function createVaultDocumentIndex(source: {
     changed.clear();
     return ready;
   };
-  const getMetadata = () => {
+  const getMetadata = (membership = source.paths) => {
     if (!metadata) {
       const generation = revision;
-      metadata = scanMetadata(generation).catch(error => {
+      metadata = scanMetadata(generation, membership).catch(error => {
         if (generation === revision) metadata = null;
         throw error;
       });

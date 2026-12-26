@@ -231,6 +231,23 @@ impl Vault {
         self.tree_at(Path::new(""))
     }
 
+    /// Fresh backlink membership in tree order, including mixed-case suffixes.
+    /// Complete the entire walk first so unrelated entry errors still propagate.
+    pub fn markdown_paths(&self) -> io::Result<Vec<String>> {
+        fn collect(entries: Vec<FileEntry>, paths: &mut Vec<String>) {
+            for entry in entries {
+                if entry.is_directory {
+                    collect(entry.children.unwrap_or_default(), paths);
+                } else if entry.path.to_lowercase().ends_with(".md") {
+                    paths.push(entry.path);
+                }
+            }
+        }
+        let mut paths = Vec::new();
+        collect(self.tree()?, &mut paths);
+        Ok(paths)
+    }
+
     pub fn find_by_name(&self, name: &str) -> io::Result<Option<String>> {
         fn find(entries: &[FileEntry], name: &str) -> Option<String> {
             for entry in entries {

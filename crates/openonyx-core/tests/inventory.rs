@@ -95,3 +95,87 @@ fn a_saved_tree_cannot_prove_current_access_or_enumerability() {
     );
     assert_eq!(saved.len(), 1);
 }
+
+#[test]
+fn membership_walks_again_and_preserves_order() {
+    let root = Synthetic::new("membership");
+    let vault = Vault::open(&root.0).unwrap();
+    assert!(vault.markdown_paths().unwrap().is_empty());
+    let child = root.0.join("子");
+    fs::create_dir(&child).unwrap();
+    for name in [
+        "a.mD",
+        "b.md",
+        "c.MD",
+        "d.mＤ",
+        "İ.md",
+        ".hidden.md",
+        "a.canvas",
+    ] {
+        fs::write(child.join(name), []).unwrap();
+    }
+    fs::write(root.0.join("A.md"), []).unwrap();
+    vault.tree().unwrap();
+    let time = child.metadata().unwrap().modified().unwrap();
+    fs::write(child.join("new.Md"), []).unwrap();
+    #[cfg(unix)]
+    fs::File::open(&child).unwrap().set_modified(time).unwrap();
+    assert_eq!(
+        vault.markdown_paths().unwrap(),
+        [
+            "子/a.mD",
+            "子/b.md",
+            "子/c.MD",
+            "子/İ.md",
+            "子/new.Md",
+            "A.md"
+        ]
+    );
+    fs::rename(child.join("a.mD"), child.join("a.txt")).unwrap();
+    fs::remove_file(child.join("c.MD")).unwrap();
+    fs::rename(child, root.0.join("moved")).unwrap();
+    assert_eq!(
+        vault.markdown_paths().unwrap(),
+        ["moved/b.md", "moved/İ.md", "moved/new.Md", "A.md"]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn membership_preserves_unrelated_tree_errors() {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+    let root = Synthetic::new("unreadable");
+    let vault = Vault::open(&root.0).unwrap();
+    let dir = root.0.join("private");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0)).unwrap();
+    let error = vault.markdown_paths().unwrap_err();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    fs::write(dir.join(std::ffi::OsStr::from_bytes(b"x\xff.bin")), []).unwrap();
+    assert_eq!(
+        vault.markdown_paths().unwrap_err().kind(),
+        vault.tree().err().unwrap().kind()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn fresh_membership_excludes_symlinks_and_sees_deep_changes() {
+    let root = Synthetic::new("nested");
+    let outside = Synthetic::new("outside");
+    let vault = Vault::open(&root.0).unwrap();
+    let deep = root.0.join("sub/deep");
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(outside.0.join("hidden.md"), []).unwrap();
+    let timestamp = fs::metadata(&deep).unwrap().modified().unwrap();
+    let _workspace = vault.tree().unwrap();
+    std::os::unix::fs::symlink(&outside.0, root.0.join("escape")).unwrap();
+    fs::write(deep.join("new.md"), []).unwrap();
+    fs::File::open(&deep)
+        .unwrap()
+        .set_modified(timestamp)
+        .unwrap();
+    assert_eq!(vault.markdown_paths().unwrap(), ["sub/deep/new.md"]);
+}

@@ -19,7 +19,7 @@ it('drops old membership loaded during an unresolved switch', async () => {
   const switching = api.setVaultPath('B');
   let source = 'A.md';
   getFileTree.mockImplementation(async () => [{ path: source }]);
-  invoke.mockImplementation((_cmd, args) =>
+  invoke.mockImplementation((cmd, args) => cmd === 'vault_markdown_paths' ? [source] :
     args.paths.map((path: string) => ({ path, tags: [], links: ['Target'] })));
   await api.getBacklinks('Target.md').catch(() => {});
   finish();

@@ -29,8 +29,8 @@ function subscribeEvent<T>(eventName: string, handler: (payload: T) => void): ()
 }
 
 /** Native Tauri desktop bridge implementing the complete DesktopAPI contract. */
-export function createTauriPreviewApi(): DesktopAPI {
-  const core = createTauriCoreApi(() => invalidate());
+export function createTauriPreviewApi(project = (import.meta.env.VITE_MARKDOWN_PROJECTION ?? '1') === '1'): DesktopAPI {
+  const { readBacklinkPaths, ...core } = createTauriCoreApi(() => invalidate());
   const names = (tree: VaultEntry[]): string[] => tree.flatMap((entry) => entry.isDirectory ? names(entry.children ?? []) : entry.path.toLowerCase().endsWith('.md') ? [entry.path] : []);
   const basename = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '');
   const paths = async () => names(await core.getFileTree());
@@ -250,7 +250,20 @@ export function createTauriPreviewApi(): DesktopAPI {
     async getBacklinks(path: string) {
       const target = basename(path).toLowerCase();
       const check = acquire();
-      const notes = await index.metadata();
+      const notes = await index.metadata(project && readBacklinkPaths ? async () => {
+        try {
+          const result = await readBacklinkPaths();
+          check();
+          return result;
+        } catch (error) {
+          // Only older Tauri hosts lacking this command may retry via the tree.
+          if (error !== 'Command vault_markdown_paths not found') throw error;
+          check();
+          const result = await paths();
+          check();
+          return result;
+        }
+      } : paths);
       check();
       return notes.filter((note) => note.path !== path && note.links.some((link) => link.toLowerCase() === target)).map((note) => note.path);
     },

@@ -21,6 +21,7 @@ pub struct VaultState {
 struct Inner {
     approved: HashSet<PathBuf>,
     current: Option<(PathBuf, Vault)>,
+    selection: std::sync::Arc<()>,
     history: History,
     watcher: Option<notify::RecommendedWatcher>,
     approved_imports: HashMap<PathBuf, std::fs::File>,
@@ -54,6 +55,7 @@ impl VaultState {
                 .as_ref()
                 .is_some_and(|(root, _)| root != &allowed)
             {
+                inner.selection = Default::default();
                 inner.current = None;
             }
             inner.approved.retain(|root| root == &allowed);
@@ -82,6 +84,7 @@ impl VaultState {
             if let Ok(canonical) = path.canonicalize() {
                 if inner.approved.contains(&canonical) {
                     if let Ok(vault) = Vault::open(&canonical) {
+                        inner.selection = Default::default();
                         inner.current = Some((canonical, vault));
                     }
                 }
@@ -133,6 +136,7 @@ impl VaultState {
         }
         self.persist(&history)?;
         inner.history = history;
+        inner.selection = Default::default();
         inner.current = next;
         inner.approved_imports.clear();
         inner.image_index = None;
@@ -149,6 +153,7 @@ impl Inner {
         self.image_index = None;
         if path.is_empty() {
             self.current = None;
+            self.selection = Default::default();
             return Ok(());
         }
         let path = PathBuf::from(path)
@@ -159,6 +164,7 @@ impl Inner {
         }
         let vault = Vault::open(&path).map_err(|e| e.to_string())?;
         self.current = Some((path, vault));
+        self.selection = Default::default();
         Ok(())
     }
 
@@ -519,6 +525,10 @@ pub async fn watch_vault(app: AppHandle, state: State<'_, VaultState>) -> Result
 // Hold the selection lock only while capturing the scoped directory handle.
 fn read_handle(state: &VaultState, expected_vault: &str) -> Result<Vault, String> {
     let inner = state.inner.lock().map_err(|e| e.to_string())?;
+    selected_handle(&inner, expected_vault)
+}
+
+fn selected_handle(inner: &Inner, expected_vault: &str) -> Result<Vault, String> {
     let (root, vault) = inner.current.as_ref().ok_or("No vault selected")?;
     if std::path::Path::new(expected_vault) != root {
         return Err("Vault changed before read".into());
@@ -554,6 +564,33 @@ pub async fn read_note(
     tauri::async_runtime::spawn_blocking(move || vault.read(&path))
         .await.map_err(|e| e.to_string())?
         .map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+fn check_selection(state: &VaultState, selection: &std::sync::Arc<()>) -> Result<(), String> {
+    let inner = state.inner.lock().map_err(|e| e.to_string())?;
+    if !std::sync::Arc::ptr_eq(selection, &inner.selection) {
+        return Err("Vault changed during membership scan".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn vault_markdown_paths(
+    expected_vault: String,
+    state: State<'_, VaultState>,
+) -> Result<Vec<String>, String> {
+    let (vault, selection) = {
+        let inner = state.inner.lock().map_err(|e| e.to_string())?;
+        (
+            selected_handle(&inner, &expected_vault)?,
+            inner.selection.clone(),
+        )
+    };
+    let result = tauri::async_runtime::spawn_blocking(move || vault.markdown_paths())
+        .await
+        .map_err(|e| e.to_string())?;
+    check_selection(&state, &selection)?;
+    result.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1299,6 +1336,7 @@ pub async fn rename_vault_path(
 
     if moving_active {
         let vault = Vault::open(&canonical_new).map_err(|e| e.to_string())?;
+        inner.selection = Default::default();
         inner.current = Some((canonical_new.clone(), vault));
         inner.image_index = None;
         drop(inner);
@@ -1372,6 +1410,40 @@ mod tests {
             b"saved"
         );
         drop(inner);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn membership_identity_expires_after_return_or_close() {
+        let base = std::env::temp_dir().join(format!("oo-membership-{}", std::process::id()));
+        let state = VaultState::from_history(base.join("history.json"));
+        let mut roots = Vec::new();
+        for name in ["a", "b"] {
+            let root = base.join(name);
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join("same.md"), name).unwrap();
+            let root = root.canonicalize().unwrap();
+            state.inner.lock().unwrap().approved.insert(root.clone());
+            roots.push(root.to_str().unwrap().to_owned());
+        }
+        state.switch(&roots[0]).unwrap();
+        assert!(read_handle(&state, &roots[1]).is_err());
+        assert!(read_handle(&state, "../").is_err());
+        let old = state.inner.lock().unwrap().selection.clone();
+        let handle = read_handle(&state, &roots[0]).unwrap();
+        check_selection(&state, &old).unwrap();
+        state.switch(&roots[1]).unwrap();
+        state.switch(&roots[0]).unwrap();
+        assert_eq!(handle.markdown_paths().unwrap(), ["same.md"]);
+        assert!(check_selection(&state, &old).is_err());
+        let new = state.inner.lock().unwrap().selection.clone();
+        assert!(state.switch(base.to_str().unwrap()).is_err());
+        check_selection(&state, &new).unwrap();
+        state.switch(&roots[0]).unwrap();
+        assert!(check_selection(&state, &new).is_err());
+        let new = state.inner.lock().unwrap().selection.clone();
+        state.switch("").unwrap();
+        assert!(check_selection(&state, &new).is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
 

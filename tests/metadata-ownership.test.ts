@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NoteSnapshot } from '../src/utils/boundedTextCache';
 import { DraftStatus } from '../src/context/DraftStatus';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTauriPreviewApi } from '../src/desktop/tauri-preview-api';
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -9,7 +9,12 @@ const host = vi.hoisted(() => ({
   currentVault: vi.fn(), setVault: vi.fn(), getFileTree: vi.fn(), watchVault: vi.fn(),
   readNote: vi.fn(), saveNote: vi.fn(),
 }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (cmd: string, args: { expectedVault: string }) =>
+    cmd === 'vault_markdown_paths'
+      ? host.getFileTree(args.expectedVault).then((entries: {path: string}[]) => entries.map(e => e.path))
+      : invoke(cmd, args),
+}));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({}) }));
 vi.mock('../src/desktop/tauri-vault', () => ({ tauriVault: host }));
 
@@ -26,6 +31,7 @@ const batch = (root: string, paths: string[]) => paths.map(path => ({
   path, name: path.slice(0, -3), tags: [root], links: [path === 'same.md' ? root : 'Target'],
 }));
 let api: ReturnType<typeof createTauriPreviewApi>;
+describe.each([false, true])('projected membership %s', projected => {
 beforeEach(async () => {
   vi.resetAllMocks();
   selected = 'A';
@@ -39,7 +45,7 @@ beforeEach(async () => {
     expect(args.expectedVault).toBe(selected);
     return batch(selected, args.paths);
   });
-  api = createTauriPreviewApi();
+  api = createTauriPreviewApi(projected);
   await api.getVaultPath();
 });
 
@@ -255,4 +261,5 @@ it('does not let a failed switch or late save consume another draft', async () =
   expect(host.saveNote).toHaveBeenCalledTimes(2);
   expect(b.get('same')).toBe(other);
   expect(a.get('same')).toBe(draft);
+});
 });

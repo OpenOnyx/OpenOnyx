@@ -14,7 +14,10 @@ export function createTauriCoreApi(onRootChange?: () => void): Pick<DesktopAPI,
   | 'dataRead' | 'dataWrite' | 'dataDelete' | 'dataList' | 'embeddingCacheRead' | 'embeddingCacheWrite'
   | 'saveImage' | 'saveImageDedup'
   | 'importExternalFiles' | 'importFileBytes'
-> & { readMetadataBatch: (paths: string[]) => Promise<VaultDocumentMetadata[]> } {
+> & {
+  readBacklinkPaths: () => Promise<string[]>;
+  readMetadataBatch: (paths: string[]) => Promise<VaultDocumentMetadata[]>;
+} {
   let current: string | null = null;
   let watchedVault: string | null = null;
   let watchingInFlightVault: string | null = null;
@@ -121,6 +124,15 @@ export function createTauriCoreApi(onRootChange?: () => void): Pick<DesktopAPI,
     renameFile: (from, to) => tauriVault.rename(requiredVault(), from, to),
     fileExists: (path) => tauriVault.fileExists(requiredVault(), path),
     fileMetadata: (path, vault) => tauriVault.fileMetadata(path, vault ?? requiredVault()),
+    async readBacklinkPaths() {
+      const paths = await invoke<unknown>('vault_markdown_paths', { expectedVault: requiredVault() });
+      if (!Array.isArray(paths) || paths.some(path =>
+        typeof path !== 'string' || !path.toLowerCase().endsWith('.md') ||
+        path.startsWith('/') || path.split('/').includes('..'))) {
+        throw new Error('Invalid backlink membership');
+      }
+      return paths;
+    },
     readMetadataBatch: (paths) => invoke('note_metadata_batch', { paths, expectedVault: requiredVault() }),
     getFileTree: () => tauriVault.getFileTree(requiredVault()),
     onVaultFileChanges(callback) {
