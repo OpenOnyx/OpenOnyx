@@ -13,7 +13,7 @@
 import { positionAdjacentPopover, positionSelectionPopover } from "../../utils/selectionPopover";
 import { extractMarkdownHeadings } from "../../utils/markdownHeadings";
 import { replaceSource, sourceDocument, sourceString } from "../../utils/sourceFormat";
-import { NoteSnapshot } from "../../utils/boundedTextCache";
+import { NoteSnapshot, type BoundedTextCache } from "../../utils/boundedTextCache";
 import { attachNoteWheel } from "../../utils/noteWheel";
 import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
 import { createEditorScrollTracker, restoreEditorScroll } from "../../utils/editorScroll";
@@ -294,6 +294,7 @@ interface EditorProps {
   availableNotes?: { name: string; path: string }[];
   activeTabId: string;
   documentPath?: string;
+  sourceCache?: Pick<BoundedTextCache, "matchesSource">;
   content: string;
   viewMode: ViewMode;
   specialContent?: React.ReactNode;
@@ -4239,6 +4240,7 @@ export const Editor = React.memo(function Editor({
   tabs,
   activeTabId,
   documentPath,
+  sourceCache,
   content,
   viewMode,
   availableNotes,
@@ -4278,6 +4280,10 @@ export const Editor = React.memo(function Editor({
 }: EditorProps) {
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activePath = documentPath ?? activeTab?.path;
+  const matchesContent = (state: EditorState) =>
+    sourceCache && activePath && activeTab?.path === activePath && !activeTab.isModified
+      ? sourceCache.matchesSource(activePath, state, content)
+      : sourceString(state) === content;
 
   const activeTabName = useMemo(() => {
     if (!activeTab || !activeTab.path) return "";
@@ -5924,7 +5930,7 @@ export const Editor = React.memo(function Editor({
       editorViewCacheRef.current.delete(activePath!);
       trimViewCache();
       if (!yCollabExtensionRef.current && cachedView.settings === settings &&
-          cachedView.readOnly === readOnly && sourceString(cachedView.view.state) === content) {
+          cachedView.readOnly === readOnly && matchesContent(cachedView.view.state)) {
         return activateView(cachedView, true);
       }
       cachedView.dispose();
@@ -5939,7 +5945,7 @@ export const Editor = React.memo(function Editor({
     const reusableState = !yCollabExtensionRef.current && cachedEditorState &&
       cachedEditorState.settings === settings &&
       cachedEditorState.readOnly === readOnly &&
-      sourceString(cachedEditorState.state) === content
+      matchesContent(cachedEditorState.state)
       ? cachedEditorState.state
       : null;
     viewHasUsedCRDTRef.current = Boolean(yCollabExtensionRef.current);
@@ -7020,7 +7026,7 @@ export const Editor = React.memo(function Editor({
     if (msSinceLocalEdit < 2000) return;
 
     const view = viewRef.current;
-    if (sourceString(view.state) !== content) {
+    if (!matchesContent(view.state)) {
       const prevScroll = view.scrollDOM?.scrollTop ?? 0;
       view.dispatch(replaceSource(view.state, content || ""));
       restoreEditorScroll(view, prevScroll);

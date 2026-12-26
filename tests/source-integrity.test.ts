@@ -128,3 +128,35 @@ test.each(samples)('stale completion cannot displace a recoverable draft %j', so
   drafts.saved('note', latest);
   expect(drafts.get('note')).toBeUndefined();
 });
+
+test.each(samples)('same-path A → B → A survives eviction and retry %j', async source => {
+  const path = '中文/👩🏽‍💻.md';
+  const other = '\uFEFFother\r\n';
+  const committed = new Map([['A', source], ['B', other]]);
+  const cache = new BoundedTextCache({ maxEntries: 1, maxBytes: 4096 });
+  const disk = (vault: string) => load(committed.get(vault)!);
+  const first = disk('A');
+  const secondPane = disk('A');
+  const edited = first.update({ changes: { from: first.doc.length, insert: 'Ω' } }).state;
+  const pending = NoteSnapshot.fromState(edited);
+  let fail = true;
+  const save = createVaultSaveQueue<NoteSnapshot>(async (vault, key, snapshot) => {
+    expect(key).toBe(path);
+    if (fail) {
+      fail = false;
+      throw new Error('simulated failure');
+    }
+    committed.set(vault, snapshot.toString());
+  });
+  cache.set('A', pending);
+  await expect(save('A', path, pending)).rejects.toThrow('simulated failure');
+  exact(cache.get('A')!, source + 'Ω');
+  cache.set('B', NoteSnapshot.fromState(disk('B')));
+  expect(cache.has('A')).toBe(false);
+  exact(cache.get('B')!, other);
+  exact(sourceString(secondPane), source);
+  exact(sourceString(disk('A')), source);
+  await save('A', path, pending);
+  exact(sourceString(disk('A')), source + 'Ω');
+  exact(sourceString(disk('B')), other);
+});

@@ -449,7 +449,12 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
           (cachedContent !== undefined &&
             (cachedContent === c || activeTab.isModified || drafts.get(activeTab.id) || pendingSaveRef.current?.path === activeTab.path));
         const visibleContent = editedWhileLoading ? latestContentRef.current : keepCachedContent ? cachedContent! : c;
-        contentCacheRef.current.set(activeTab.path, visibleContent);
+        if (keepCachedContent && !editedWhileLoading && !spaceId && !activeTab.isModified &&
+            !drafts.get(activeTab.id) && pendingSaveRef.current?.path !== activeTab.path) {
+          contentCacheRef.current.confirm(activeTab.path, visibleContent);
+        } else {
+          contentCacheRef.current.set(activeTab.path, visibleContent);
+        }
         if (!keepCachedContent) {
           setContentPath(activeTab.path);
           setContent(c);
@@ -1511,6 +1516,10 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
             activeTabId={activeTab.id}
             documentPath={activeTab.path}
             content={editorContent}
+            sourceCache={!waitingForContent && !useCRDT && !collaborationEngine.activeSpaceId &&
+              !activeTab.isModified && !drafts.get(activeTab.id) &&
+              pendingSaveRef.current?.path !== activeTab.path && /\.md$/i.test(activeTab.path)
+              ? contentCacheRef.current : undefined}
             viewMode={viewMode}
             isFocused={isFocused && !waitingForContent}
             availableNotes={allNoteNames}
