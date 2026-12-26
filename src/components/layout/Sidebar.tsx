@@ -44,6 +44,7 @@ import { getAPI } from "../../utils/api";
 interface SidebarProps {
   visible: boolean;
   isOpen?: boolean;
+  invalidatePreviewRef?: React.Ref<(path: string, refresh?: boolean) => void>;
   fileTree: FileEntry[];
   showAllFileTypes?: boolean;
   activeFilePath: string | null;
@@ -372,9 +373,34 @@ function clampMenuPosition(
 
 type Preview = Pick<FileEntry, "modifiedAt" | "size"> & { text: string };
 
+type PendingPreview = Pick<FileEntry, "modifiedAt" | "size"> & {
+  read: Promise<Preview | undefined>;
+  consumer: { cancelled: boolean };
+};
+
+function sameMetadata(entry: Pick<Preview, "modifiedAt" | "size">, note: FileEntry) {
+  return entry.modifiedAt === note.modifiedAt && entry.size === note.size;
+}
+
 function currentSnippet(preview: Preview | undefined, note: FileEntry) {
-  return preview && preview.modifiedAt === note.modifiedAt && preview.size === note.size
-    ? preview.text : undefined;
+  return preview && sameMetadata(preview, note) ? preview.text : undefined;
+}
+
+async function readPreview({ path, modifiedAt, size }: FileEntry): Promise<Preview | undefined> {
+  try {
+    const content = await getAPI().readFile(path);
+    const clean = content
+      .replace(/^---\r?\n[\s\S]*?\r?\n---/g, "")
+      .replace(/^#+\s+/gm, "")
+      .replace(/\[\[(.*?)\]\]/g, "$1")
+      .replace(/[*\-_`#]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return { modifiedAt, size, text: clean.slice(0, 100) || "No additional text" };
+  } catch {
+    // A failed read is retryable on the next visit.
+    return undefined;
+  }
 }
 
 function expandPath(previous: Set<string>, folder: string) {
@@ -391,6 +417,7 @@ function expandPath(previous: Set<string>, folder: string) {
 function SidebarComponent({
   visible,
   isOpen,
+  invalidatePreviewRef,
   fileTree,
   showAllFileTypes = false,
   activeFilePath,
@@ -438,7 +465,14 @@ function SidebarComponent({
   const [currentFolder, setCurrentFolder] = useState<string | null>("");
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [showingNotes, setShowingNotes] = useState(false);
-  const [previews, setPreviews] = useState<Record<string, Preview>>({});
+  const [{ previews, invalidation }, setPreviewState] = useState({
+    previews: {} as Record<string, Preview>,
+    invalidation: 0,
+  });
+  const pendingPreviews = useRef(new Map<string, PendingPreview>());
+  // Completed siblings of a still-running four-note batch remain revocable
+  // until the list publishes them together.
+  const readyPreviews = useRef(new Map<string, Preview>());
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -1002,18 +1036,34 @@ function SidebarComponent({
     return sections.filter((s) => s.notes.length > 0);
   }, [notesList]);
 
+  // The App keys this component by selection lifetime. Revoking a single
+  // slot also invalidates an in-flight read even if size and mtime match.
+  React.useImperativeHandle(invalidatePreviewRef, () => (path: string, refresh = true) => {
+    const pending = pendingPreviews.current.delete(path);
+    const ready = readyPreviews.current.delete(path);
+    setPreviewState(previous => {
+      const cached = Object.prototype.hasOwnProperty.call(previous.previews, path);
+      if (!pending && !ready && !cached) return previous;
+      const previews = cached ? { ...previous.previews } : previous.previews;
+      if (cached) delete previews[path];
+      return { previews, invalidation: previous.invalidation + (refresh ? 1 : 0) };
+    });
+  }, []);
+
   useEffect(() => {
     if (!explorerOpen || notesList.length === 0) return;
-    let cancelled = false;
-    const api = getAPI();
+    const consumer = { cancelled: false };
+    const pending = pendingPreviews.current;
+    const ready = readyPreviews.current;
     const immediateUpdates: Record<string, Preview> = {};
     const toRead: FileEntry[] = [];
 
-    // Only completed snippets survive a view change. A cancelled batch
-    // must not suppress still-missing previews when the list reopens.
     for (const note of notesList) {
       if (currentSnippet(previews[note.path], note) !== undefined) continue;
-      if (note.path.toLowerCase().endsWith(".pdf")) {
+      const completed = ready.get(note.path);
+      if (completed && sameMetadata(completed, note)) {
+        immediateUpdates[note.path] = completed;
+      } else if (note.path.toLowerCase().endsWith(".pdf")) {
         immediateUpdates[note.path] = { text: "PDF Document", modifiedAt: note.modifiedAt, size: note.size };
       } else if (note.extension === ".canvas") {
         immediateUpdates[note.path] = { text: "Canvas Document", modifiedAt: note.modifiedAt, size: note.size };
@@ -1022,44 +1072,45 @@ function SidebarComponent({
       }
     }
 
+    ready.clear();
     if (Object.keys(immediateUpdates).length > 0) {
-      setPreviews((prev) => ({ ...prev, ...immediateUpdates }));
+      setPreviewState(prev => ({ ...prev, previews: { ...prev.previews, ...immediateUpdates } }));
     }
-    if (toRead.length === 0) return;
+
+    const load = async (note: FileEntry) => {
+      const { path, modifiedAt, size } = note;
+      let request = pending.get(path);
+      if (!request || !sameMetadata(request, note)) {
+        request = { modifiedAt, size, read: readPreview(note), consumer };
+        pending.set(path, request);
+      } else {
+        // The latest list can adopt a read that outlived its first consumer.
+        request.consumer = consumer;
+      }
+      const result = await request.read;
+      if (pending.get(path) !== request || request.consumer !== consumer) return;
+      pending.delete(path);
+      if (!consumer.cancelled && result) ready.set(path, result);
+    };
 
     const loadBatches = async () => {
       const BATCH_SIZE = 4;
       for (let i = 0; i < toRead.length; i += BATCH_SIZE) {
-        if (cancelled) return;
-        const batch = toRead.slice(i, i + BATCH_SIZE);
-        const entries = await Promise.all(
-          batch.map(async (note): Promise<[string, Preview]> => {
-            const { path, modifiedAt, size } = note;
-            try {
-              const content = await api.readFile(note.path);
-              const clean = content
-                .replace(/^---\r?\n[\s\S]*?\r?\n---/g, "")
-                .replace(/^#+\s+/gm, "")
-                .replace(/\[\[(.*?)\]\]/g, "$1")
-                .replace(/[*\-_`#]/g, "")
-                .replace(/\s+/g, " ")
-                .trim();
-              return [path, { modifiedAt, size, text: clean.slice(0, 100) || "No additional text" }];
-            } catch {
-              return [path, { modifiedAt, size, text: "No additional text" }];
-            }
-          }),
-        );
-        if (cancelled) return;
-        setPreviews((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+        if (consumer.cancelled) return;
+        await Promise.all(toRead.slice(i, i + BATCH_SIZE).map(load));
+        if (consumer.cancelled) return;
+        if (ready.size) {
+          const updates = Object.fromEntries(ready);
+          ready.clear();
+          setPreviewState(prev => ({ ...prev, previews: { ...prev.previews, ...updates } }));
+        }
       }
     };
-
     void loadBatches();
     return () => {
-      cancelled = true;
+      consumer.cancelled = true;
     };
-  }, [explorerOpen, notesList]);
+  }, [explorerOpen, notesList, invalidation]);
 
   const countDescendantNotes = (entry: FileEntry): number => {
     if (!entry.isDirectory) return 0;
@@ -1974,20 +2025,4 @@ function SidebarComponent({
   );
 }
 
-// Vault selection publishes the new root before its tree arrives. Never
-// present the previous root's tree or snippets under the new path.
-export const Sidebar = React.memo(function Sidebar(props: SidebarProps) {
-  const { fileTree, vaultPath } = props;
-  // Remember the identity of the incoming snapshot, never a copy of its entries.
-  const [source, setSource] = useState({ fileTree, vaultPath });
-  if (source.fileTree !== fileTree) setSource({ fileTree, vaultPath });
-  const current = source.vaultPath === vaultPath;
-  return (
-    <SidebarComponent
-      key={vaultPath}
-      {...props}
-      fileTree={current ? fileTree : []}
-      activeFilePath={current ? props.activeFilePath : null}
-    />
-  );
-});
+export const Sidebar = React.memo(SidebarComponent);

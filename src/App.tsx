@@ -445,9 +445,32 @@ const resizerClass =
   "resizer relative z-10 w-1 shrink-0 cursor-ew-resize bg-transparent transition-colors duration-100 after:absolute after:inset-y-0 after:left-px after:w-0.5 after:bg-[var(--divider-color)] after:opacity-100 hover:after:left-0.5 hover:after:w-[3px] hover:after:bg-[var(--interactive-accent)] active:after:left-0.5 active:after:w-[3px] active:after:bg-[var(--interactive-accent)]";
 const rightResizerClass = `${resizerClass} right`;
 
+type VaultSelection = { path: string | null; generation: number };
+const EMPTY_TREE: FileEntry[] = [];
+
 export default function App() {
   // ── Global State ────────────────────────────────────
-  const [vaultPath, setVaultPath] = useState<string | null>(null);
+  // A successful selection starts a new lifetime even when the path repeats.
+  // Carry it with the tree so queued React updates cannot cross selections.
+  const [{ selection, tree }, setVault] = useState<{
+    selection: VaultSelection;
+    tree: FileEntry[] | null;
+  }>({ selection: { path: null, generation: 0 }, tree: null });
+  const vaultPath = selection.path;
+  const fileTree = tree ?? EMPTY_TREE;
+  const activeSelection = useRef(selection);
+  const invalidateLibraryPreview = useRef<((path: string, refresh?: boolean) => void) | null>(null);
+  const setVaultPath = useCallback((path: string | null) => {
+    const next = { path, generation: activeSelection.current.generation + 1 };
+    activeSelection.current = next;
+    setVault({ selection: next, tree: null });
+    return next;
+  }, []);
+  const publishTree = useCallback((owner: VaultSelection, entries: FileEntry[]) => {
+    if (!owner.path || activeSelection.current !== owner) return false;
+    setVault(current => current.selection === owner ? { selection: owner, tree: entries } : current);
+    return true;
+  }, []);
   const [previouslyOpenedVaults, setPreviouslyOpenedVaults] = useState<string[]>([]);
   const [showVaultManager, setShowVaultManager] = useState(false);
   const [collabStatus, setCollabStatus] = useState<CollabStatus>({ state: 'idle' });
@@ -468,7 +491,7 @@ export default function App() {
   const [showSearch, setShowSearch] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [folderRevealRequest, setFolderRevealRequest] = useState<{
-    vaultPath: string | null;
+    selection: VaultSelection;
     path: string;
     nonce: number;
     filePath?: string;
@@ -992,7 +1015,6 @@ export default function App() {
   }, []);
 
   // ── File & Editor State ─────────────────────────────
-  const [fileTree, setFileTree] = useState<FileEntry[]>([]);
   const [tabs, setTabs] = useState<Tab[]>([]);
 
 
@@ -1557,7 +1579,7 @@ export default function App() {
           // Do not let the initial empty tree put onboarding in front of it.
           const knownNotes = [...contents.keys()].filter(notePath => isHostEditableMarkdownPath(notePath) || isCanvasFile(notePath)).length;
           if (knownNotes) setFtuxState(previous => ({ ...previous, notesCount: Math.max(previous.notesCount, knownNotes) }));
-          setVaultPath(path);
+          const owner = setVaultPath(path);
           (window as any).__oo_vault_path = path;
           setShowSidebar(readStudioPreference<boolean>("library-pinned", false) === true);
           try {
@@ -1574,7 +1596,7 @@ export default function App() {
           }
           const tree = await api.getFileTree();
           if (cancelled || (window as any).__oo_vault_path !== path) return;
-          setFileTree(tree);
+          if (!publishTree(owner, tree)) return;
           if (!('__TAURI_INTERNALS__' in window)) runVaultInit(tree);
         }
 
@@ -2436,8 +2458,9 @@ export default function App() {
             console.error('[OOApp] Initialization failed:', err);
           }
 
+          if (activeSelection.current !== selection) return;
           const tree = await api.getFileTree();
-          setFileTree(tree);
+          if (!publishTree(selection, tree)) return;
           // Trigger background vault initialization
           runVaultInit(tree);
 
@@ -2458,7 +2481,7 @@ export default function App() {
     };
 
     loadPlugins();
-  }, [vaultPath, pluginRuntimeReady]);
+  }, [selection, pluginRuntimeReady, publishTree]);
 
   // ── Menu Event Handlers ─────────────────────────────
   useEffect(() => {
@@ -2600,14 +2623,20 @@ export default function App() {
   }, [activeTabId, tabs, paneTree, settings.coreCommandPalette, settings.coreQuickSwitcher, settings.coreCanvas]);
 
 
-  const refreshFileTree = useCallback(async () => {
+  const refreshTreeFor = useCallback(async (owner: VaultSelection) => {
+    if (!owner.path || activeSelection.current !== owner) return;
     try {
-      const tree = await api.getFileTree();
-      setFileTree(tree);
+      const entries = await api.getFileTree();
+      if (publishTree(owner, entries)) return entries;
     } catch (e) {
       console.error("Failed to refresh file tree:", e);
     }
-  }, []);
+  }, [publishTree]);
+
+  const refreshFileTree = useCallback(async () => {
+    // Menu handlers can outlive a render. Capture ownership at dispatch.
+    await refreshTreeFor(activeSelection.current);
+  }, [refreshTreeFor]);
 
   const indexMarkdownFileNow = useCallback(async (path: string, content?: string) => {
     if (!path.toLowerCase().endsWith(".md")) return;
@@ -2625,12 +2654,13 @@ export default function App() {
 
   useEffect(() => {
     const onFileCreated = () => {
-      void refreshFileTree();
+      if (activeSelection.current === selection) void refreshFileTree();
     };
 
     const onFileWritten = (event: Event) => {
       const detail = (event as CustomEvent<{ path?: string; content?: string }>).detail;
-      if (!detail?.path) return;
+      if (!detail?.path || activeSelection.current !== selection) return;
+      invalidateLibraryPreview.current?.(detail.path);
       void indexMarkdownFileNow(detail.path, detail.content);
     };
 
@@ -2639,6 +2669,7 @@ export default function App() {
     window.addEventListener("openonyx:file-written", onFileWritten as EventListener);
 
     const unsubscribeVaultWatcher = api.onVaultFileChanges?.((changes) => {
+      if (activeSelection.current !== selection) return;
       const meaningfulChanges = changes.filter((change) => {
         const path = change.path || "";
         return path && !path.startsWith(".openonyx/") && !path.startsWith(".trash/");
@@ -2652,6 +2683,7 @@ export default function App() {
         void refreshFileTree();
       }
       for (const change of meaningfulChanges) {
+        if (!change.isDirectory) invalidateLibraryPreview.current?.(change.path, change.type === "modify");
         if (!change.isDirectory && change.type !== "delete") {
           void indexMarkdownFileNow(change.path);
         } else if (change.type === "delete") {
@@ -2675,7 +2707,7 @@ export default function App() {
       window.removeEventListener("openonyx:file-written", onFileWritten as EventListener);
       unsubscribeVaultWatcher?.();
     };
-  }, [indexMarkdownFileNow, refreshFileTree]);
+  }, [indexMarkdownFileNow, refreshFileTree, selection]);
 
   const promptForInput = useCallback(
     (
@@ -2703,6 +2735,37 @@ export default function App() {
     [],
   );
 
+  // useVaultSession calls these setters on either side of its awaited tree
+  // read. Bind the pair to this invocation's selection, never to the root
+  // that happens to be current when the promise settles.
+  const sessionTree = useMemo(() => {
+    let owner: VaultSelection | undefined;
+    return {
+      setVaultPath(path: string | null) {
+        const next = setVaultPath(path);
+        if (!owner) {
+          owner = next;
+        } else if (path) {
+          // Two overlapping opens from the same render share untagged
+          // callbacks. Neither result can be attributed safely. Read once
+          // with the new owner instead of guessing by completion order.
+          void refreshTreeFor(next).then(entries => {
+            if (entries && activeSelection.current === next) void runVaultInit(entries);
+          });
+        }
+      },
+      setFileTree(entries: FileEntry[]) {
+        if (owner) publishTree(owner, entries);
+      },
+      runVaultInit(entries: FileEntry[]) {
+        if (owner && activeSelection.current === owner) {
+          owner = undefined;
+          return runVaultInit(entries);
+        }
+      },
+    };
+  }, [selection, setVaultPath, publishTree, refreshTreeFor, runVaultInit]);
+
   const {
     loadVaultData,
     refreshPreviouslyOpenedVaults,
@@ -2718,7 +2781,7 @@ export default function App() {
     handleRemoveVaultFromList,
   } = useVaultSession({
     vaultPath,
-    setVaultPath,
+    ...sessionTree,
     previouslyOpenedVaults,
     setPreviouslyOpenedVaults,
     showVaultManager,
@@ -2727,8 +2790,6 @@ export default function App() {
     setVaultEntryTransitionPhase,
     settings,
     setShowSidebar,
-    setFileTree,
-    runVaultInit,
     setPaneTree,
     setTabs,
     setActiveTabId,
@@ -4281,13 +4342,15 @@ export default function App() {
     return getNotes(fileTree);
   }, [fileTree]);
 
+  // Keep the restored note visible while waiting for the first owned tree.
+  const knownNoteCount = vaultPath && tree === null ? null : allNoteNames.length;
   useEffect(() => {
-    const count = allNoteNames.length;
+    if (knownNoteCount === null) return;
     setFtuxState((prev) => {
-      if (prev.notesCount === count) return prev;
-      return { ...prev, notesCount: count };
+      if (prev.notesCount === knownNoteCount) return prev;
+      return { ...prev, notesCount: knownNoteCount };
     });
-  }, [allNoteNames.length]);
+  }, [knownNoteCount]);
 
   const { handleRenameFile, handleMoveFile } = useRenameNote({
     fileTree,
@@ -4310,8 +4373,8 @@ export default function App() {
     setShowSearch(false);
     setShowBookmarks(false);
     ooAppRef.current?.workspace?.revealDefaultView?.("left");
-    setFolderRevealRequest(previous => ({ vaultPath, path: folder, filePath: path, nonce: (previous?.nonce ?? 0) + 1 }));
-  }, [vaultPath]);
+    setFolderRevealRequest(previous => ({ selection, path: folder, filePath: path, nonce: (previous?.nonce ?? 0) + 1 }));
+  }, [selection]);
 
   const {
     handleDeleteFile,
@@ -4371,11 +4434,11 @@ export default function App() {
     setShowBookmarks(false);
     ooAppRef.current?.workspace?.revealDefaultView?.("left");
     setFolderRevealRequest((previous) => ({
-      vaultPath,
+      selection,
       path,
       nonce: (previous?.nonce ?? 0) + 1,
     }));
-  }, [vaultPath]);
+  }, [selection]);
   const handleRevealFolderHandled = useCallback(() => {
     setFolderRevealRequest(null);
   }, []);
@@ -4711,15 +4774,13 @@ export default function App() {
         if (vaultPath) {
           syncEngine.setActiveVault(vaultPath);
         }
-        (async () => {
-          const tree = await api.getFileTree();
-          setFileTree(tree);
-          runVaultInit(tree);
-        })();
+        void refreshTreeFor(selection).then(entries => {
+          if (entries && activeSelection.current === selection) void runVaultInit(entries);
+        });
       }
     });
     return unsub;
-  }, [vaultPath]);
+  }, [selection, refreshTreeFor]);
 
   // Listen to sync engine status for the status bar indicator
   useEffect(() => {
@@ -5669,11 +5730,13 @@ export default function App() {
               ) : null}
               <div className="h-full" style={{ display: showSearch || showBookmarks ? "none" : undefined }}>
                 <Sidebar
+                  key={selection.generation}
+                  invalidatePreviewRef={invalidateLibraryPreview}
                   visible={true}
                   isOpen={showSidebar && !showSearch && !showBookmarks}
                   fileTree={fileTree}
                   showAllFileTypes={settings.showAllFileTypes}
-                  activeFilePath={activeTab?.path || null}
+                  activeFilePath={tree ? activeTab?.path || null : null}
                   onRevealCurrentNote={revealNoteInLibrary}
                   onUploadFiles={openFilesFromComputer}
                   onExternalDragUnavailable={handleExternalDragUnavailableToast}
@@ -5709,7 +5772,7 @@ export default function App() {
                   onToggleGroupAutoSave={handleToggleGroupAutoSave}
                   onAddFileToGroup={handleAddFileToGroup}
                   hasWallpaper={Boolean(settings.backgroundImage)}
-                  revealFolderRequest={folderRevealRequest?.vaultPath === vaultPath ? folderRevealRequest : null}
+                  revealFolderRequest={folderRevealRequest?.selection === selection ? folderRevealRequest : null}
                   onRevealFolderHandled={handleRevealFolderHandled}
                 />
               </div>

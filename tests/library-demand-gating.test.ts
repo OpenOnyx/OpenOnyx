@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FileEntry } from "../src/types";
+import type { VaultFileChangeEvent } from "../src/types/desktop";
 import { Sidebar } from "../src/components/layout/Sidebar";
 import App from "../src/App";
 
@@ -13,6 +14,9 @@ const fixture = vi.hoisted(() => {
     value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   });
   return {
+    session: null as ReturnType<typeof import("../src/hooks/useVaultSession").useVaultSession> | null,
+    watchers: new Set<(changes: VaultFileChangeEvent[]) => void>(),
+    scan: vi.fn<() => Promise<FileEntry[]>>(),
     restored: true,
     tree: [] as FileEntry[],
     read: vi.fn(async (_path: string) => "Preview"),
@@ -26,10 +30,26 @@ vi.mock("../src/utils/api", async () => {
   api.getVaultPath = async () => fixture.restored ? "/fixture" : null;
   api.openVaultDialog = async () => "/fixture";
   api.setVaultPath = fixture.select;
-  api.getFileTree = async () => fixture.tree;
+  api.getFileTree = fixture.scan;
+  api.onVaultFileChanges = listener => {
+    fixture.watchers.add(listener);
+    return () => { fixture.watchers.delete(listener); };
+  };
   api.readFile = fixture.read;
   api.dataRead = async () => null;
   return { getAPI: () => api };
+});
+// Exercise the actual selection callbacks, including the asynchronous
+// gap between selection and the hook's initial tree publication.
+vi.mock("../src/hooks/useVaultSession", async importOriginal => {
+  const original = await importOriginal<typeof import("../src/hooks/useVaultSession")>();
+  return {
+    ...original,
+    useVaultSession(options: Parameters<typeof original.useVaultSession>[0]) {
+      fixture.session = original.useVaultSession(options);
+      return fixture.session;
+    },
+  };
 });
 vi.mock("../src/utils/background-queue", async importOriginal => ({
   ...await importOriginal<typeof import("../src/utils/background-queue")>(),
@@ -80,6 +100,7 @@ let props: Props;
 beforeEach(() => {
   localStorage.clear();
   fixture.restored = true;
+  fixture.scan.mockReset().mockImplementation(async () => fixture.tree);
   fixture.tree = [folder("Projects", [note("Projects/Plan.md")])];
   fixture.read.mockReset().mockResolvedValue("Preview");
   fixture.select.mockClear();
@@ -99,6 +120,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  fixture.session = null;
+  fixture.watchers.clear();
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   Reflect.deleteProperty(window, "__oo_vault_path");
   vi.useRealTimers();
@@ -258,7 +281,7 @@ it("leaves the plugin host attached without traversing the explorer, then restor
   expect(document.activeElement).toBe(find(options));
 });
 
-it("retries a cancelled preview on demand, ignores its late result and refreshes changed metadata", async () => {
+it("rejects the old read when metadata changes during an interruption", async () => {
   let finish!: (text: string) => void;
   const pending = new Promise<string>(resolve => { finish = resolve; });
   fixture.read.mockResolvedValueOnce("Initial").mockImplementationOnce(() => pending)
@@ -273,21 +296,25 @@ it("retries a cancelled preview on demand, ignores its late result and refreshes
   expect(find(".nn-card-snippet")).toBeNull();
   expect(fixture.read).toHaveBeenCalledTimes(2);
   render({ isOpen: false });
+  render({ fileTree: [note("Plan.md", 3)] });
   await act(async () => render({ isOpen: true }));
   await act(async () => { finish("Obsolete"); });
   expect(find(".nn-card-snippet")?.textContent).toBe("Current");
 });
 
 it("does not reuse rows or snippets while a new vault publishes its tree", async () => {
+  await openFixture(treeWith("Old"));
   fixture.read.mockResolvedValueOnce("First vault").mockResolvedValueOnce("Second vault");
-  render({ fileTree: [folder("Old", []), note("Plan.md")] });
   await act(async () => find(rootFolder)!.click());
   expect(find(".nn-card-snippet")?.textContent).toBe("First vault");
-  render({ vaultPath: "/second" });
+  const delayed = deferred<FileEntry[]>();
+  fixture.scan.mockReturnValueOnce(delayed.promise);
+  let opening!: Promise<boolean>;
+  await act(async () => { opening = fixture.session!.handleSwitchVault("/second"); });
   expect(paths("note")).toEqual([]);
   expect(paths("folder")).not.toContain("Old");
   expect(host.textContent).not.toContain("First vault");
-  render({ fileTree: [folder("New", []), note("Plan.md")] });
+  await act(async () => { delayed.resolve(treeWith("New")); await opening; });
   expect(paths("folder")).toEqual(["", "New"]);
   await act(async () => find(rootFolder)!.click());
   expect(find(".nn-card-snippet")?.textContent).toBe("Second vault");
@@ -341,4 +368,251 @@ it("opens the Library on explicit selection and serves search and bookmarks with
   expect(find(rootFolder)).toBeNull();
   act(() => dock("Home").click());
   expect(paths("folder")).toEqual(["", "Projects"]);
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+function treeWith(name: string) {
+  return [folder(name, [note(name + "/Item.md")]), note("Plan.md")];
+}
+
+async function openFixture(tree: FileEntry[]) {
+  fixture.tree = tree;
+  localStorage.setItem("openonyx.studio.library-pinned", "true");
+  await mountApp();
+  expect(find(rootFolder)).not.toBeNull();
+}
+
+async function select(path: string, tree: FileEntry[]) {
+  fixture.tree = tree;
+  await act(async () => { await fixture.session!.handleSwitchVault(path); });
+}
+
+function refreshTree() {
+  act(() => { window.dispatchEvent(new Event("openonyx:directory-created")); });
+}
+
+const modified = (path: string): VaultFileChangeEvent =>
+  ({ type: "modify", path, isDirectory: false, timestamp: Date.now() });
+
+it.each([
+  { scenario: "A to B", steps: ["/second"] },
+  { scenario: "A to B to A", steps: ["/second", "/fixture"] },
+  { scenario: "close and reopen A", steps: [null, "/fixture"] },
+  { scenario: "reselect A directly", steps: ["/fixture"] },
+])("rejects a late refresh after $scenario", async ({ steps }) => {
+  await openFixture(treeWith("Original"));
+  const delayed = deferred<FileEntry[]>();
+  fixture.scan.mockClear().mockReturnValueOnce(delayed.promise);
+  refreshTree();
+  expect(fixture.scan).toHaveBeenCalledTimes(1);
+  for (const path of steps) {
+    if (path === null) {
+      await act(async () => { await fixture.session!.handleCloseVault(); });
+    } else {
+      await select(path, treeWith("Current"));
+    }
+  }
+  expect(paths("folder")).toEqual(["", "Current"]);
+  await act(async () => { delayed.resolve(treeWith("Obsolete")); });
+  expect(paths("folder")).toEqual(["", "Current"]);
+});
+
+it("publishes a delayed refresh that still belongs to the current selection", async () => {
+  await openFixture(treeWith("Original"));
+  const delayed = deferred<FileEntry[]>();
+  fixture.scan.mockReturnValueOnce(delayed.promise);
+  refreshTree();
+  expect(paths("folder")).toEqual(["", "Original"]);
+  await act(async () => { delayed.resolve(treeWith("Updated")); });
+  expect(paths("folder")).toEqual(["", "Updated"]);
+});
+
+it("ignores an earlier session's initial tree if another selection finishes first", async () => {
+  await openFixture(treeWith("Original"));
+  const delayed = deferred<FileEntry[]>();
+  fixture.scan.mockReturnValueOnce(delayed.promise);
+  let first!: Promise<boolean>;
+  await act(async () => { first = fixture.session!.handleSwitchVault("/second"); });
+  expect(paths("folder")).not.toContain("Original");
+  await select("/fixture", treeWith("Returned"));
+  await act(async () => { delayed.resolve(treeWith("Obsolete")); await first; });
+  expect(paths("folder")).toEqual(["", "Returned"]);
+});
+
+it("does not attribute untagged results from overlapping opens through one callback", async () => {
+  await openFixture(treeWith("Original"));
+  const firstTree = deferred<FileEntry[]>();
+  const secondTree = deferred<FileEntry[]>();
+  const open = fixture.session!.handleSwitchVault;
+  // The second open admits a separately owned read alongside the two
+  // untagged session reads. Only that owned result can be published.
+  fixture.scan.mockReturnValueOnce(firstTree.promise)
+    .mockResolvedValueOnce(treeWith("Current"))
+    .mockReturnValueOnce(secondTree.promise);
+  let first!: Promise<boolean>;
+  let second!: Promise<boolean>;
+  await act(async () => { first = open("/second"); });
+  await act(async () => { second = open("/third"); });
+  expect(paths("folder")).toEqual(["", "Current"]);
+  await act(async () => {
+    secondTree.resolve(treeWith("Unattributed"));
+    firstTree.resolve(treeWith("Obsolete"));
+    await Promise.all([first, second]);
+  });
+  expect(paths("folder")).toEqual(["", "Current"]);
+});
+
+it.each(["watcher", "write"])("invalidates only the changed hidden snippet via %s, without tree work", async source => {
+  const { tree, reads } = observedTree("Nested");
+  await openFixture([...tree, note("Plan.md")]);
+  fixture.read.mockImplementation(async path => "Before " + path);
+  await act(async () => find(rootFolder)!.click());
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  act(() => dock("Library").click());
+  const before = { ...reads };
+  fixture.read.mockResolvedValue("Updated snippet");
+  fixture.scan.mockClear();
+  await act(async () => {
+    if (source === "watcher") {
+      for (const listener of fixture.watchers) listener([modified("Plan.md")]);
+    } else {
+      window.dispatchEvent(new CustomEvent("openonyx:file-written", { detail: { path: "Plan.md" } }));
+    }
+  });
+  expect(fixture.scan).not.toHaveBeenCalled();
+  expect(reads).toEqual(before);
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  await act(async () => dock("Library").click());
+  expect(fixture.read.mock.calls.map(([path]) => path)).toEqual(["Plan.md", "Root.md", "Plan.md"]);
+  expect(find('[data-sidebar-note-path="Plan.md"] .nn-card-snippet')?.textContent).toBe("Updated snippet");
+  expect(find('[data-sidebar-note-path="Root.md"] .nn-card-snippet')?.textContent).toBe("Before Root.md");
+});
+
+it("ignores a detached watcher even after returning to the same vault and relative path", async () => {
+  const sameTree = treeWith("Same");
+  await openFixture(sameTree);
+  const oldListeners = [...fixture.watchers];
+  expect(oldListeners.length).toBeGreaterThan(0);
+  await select("/second", sameTree);
+  await select("/fixture", sameTree);
+  await act(async () => find(rootFolder)!.click());
+  act(() => dock("Library").click());
+  act(() => { for (const listener of oldListeners) listener([modified("Plan.md")]); });
+  await act(async () => dock("Library").click());
+  expect(fixture.read).toHaveBeenCalledTimes(1);
+  expect(find(".nn-card-snippet")?.textContent).toBe("Preview");
+});
+
+it("rejects a previous selection's detached write listener", async () => {
+  const registrations = vi.spyOn(window, "addEventListener");
+  let listeners: EventListenerOrEventListenerObject[];
+  try {
+    await openFixture(treeWith("Original"));
+    listeners = registrations.mock.calls
+      .filter(([event]) => event === "openonyx:file-written")
+      .map(([, listener]) => listener);
+  } finally {
+    registrations.mockRestore();
+  }
+  expect(listeners.length).toBeGreaterThan(0);
+  await select("/second", treeWith("Current"));
+  await act(async () => find(rootFolder)!.click());
+  act(() => dock("Library").click());
+  act(() => {
+    const event = new CustomEvent("openonyx:file-written", { detail: { path: "Plan.md" } });
+    for (const listener of listeners) {
+      if (typeof listener === "function") listener.call(window, event);
+      else listener.handleEvent(event);
+    }
+  });
+  await act(async () => dock("Library").click());
+  expect(fixture.read).toHaveBeenCalledTimes(1);
+  expect(find(".nn-card-snippet")?.textContent).toBe("Preview");
+});
+
+it("revokes a pending revision without allowing its completion to remove the replacement", async () => {
+  await openFixture(treeWith("First"));
+  const obsolete = deferred<string>();
+  const current = deferred<string>();
+  fixture.read.mockReturnValueOnce(obsolete.promise).mockReturnValueOnce(current.promise);
+  await act(async () => find(rootFolder)!.click());
+  act(() => { for (const listener of fixture.watchers) listener([modified("Plan.md")]); });
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  await act(async () => { obsolete.resolve("Obsolete"); });
+  expect(find(".nn-card-snippet")).toBeNull();
+  fixture.tree = treeWith("Unrelated");
+  await act(async () => { refreshTree(); });
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  await act(async () => { current.resolve("Replacement"); });
+  expect(find(".nn-card-snippet")?.textContent).toBe("Replacement");
+});
+
+it("adopts the same pending read across tree updates and a visibility interruption", async () => {
+  const delayed = deferred<string>();
+  fixture.read.mockReturnValueOnce(delayed.promise);
+  render({ fileTree: treeWith("Original") });
+  click(rootFolder);
+  for (const unrelated of ["Other", "Renamed", "New"]) render({ fileTree: treeWith(unrelated) });
+  render({ isOpen: false });
+  render({ isOpen: true });
+  expect(fixture.read).toHaveBeenCalledTimes(1);
+  await act(async () => { delayed.resolve("Shared result"); });
+  expect(find(".nn-card-snippet")?.textContent).toBe("Shared result");
+});
+
+it("retries on demand if a read finished while there was no consumer", async () => {
+  const old = deferred<string>();
+  fixture.read.mockReturnValueOnce(old.promise).mockResolvedValueOnce("Retry");
+  render({ fileTree: [note("Plan.md")] });
+  click(rootFolder);
+  render({ isOpen: false });
+  await act(async () => { old.resolve("No consumer"); });
+  expect(fixture.read).toHaveBeenCalledTimes(1);
+  await act(async () => render({ isOpen: true }));
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  expect(find(".nn-card-snippet")?.textContent).toBe("Retry");
+});
+
+it("revokes a completed sibling before the rest of its preview batch resolves", async () => {
+  await openFixture([note("A.md"), note("B.md")]);
+  const slow = deferred<string>();
+  fixture.read.mockResolvedValueOnce("Old A").mockReturnValueOnce(slow.promise)
+    .mockResolvedValueOnce("Fresh A");
+  await act(async () => find(rootFolder)!.click());
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent("openonyx:file-written", { detail: { path: "A.md" } }));
+  });
+  await act(async () => { slow.resolve("Current B"); });
+  expect(fixture.read.mock.calls.map(([path]) => path)).toEqual(["A.md", "B.md", "A.md"]);
+  expect(find('[data-sidebar-note-path="A.md"] .nn-card-snippet')?.textContent).toBe("Fresh A");
+  expect(find('[data-sidebar-note-path="B.md"] .nn-card-snippet')?.textContent).toBe("Current B");
+});
+
+it("allows a later retry after a failed read", async () => {
+  fixture.read.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce("Retry");
+  render({ fileTree: [note("Plan.md")] });
+  await act(async () => find(rootFolder)!.click());
+  expect(find(".nn-card-snippet")).toBeNull();
+  render({ isOpen: false });
+  await act(async () => render({ isOpen: true }));
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  expect(find(".nn-card-snippet")?.textContent).toBe("Retry");
+});
+
+it("does not share a pending read across selections of the same vault", async () => {
+  const sameTree = treeWith("Same");
+  await openFixture(sameTree);
+  const old = deferred<string>();
+  fixture.read.mockReturnValueOnce(old.promise).mockResolvedValueOnce("Current");
+  await act(async () => find(rootFolder)!.click());
+  await select("/fixture", sameTree);
+  await act(async () => find(rootFolder)!.click());
+  expect(fixture.read).toHaveBeenCalledTimes(2);
+  await act(async () => { old.resolve("Obsolete"); });
+  expect(find(".nn-card-snippet")?.textContent).toBe("Current");
 });
