@@ -104,7 +104,8 @@ export const tauriVault: DesktopVault = {
   }),
   async readNote(vault, path) {
     const bytes = await invoke<ArrayBuffer>('read_note', { path, expectedVault: vault });
-    return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes));
+    // Return U+FEFF to the note serializer so a UTF-8 BOM survives editing.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(new Uint8Array(bytes));
   },
   async readBinary(vault, path) {
     return new Uint8Array(await invoke<ArrayBuffer>('read_note', { path, expectedVault: vault }));

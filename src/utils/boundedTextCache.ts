@@ -1,12 +1,23 @@
-import type { Text } from "@codemirror/state";
+import { serializeSource, sourceValue } from "./sourceFormat";
+import type { EditorState, Text } from "@codemirror/state";
 
 // CodeMirror Text is immutable. Keep the precise version for saves without
 // joining every line on every input event. All consumers share one string.
 export class NoteSnapshot {
-  constructor(private value: Text | string) {}
-  get length() { return this.value.length; }
+  private format?: ReturnType<typeof sourceValue>;
+  private readonly logicalLength: number;
+  constructor(private value: Text | string) { this.logicalLength = value.length; }
+  static fromState(state: EditorState): NoteSnapshot {
+    const snapshot = new NoteSnapshot(state.doc);
+    snapshot.format = sourceValue(state);
+    return snapshot;
+  }
+  get length() { return this.logicalLength; }
   toString(): string {
-    if (typeof this.value !== "string") this.value = this.value.toString();
+    if (typeof this.value !== "string") {
+      this.value = serializeSource(this.value, this.format);
+      this.format = undefined;
+    }
     return this.value;
   }
 }

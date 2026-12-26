@@ -60,3 +60,11 @@ it('distinguishes a missing model cache entry from an actual IPC error', async (
   await expect(tauriVault.readModel('/vault', 'config.json')).resolves.toBeNull();
   await expect(tauriVault.readModel('/vault', 'config.json')).rejects.toBe('permission denied');
 });
+
+it('keeps a UTF-8 BOM and mixed line separators on the raw note boundary', async () => {
+  const bytes = new TextEncoder().encode('\uFEFFα\r\nb\nc\r');
+  invoke.mockResolvedValueOnce(bytes.buffer);
+  const content = await tauriVault.readNote('/vault', 'note.md');
+  await tauriVault.saveNote('/vault', 'note.md', content);
+  expect(invoke.mock.calls[1][1]).toEqual(bytes);
+});

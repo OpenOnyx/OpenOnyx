@@ -25,6 +25,7 @@ import { Transaction } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { yDocManager } from "../../lib/yDocManager";
+import { replaceSource, sourceString } from "../../utils/sourceFormat";
 import { BoundedTextCache, NoteTextRef, type NoteContent } from "../../utils/boundedTextCache";
 
 const api = getAPI();
@@ -456,18 +457,10 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
           latestContentPathRef.current = activeTab.path;
 
           // Refresh the visible editor only when the file actually changed.
-          if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
+          if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && sourceString(editorViewRef.current.state) !== c) {
             const view = editorViewRef.current;
-            const prevSel = view.state.selection.main;
             const prevScroll = view.scrollDOM?.scrollTop ?? 0;
-            view.dispatch({
-              changes: { from: 0, to: view.state.doc.length, insert: c },
-              selection: {
-                anchor: Math.min(prevSel.anchor, c.length),
-                head: Math.min(prevSel.head, c.length),
-              },
-              annotations: [Transaction.remote.of(true)],
-            });
+            view.dispatch(replaceSource(view.state, c));
             restoreEditorScroll(view, prevScroll);
           }
 
@@ -541,18 +534,10 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         setFileExists(true);
         setIsLoading(false);
 
-        if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && editorViewRef.current.state.doc.toString() !== c) {
+        if (!useCRDT && editorViewPathRef.current === activeTab.path && editorViewRef.current && sourceString(editorViewRef.current.state) !== c) {
           const view = editorViewRef.current;
-          const prevSel = view.state.selection.main;
           const prevScroll = view.scrollDOM?.scrollTop ?? 0;
-          view.dispatch({
-            changes: { from: 0, to: view.state.doc.length, insert: c },
-            selection: {
-              anchor: Math.min(prevSel.anchor, c.length),
-              head: Math.min(prevSel.head, c.length),
-            },
-            annotations: [Transaction.remote.of(true)],
-          });
+          view.dispatch(replaceSource(view.state, c));
           restoreEditorScroll(view, prevScroll);
         }
 
@@ -937,7 +922,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
       // Reset desync counter on every successful batch of remote ops
       desyncCountRef.current = 0;
 
-      const nextContent = view.state.doc.toString();
+      const nextContent = sourceString(view.state);
       const lastOp = ops[ops.length - 1];
       void sha256Hex(nextContent).then((hash) => {
         docHashRef.current = hash;
@@ -1093,12 +1078,9 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
 
       const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
       if (view) {
-        const currentDoc = view.state.doc.toString();
+        const currentDoc = sourceString(view.state);
         if (currentDoc !== remoteContent) {
-          view.dispatch({
-            changes: { from: 0, to: currentDoc.length, insert: remoteContent },
-            annotations: Transaction.remote.of(true),
-          });
+          view.dispatch(replaceSource(view.state, remoteContent));
         }
       } else {
         setContent(remoteContent);
@@ -1200,12 +1182,9 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
 
             const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
             if (view) {
-              const currentDoc = view.state.doc.toString();
+              const currentDoc = sourceString(view.state);
               if (currentDoc !== remote.content) {
-                view.dispatch({
-                  changes: { from: 0, to: currentDoc.length, insert: remote.content },
-                  annotations: Transaction.remote.of(true),
-                });
+                view.dispatch(replaceSource(view.state, remote.content));
               }
             } else {
               setContent(remote.content);
@@ -1312,7 +1291,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
       flushContentDebounce();
       const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
       const latest = contentPath === activeTab.path ? content : prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
-      const current = mode === "preview" && view ? view.state.doc.toString() : latest;
+      const current = mode === "preview" && view ? sourceString(view.state) : latest;
       if (current !== content) {
         setContentPath(activeTab.path);
         setContent(current);
@@ -1321,11 +1300,8 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         latestContentPathRef.current = activeTab.path;
         onContentChangeGlobalRef.current(activeTab.path, current, false);
       }
-      if (mode === "editor" && view && view.state.doc.toString() !== current) {
-        view.dispatch({
-          changes: { from: 0, to: view.state.doc.length, insert: current },
-          annotations: [Transaction.remote.of(true)],
-        });
+      if (mode === "editor" && view && sourceString(view.state) !== current) {
+        view.dispatch(replaceSource(view.state, current));
       }
     }
     setViewModeState({ path: activeTab.path, mode });

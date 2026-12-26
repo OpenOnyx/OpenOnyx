@@ -12,6 +12,7 @@
 
 import { positionAdjacentPopover, positionSelectionPopover } from "../../utils/selectionPopover";
 import { extractMarkdownHeadings } from "../../utils/markdownHeadings";
+import { replaceSource, sourceDocument, sourceString } from "../../utils/sourceFormat";
 import { NoteSnapshot } from "../../utils/boundedTextCache";
 import { attachNoteWheel } from "../../utils/noteWheel";
 import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
@@ -5923,7 +5924,7 @@ export const Editor = React.memo(function Editor({
       editorViewCacheRef.current.delete(activePath!);
       trimViewCache();
       if (!yCollabExtensionRef.current && cachedView.settings === settings &&
-          cachedView.readOnly === readOnly && cachedView.view.state.doc.toString() === content) {
+          cachedView.readOnly === readOnly && sourceString(cachedView.view.state) === content) {
         return activateView(cachedView, true);
       }
       cachedView.dispose();
@@ -5938,14 +5939,16 @@ export const Editor = React.memo(function Editor({
     const reusableState = !yCollabExtensionRef.current && cachedEditorState &&
       cachedEditorState.settings === settings &&
       cachedEditorState.readOnly === readOnly &&
-      cachedEditorState.state.doc.toString() === content
+      sourceString(cachedEditorState.state) === content
       ? cachedEditorState.state
       : null;
     viewHasUsedCRDTRef.current = Boolean(yCollabExtensionRef.current);
+    const loaded = reusableState ? { doc: reusableState.doc, extension: [] } : sourceDocument(content);
     const state = reusableState ?? EditorState.create({
-      doc: content,
-      selection: { anchor: Math.min(initialCursor, content.length) },
+      doc: loaded.doc,
+      selection: { anchor: Math.min(initialCursor, loaded.doc.length) },
       extensions: [
+        loaded.extension,
         codeMirrorPluginExceptionSink,
         // Dynamically configured collaboration compartment (Yjs yCollab vs legacy history/cursors)
         collabCompartmentRef.current.of(
@@ -6059,9 +6062,9 @@ export const Editor = React.memo(function Editor({
             // created once per tab and these callbacks change when the
             // collab space becomes active asynchronously.
             if (isUserEdit && activePath && localDocumentRef.current) {
-              localDocumentRef.current(new NoteSnapshot(update.state.doc), true, activePath);
+              localDocumentRef.current(NoteSnapshot.fromState(update.state), true, activePath);
             } else {
-              onContentChangeRef.current(update.state.doc.toString(), isUserEdit, activePath || undefined);
+              onContentChangeRef.current(sourceString(update.state), isUserEdit, activePath || undefined);
             }
             if (isUserEdit) {
               // Record that a local edit just happened, so the content-sync
@@ -7016,26 +7019,10 @@ export const Editor = React.memo(function Editor({
     const msSinceLocalEdit = Date.now() - lastLocalEditTsRef.current;
     if (msSinceLocalEdit < 2000) return;
 
-    const currentDoc = viewRef.current.state.doc.toString();
-    if (currentDoc !== content) {
-      const view = viewRef.current;
-      const newContent = content || "";
-      // Preserve cursor position and scroll offset: clamp to new document length
-      const oldSel = view.state.selection;
+    const view = viewRef.current;
+    if (sourceString(view.state) !== content) {
       const prevScroll = view.scrollDOM?.scrollTop ?? 0;
-      const maxPos = newContent.length;
-      const clampedAnchor = Math.min(oldSel.main.anchor, maxPos);
-      const clampedHead = Math.min(oldSel.main.head, maxPos);
-
-      view.dispatch({
-        changes: { from: 0, to: currentDoc.length, insert: newContent },
-        selection: { anchor: clampedAnchor, head: clampedHead },
-        annotations: [
-          Transaction.remote.of(true),
-          Transaction.userEvent.of("setContent"),
-          Transaction.addToHistory.of(false),
-        ],
-      });
+      view.dispatch(replaceSource(view.state, content || ""));
       restoreEditorScroll(view, prevScroll);
     }
   }, [content, isSpecialTab, activePath]);

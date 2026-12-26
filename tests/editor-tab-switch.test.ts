@@ -277,3 +277,47 @@ it('detaches image widgets when switching from an image note to a text note', as
     host.remove();
   }
 });
+
+it('keeps mixed source bytes across cached undo, another pane and an external revision', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const tabs = ['one','two'].map(id => ({id, name:id, path:id+'.md', isModified:false}));
+  const views: Array<EditorView | null> = [];
+  const edited = vi.fn();
+  const shared = {
+    tabs, viewMode:'editor' as const, onAdjustFontSize:vi.fn(), onTabSelect:vi.fn(),
+    onTabClose:vi.fn(), onContentChange:vi.fn(), onViewModeChange:vi.fn(),
+    onLinkClick:vi.fn(), onLocalDocumentChange:edited,
+  };
+  const original = '\uFEFFa\r\nb\nc\r';
+  const other = 'a\nb\r\nc\n';
+  const render = (id:string, content:string) => act(async () => {
+    root.render(React.createElement(React.Fragment, null, ...[0,1].map(i => React.createElement(Editor, {
+      ...shared, key:i, activeTabId:i?'one':id, content:i?other:content,
+      onEditorViewReady:(v:EditorView|null)=>{ views[i]=v; },
+    }))));
+  });
+  try {
+    await render('one',original);
+    const first = views[0];
+    act(()=>views[0]!.dispatch({changes:{from:3,to:4}}));
+    const draft = edited.mock.lastCall![0];
+    expect(draft.toString()).toBe('\uFEFFa\r\nbc\r');
+    await render('two','two');
+    act(()=>views[1]!.dispatch({changes:{from:0,insert:'Ω'}}));
+    expect(edited.mock.lastCall![0].toString()).toBe('Ω'+other);
+    await render('one',draft.toString());
+    expect(views[0]).toBe(first);
+    act(()=>{expect(undo(views[0]!)).toBe(true);});
+    expect(edited.mock.lastCall![0].toString()).toBe(original);
+    await render('two','two');
+    await render('one',other);
+    act(()=>views[0]!.dispatch({changes:{from:0,insert:'X'}}));
+    expect(edited.mock.lastCall![0].toString()).toBe('X'+other);
+    expect(draft.toString()).toBe('\uFEFFa\r\nbc\r');
+  } finally {
+    await act(async()=>root.unmount());
+    host.remove();
+  }
+});
