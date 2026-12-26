@@ -39,3 +39,23 @@ it('does not rescan when tab selection changes the initialization callback', asy
   expect(second).toHaveBeenCalledExactlyOnceWith(updated);
   act(() => root.unmount());
 });
+
+it('does not admit the previous tree while the new selection is waiting for its tree', async () => {
+  (window as any).__TAURI_INTERNALS__ = {};
+  const initialize = vi.fn(async (_tree: FileEntry[]) => {});
+  const old = [{ name: 'same.md', path: 'same.md', absolutePath: '/A/same.md', isDirectory: false, extension: '.md', modifiedAt: 1, size: 7 }];
+  const fresh = [{ ...old[0], absolutePath: '/B/same.md', size: 8 }];
+  const Component = ({ path, files }: { path: string; files: FileEntry[] }) => {
+    useTauriVaultIndex(path, files, initialize);
+    return null;
+  };
+  const root = createRoot(document.createElement('div'));
+  try {
+    for (const path of ['/A', '/B', '/A', '/B']) {
+      await act(async () => root.render(React.createElement(Component, { path, files: old })));
+    }
+    expect(initialize.mock.calls).toEqual([[old]]);
+    await act(async () => root.render(React.createElement(Component, { path: '/B', files: fresh })));
+    expect(initialize.mock.calls).toEqual([[old], [fresh]]);
+  } finally { act(() => root.unmount()); }
+});

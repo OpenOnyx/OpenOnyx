@@ -463,6 +463,9 @@ async function flushChunkBatch(): Promise<void> {
       ),
     );
     if (generation !== getEmbeddingGeneration()) throw new StaleEmbeddingError();
+    if (data.length !== batch.length * EMBEDDING_DIM || !data.every(Number.isFinite)) {
+      throw new Error('Incomplete embedding worker result');
+    }
     batch.forEach((request, index) => {
       if (pendingChunkRequests.get(request.key) !== request) return;
       pendingChunkRequests.delete(request.key);
@@ -487,6 +490,10 @@ function requestSemanticChunk(chunk: string, priority: EmbeddingPriority, genera
   if (cached) { countEmbeddingMetric('chunkCacheHits'); return Promise.resolve(cached); }
   const existing = pendingChunkRequests.get(key);
   if (existing) {
+    // Shared work is keyed by exact text within this generation. The first
+    // caller cannot cancel another document. Each checks its own revision
+    // before consuming the window. No unbounded subscriber list is needed.
+    if (existing.isCurrent !== isCurrent) existing.isCurrent = () => generation === getEmbeddingGeneration();
     existing.priority = Math.min(existing.priority, priority) as EmbeddingPriority;
     countEmbeddingMetric('duplicatesAvoided');
     scheduleChunkBatchFlush(priority);
@@ -502,37 +509,38 @@ function requestSemanticChunk(chunk: string, priority: EmbeddingPriority, genera
   return promise;
 }
 
-async function embedCleanChunks(cleanChunks: string[], priority: EmbeddingPriority = 0, generation = getEmbeddingGeneration(), isCurrent: () => boolean = () => true): Promise<number[][]> {
-  if (_disabledReason && _disabledReason !== "website-lexical" && Date.now() >= retryAfter && areEmbeddingsAvailable()) _disabledReason = null;
-  if (generation !== getEmbeddingGeneration() || !isCurrent()) throw new StaleEmbeddingError();
-  const kind = _disabledReason ? 'lexical-v1' : CHUNK_CACHE_ID;
-  const missing = [...new Set(cleanChunks.filter((chunk) => !chunkCache.has(`${kind}:${chunk}`)))];
-  countEmbeddingMetric('chunkCacheHits', cleanChunks.length - missing.length);
-  if (missing.length) {
-    if (_disabledReason) {
-      for (const chunk of missing) cacheChunk(`${kind}:${chunk}`, lexicalEmbedText(chunk));
-    } else {
-      try {
-        await Promise.all(missing.map((chunk) => requestSemanticChunk(chunk, priority, generation, isCurrent)));
-      } catch (error) {
-        if (error instanceof StaleEmbeddingError || error instanceof EmbeddingCapacityError) throw error;
-        if (!_disabledReason) {
-          console.warn('[Embeddings] Worker unavailable; using keyword fallback', error);
-          _disabledReason = error instanceof Error ? error.message : 'Embedding worker unavailable';
-          _modelReady = false;
-          retryAfter = Date.now() + 30000;
-          embeddingWorkerClient.dispose();
-        }
-        _onProgress?.(100, 'Using keyword search (semantic model not loaded)');
-        for (const chunk of missing) cacheChunk(`lexical-v1:${chunk}`, lexicalEmbedText(chunk));
+// Four worker batches per producer. Even six concurrent note preparations
+// leave room under the shared 256-request limit for foreground work.
+const CHUNK_WINDOW = 4 * MAX_WORKER_BATCH_CHUNKS;
+
+async function embedWindow(chunks: string[], priority: EmbeddingPriority, generation: number, current: () => boolean) {
+  if (generation !== getEmbeddingGeneration() || !current()) throw new StaleEmbeddingError();
+  if (!_disabledReason) {
+    try {
+      // Use the actual results. Earlier vectors may leave the LRU before a
+      // long document completes, so the cache cannot serve as the accumulator.
+      return await Promise.all(chunks.map(chunk => requestSemanticChunk(chunk, priority, generation, current)));
+    } catch (error) {
+      if (generation !== getEmbeddingGeneration() || !current()) throw new StaleEmbeddingError();
+      if (error instanceof StaleEmbeddingError || error instanceof EmbeddingCapacityError) throw error;
+      if (!_disabledReason) {
+        console.warn('[Embeddings] Worker unavailable; using keyword fallback', error);
+        _disabledReason = error instanceof Error ? error.message : 'Embedding worker unavailable';
+        _modelReady = false;
+        retryAfter = Date.now() + 30000;
+        embeddingWorkerClient.dispose();
       }
+      _onProgress?.(100, 'Using keyword search (semantic model not loaded)');
     }
   }
-  if (generation !== getEmbeddingGeneration() || !isCurrent()) throw new StaleEmbeddingError();
-  const finalKind = _disabledReason ? 'lexical-v1' : CHUNK_CACHE_ID;
-  const vectors = cleanChunks.map((chunk) => chunkCache.get(`${finalKind}:${chunk}`) || lexicalEmbedText(chunk));
-  if (_disabledReason) await yieldToRenderer();
-  return vectors;
+  return chunks.map(chunk => {
+    const key = 'lexical-v1:' + chunk;
+    const cached = chunkCache.get(key);
+    if (cached) return cached;
+    const vector = lexicalEmbedText(chunk);
+    cacheChunk(key, vector);
+    return vector;
+  });
 }
 
 async function embedTextWithSegments(
@@ -547,14 +555,44 @@ async function embedTextWithSegments(
     return { vector: new Array(EMBEDDING_DIM).fill(0), segmentVectors: [] };
   }
 
-  let chunkVectors = await embedCleanChunks(chunks, priority, generation, isCurrent);
-  // A partial backend failure must never mix semantic and lexical spaces.
-  if (_disabledReason) chunkVectors = chunks.map(lexicalEmbedText);
-
-  const aggregateStart = performance.now();
-  const aggregate = { vector: averageVectors(chunkVectors), segmentVectors: coalesceSegmentVectors(chunkVectors) };
-  recordEmbeddingMetric("chunkAggregationMs", performance.now() - aggregateStart);
-  return aggregate;
+  if (_disabledReason && _disabledReason !== "website-lexical" && Date.now() >= retryAfter && areEmbeddingsAvailable()) _disabledReason = null;
+  const total = new Array<number>(EMBEDDING_DIM).fill(0);
+  const segments: number[][] = [];
+  let partial = new Array<number>(EMBEDDING_DIM).fill(0);
+  let lexical = Boolean(_disabledReason);
+  let aggregateMs = 0;
+  for (let offset = 0; offset < chunks.length;) {
+    const vectors = await embedWindow(chunks.slice(offset, offset + CHUNK_WINDOW), priority, generation, isCurrent);
+    if (generation !== getEmbeddingGeneration() || !isCurrent()) throw new StaleEmbeddingError();
+    if (!lexical && _disabledReason) {
+      // A partial inference failure changes vector spaces. Restart only once.
+      lexical = true;
+      total.fill(0);
+      partial.fill(0);
+      segments.length = 0;
+      offset = 0;
+      continue;
+    }
+    if (lexical && !_disabledReason) throw new StaleEmbeddingError();
+    const started = performance.now();
+    for (const vector of vectors) {
+      for (let i = 0; i < EMBEDDING_DIM; i++) {
+        total[i] += vector[i];
+        partial[i] += vector[i];
+      }
+      offset++;
+      // Preserve coalesceSegmentVectors' exact floor boundaries and sum order.
+      if (chunks.length <= MAX_STORED_SEGMENT_VECTORS) segments.push(vector);
+      else if (offset === Math.floor((segments.length + 1) * chunks.length / MAX_STORED_SEGMENT_VECTORS)) {
+        segments.push(normalizeVector(partial));
+        partial = new Array<number>(EMBEDDING_DIM).fill(0);
+      }
+    }
+    aggregateMs += performance.now() - started;
+    if (offset < chunks.length && (lexical || offset % MAX_PENDING_CHUNK_REQUESTS === 0)) await yieldToRenderer();
+  }
+  recordEmbeddingMetric("chunkAggregationMs", aggregateMs);
+  return { vector: normalizeVector(total), segmentVectors: segments };
 }
 
 export async function embedText(text: string | null | undefined, priority: EmbeddingPriority = 0): Promise<number[]> {
@@ -883,7 +921,7 @@ export function embedNote(
     countEmbeddingMetric('notesIndexed');
     recordEmbeddingMetric('noteIndexMs', performance.now() - started);
     return true;
-  })().catch((error) => { if (error instanceof StaleEmbeddingError) return false; throw error; });
+  })().catch((error) => { if (error instanceof StaleEmbeddingError && !current()) return false; throw error; });
   noteRequests.set(path, { source, promise });
   void promise.finally(() => {
     if (noteRequests.get(path)?.promise === promise) noteRequests.delete(path);

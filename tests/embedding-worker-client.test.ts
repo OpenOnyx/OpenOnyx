@@ -82,3 +82,20 @@ describe('embedding worker transport', () => {
     client.dispose();
   });
 });
+
+it.each(['transfer', 'init', 'dispose'])('rejects pending work on %s and ignores late results', async failure => {
+  const port = fakeWorker();
+  const client = new EmbeddingWorkerClient(() => port);
+  const generation = embeddingScheduler.generation;
+  const work = client.infer(['example'], generation, '/wasm/');
+  const rejected = expect(work).rejects.toBeInstanceOf(Error);
+  const id = port.sent[0].id;
+  if (failure === 'transfer') port.onmessageerror();
+  else if (failure === 'init') port.onmessage({ data: { type: 'error', generation, id, error: 'model unavailable' } });
+  else client.dispose();
+  await rejected;
+  client.dispose();
+  port.onmessage({ data: { type: 'result', id, generation, vectors: new Float32Array(384) } });
+  expect(port.terminated).toBe(true);
+  expect(client.ready).toBe(false);
+});

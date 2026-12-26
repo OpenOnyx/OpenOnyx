@@ -85,3 +85,30 @@ it('shows welcome only after the initial check confirms that no vault is selecte
     localStorage.clear();
   }
 });
+
+import * as queue from '../src/utils/background-queue';
+
+it('starts indexing in the surviving generation when the workspace and tree resolve together', async () => {
+  fixture.vault = Promise.resolve('/startup-fixture');
+  fixture.note = 'fixture';
+  fixture.tree = Promise.resolve([{ path: 'restored.md', name: 'restored.md', size: 7, modifiedAt: 1 }]);
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+  const reset = vi.spyOn(queue, 'resetQueueState');
+  const scan = vi.spyOn(queue, 'initializeVault').mockResolvedValue({ enqueued: 1, alreadyIndexed: 0 });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(App)));
+    await vi.waitFor(() => expect(scan).toHaveBeenCalledTimes(1));
+    expect(reset.mock.invocationCallOrder.at(-1)).toBeLessThan(scan.mock.invocationCallOrder[0]);
+  } finally {
+    await act(async () => root.unmount());
+    scan.mockRestore();
+    reset.mockRestore();
+    host.remove();
+    delete (window as any).__TAURI_INTERNALS__;
+    delete (window as any).__oo_vault_path;
+    localStorage.clear();
+  }
+});

@@ -63,6 +63,11 @@ const queuedJobs = new Map<string, BackgroundJob>();
 const activeJobs = new Map<string, BackgroundJob>();
 const cancelledJobs = new WeakSet<BackgroundJob>();
 let queueGeneration = 0;
+let failedJobs = 0;
+
+function completionMessage(): string {
+  return failedJobs ? `Analysis incomplete: ${failedJobs} failed` : "Analysis complete";
+}
 let initialization: Promise<{ enqueued: number; alreadyIndexed: number }> | null = null;
 let initializationKey = "";
 let vaultIndexStarted: number | null = null;
@@ -119,7 +124,7 @@ function reportStatus(message?: string, immediate = false): void {
 function getDefaultMessage(): string {
   if (!_isProcessing) return "";
   const remaining = _totalCount - _processedCount;
-  if (remaining <= 0) return "Analysis complete";
+  if (remaining <= 0) return activeJobs.size || _queue.length ? "Analyzing your notes..." : completionMessage();
   if (remaining === 1) return "Analyzing 1 more note...";
   return `Analyzing ${remaining} more notes...`;
 }
@@ -188,8 +193,11 @@ async function loadPersistedQueue(): Promise<void> {
 export function enqueueJob(job: BackgroundJob): void {
   const key = jobKey(job);
   const active = activeJobs.get(key);
-  if (active && job.content && active.content === job.content) { countEmbeddingMetric('duplicateIndexEventsAvoided'); return; }
-  if (active && job.type === "embed") invalidateEmbeddingPath(job.path);
+  if (active && !cancelledJobs.has(active) && job.content && active.content === job.content) { countEmbeddingMetric('duplicateIndexEventsAvoided'); return; }
+  if (active && job.type === "embed") {
+    cancelledJobs.add(active);
+    invalidateEmbeddingPath(job.path);
+  }
   const existing = queuedJobs.get(key);
   if (existing) {
     existing.content = job.content;
@@ -306,11 +314,11 @@ async function processBatch(api: any, runGeneration: number): Promise<boolean> {
       let content = job.content;
       if (!content && api?.readFile) {
         try { content = await timeEmbeddingOperation('noteReadMs', () => api.readFile(job.path)); }
-        catch { return { job, skipped: true }; }
+        catch (error) { return { job, error }; }
       }
       if (runGeneration !== queueGeneration || cancelledJobs.has(job)) return { job, cancelled: true };
       job.content = content;
-      if (typeof content !== 'string') return { job, skipped: true };
+      if (typeof content !== 'string') return { job, error: new Error('Missing source') };
       if (job.type === 'embed') {
         // Vault scans already supplied a stat result. Reuse it for startup;
         // watcher/save jobs without one still use the validated native IPC.
@@ -334,11 +342,12 @@ async function processBatch(api: any, runGeneration: number): Promise<boolean> {
   for (const outcome of outcomes) {
     const { job } = outcome;
     if (activeJobs.get(jobKey(job)) === job) activeJobs.delete(jobKey(job));
-    if (outcome.cancelled) continue;
+    if (outcome.cancelled || cancelledJobs.has(job)) continue;
     if (outcome.error instanceof MissingIpcCapabilityError) {
       if (!cancelledJobs.has(job) && !queuedJobs.has(jobKey(job))) enqueueJob(job);
       continue;
     }
+    if ("error" in outcome) failedJobs++;
     if (outcome.error) console.warn(`[Queue] Failed ${job.type} for ${job.path}:`, outcome.error);
     _processedCount++;
     reportStatus();
@@ -397,7 +406,8 @@ export async function startProcessing(api?: any): Promise<void> {
   _isProcessing = false;
   _processedCount = 0;
   _totalCount = 0;
-  reportStatus("Analysis complete");
+  reportStatus(completionMessage());
+  failedJobs = 0;
 
   // Clear persisted queue
   await writeData("queue.json", { jobs: [], processedCount: 0, totalCount: 0, lastUpdated: Date.now() });
@@ -411,6 +421,8 @@ export async function startProcessing(api?: any): Promise<void> {
 
 export function cancelProcessing(): void {
   queueGeneration++;
+  failedJobs = 0;
+  for (const job of activeJobs.values()) if (job.type === 'embed') invalidateEmbeddingPath(job.path);
   queuedJobs.clear(); activeJobs.clear();
   _queue = [];
   _isProcessing = false;
@@ -422,6 +434,8 @@ export function cancelProcessing(): void {
 
 export function resetQueueState(): void {
   queueGeneration++;
+  failedJobs = 0;
+  for (const job of activeJobs.values()) if (job.type === 'embed') invalidateEmbeddingPath(job.path);
   queuedJobs.clear(); activeJobs.clear();
   initialization = null; initializationKey = ""; vaultIndexStarted = null;
   if (_reportTimeout) clearTimeout(_reportTimeout);

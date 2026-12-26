@@ -2259,8 +2259,6 @@ export default function App() {
     await initializeVault(mdNotes, activePath, recentFiles, api);
   }, [collectAllMdMetadata, tabs, activeTabId, recentFiles]);
 
-  useTauriVaultIndex(vaultPath, fileTree, runVaultInit);
-
   const initializeRef = useRef(false);
   useEffect(startEmbeddingResponsivenessMonitor, []);
   useEffect(() => {
@@ -2300,6 +2298,9 @@ export default function App() {
     clearSpacesCache();
     resetSynthesisCache();
   }, [vaultPath]);
+
+  // A fast tree may commit with the vault. Start its scan after queue reset.
+  useTauriVaultIndex(vaultPath, fileTree, runVaultInit);
 
   // ── Initialize Core Systems ────────────────────────
   useEffect(() => {

@@ -17,3 +17,18 @@ describe('vault-scoped persistence lifecycle', () => {
     expect(api.dataWrite).toHaveBeenCalledTimes(1);
   });
 });
+
+it('reports an unsuccessful cache write and permits a subsequent flush', async () => {
+  (window as any).__oo_vault_path = "vault-b";
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const writer = createDebouncedWriter(10000);
+  try {
+    api.dataWrite.mockRejectedValueOnce(new Error('synthetic disk failure'));
+    writer('test.json', { revision: 1 });
+    await writer.flush();
+    expect(warning).toHaveBeenCalled();
+    writer('test.json', { revision: 2 });
+    await writer.flush();
+    expect(api.dataWrite).toHaveBeenLastCalledWith("test.json", JSON.stringify({ revision: 2 }), "vault-b");
+  } finally { warning.mockRestore(); }
+});
