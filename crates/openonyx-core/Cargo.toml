@@ -1,0 +1,14 @@
+[package]
+name = "openonyx-core"
+version = "0.1.0"
+publish = false
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0"
+
+[dependencies]
+cap-std = "3"
+serde = { version = "1.0", features = ["derive"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }

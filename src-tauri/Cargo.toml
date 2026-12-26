@@ -27,7 +27,7 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.12.5", features = [] }
 tauri-plugin-log = "2"
-cap-std = "3"
+openonyx-core = { path = "../crates/openonyx-core" }
 tauri-plugin-dialog = "2"
 
 notify = "8"
@@ -43,7 +43,6 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 chrono = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1", features = ["fs"] }
 libc = "0.2"
 webkit2gtk = "2.0.2"
 gtk = "0.18"

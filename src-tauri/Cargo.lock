@@ -75,16 +75,15 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "cap-std",
  "chrono",
  "gtk",
  "libc",
  "log",
  "notify",
+ "openonyx-core",
  "percent-encoding",
  "regex",
  "reqwest 0.12.28",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2776,6 +2775,15 @@ dependencies = [
  "dunce",
  "is-wsl",
  "libc",
+]
+
+[[package]]
+name = "openonyx-core"
+version = "0.1.0"
+dependencies = [
+ "cap-std",
+ "rustix",
+ "serde",
 ]
 
 [[package]]

@@ -4,8 +4,7 @@ mod linux_rendering;
 mod native_vault;
 mod note_metadata;
 mod network;
-#[allow(dead_code)]
-mod vault;
+use openonyx_core::vault;
 use tauri::Manager;
 
 #[cfg(target_os = "macos")]
