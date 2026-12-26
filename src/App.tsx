@@ -467,7 +467,12 @@ export default function App() {
   const [graphFullScreen, setGraphFullScreen] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
-  const [folderRevealRequest, setFolderRevealRequest] = useState<{ path: string; nonce: number; filePath?: string } | null>(null);
+  const [folderRevealRequest, setFolderRevealRequest] = useState<{
+    vaultPath: string | null;
+    path: string;
+    nonce: number;
+    filePath?: string;
+  } | null>(null);
   const [bookmarkStore, setBookmarkStore] = useState<{
     vaultPath: string | null;
     items: BookmarkEntry[];
@@ -4305,8 +4310,8 @@ export default function App() {
     setShowSearch(false);
     setShowBookmarks(false);
     ooAppRef.current?.workspace?.revealDefaultView?.("left");
-    setFolderRevealRequest(previous => ({ path: folder, filePath: path, nonce: (previous?.nonce ?? 0) + 1 }));
-  }, []);
+    setFolderRevealRequest(previous => ({ vaultPath, path: folder, filePath: path, nonce: (previous?.nonce ?? 0) + 1 }));
+  }, [vaultPath]);
 
   const {
     handleDeleteFile,
@@ -4366,10 +4371,11 @@ export default function App() {
     setShowBookmarks(false);
     ooAppRef.current?.workspace?.revealDefaultView?.("left");
     setFolderRevealRequest((previous) => ({
+      vaultPath,
       path,
       nonce: (previous?.nonce ?? 0) + 1,
     }));
-  }, []);
+  }, [vaultPath]);
   const handleRevealFolderHandled = useCallback(() => {
     setFolderRevealRequest(null);
   }, []);
@@ -5664,7 +5670,7 @@ export default function App() {
               <div className="h-full" style={{ display: showSearch || showBookmarks ? "none" : undefined }}>
                 <Sidebar
                   visible={true}
-                  isOpen={showSidebar}
+                  isOpen={showSidebar && !showSearch && !showBookmarks}
                   fileTree={fileTree}
                   showAllFileTypes={settings.showAllFileTypes}
                   activeFilePath={activeTab?.path || null}
@@ -5703,7 +5709,7 @@ export default function App() {
                   onToggleGroupAutoSave={handleToggleGroupAutoSave}
                   onAddFileToGroup={handleAddFileToGroup}
                   hasWallpaper={Boolean(settings.backgroundImage)}
-                  revealFolderRequest={folderRevealRequest}
+                  revealFolderRequest={folderRevealRequest?.vaultPath === vaultPath ? folderRevealRequest : null}
                   onRevealFolderHandled={handleRevealFolderHandled}
                 />
               </div>

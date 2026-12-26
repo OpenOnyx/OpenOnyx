@@ -5,7 +5,7 @@
  * context menus for file operations, and drag-and-drop support.
  */
 
-import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import React, { useState, useLayoutEffect, useRef, useMemo, useEffect } from "react";
 import {
   ChevronRight,
   Folder,
@@ -370,6 +370,24 @@ function clampMenuPosition(
   };
 }
 
+type Preview = Pick<FileEntry, "modifiedAt" | "size"> & { text: string };
+
+function currentSnippet(preview: Preview | undefined, note: FileEntry) {
+  return preview && preview.modifiedAt === note.modifiedAt && preview.size === note.size
+    ? preview.text : undefined;
+}
+
+function expandPath(previous: Set<string>, folder: string) {
+  if (!folder) return previous;
+  const next = new Set(previous);
+  let path = "";
+  for (const part of folder.split("/").filter(Boolean)) {
+    path = path ? path + "/" + part : part;
+    next.add(path);
+  }
+  return next.size === previous.size ? previous : next;
+}
+
 function SidebarComponent({
   visible,
   isOpen,
@@ -417,15 +435,10 @@ function SidebarComponent({
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [collapsingDirs, setCollapsingDirs] = useState<Set<string>>(new Set());
   const collapseTimersRef = useRef<Map<string, number>>(new Map());
-  const [selectedFolder, setSelectedFolder] = useState<string | null>("");
+  const [currentFolder, setCurrentFolder] = useState<string | null>("");
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
-  const [isFoldersCollapsed, setIsFoldersCollapsed] = useState(false);
-  const [previews, setPreviews] = useState<Record<string, string>>({});
-  const requestedPreviewPathsRef = useRef<Set<string>>(new Set());
-  const previewsOpen = isOpen ?? visible;
-  useEffect(() => {
-    requestedPreviewPathsRef.current.clear();
-  }, [vaultPath]);
+  const [showingNotes, setShowingNotes] = useState(false);
+  const [previews, setPreviews] = useState<Record<string, Preview>>({});
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -447,12 +460,43 @@ function SidebarComponent({
     y: number;
     groupId: string;
   } | null>(null);
-  const [filterQuery, setFilterQuery] = useState("");
+  const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("name-asc");
   const [showSortMenu, setShowSortMenu] = useState(false);
 
+  // The host stays mounted for navigation state and plugin-owned DOM.
+  // Search and Bookmarks occupy the same shell without using the explorer.
+  const hasPrimaryPluginView = Boolean(pluginViews?.length);
+  const explorerOpen = visible && isOpen !== false && !hasPrimaryPluginView;
+  const reveal = explorerOpen ? revealFolderRequest : null;
+  // Project a new request immediately, then return control to the user
+  // even if the scroll target vanishes before the next animation frame.
+  const [appliedReveal, setAppliedReveal] = useState<SidebarProps["revealFolderRequest"]>(null);
+  const pending = reveal !== appliedReveal ? reveal : null;
+  const selectedFolder = pending?.path ?? currentFolder;
+  const filterQuery = pending ? "" : query;
+  const inNotesView = pending ? Boolean(pending.filePath) : showingNotes;
+  // Do not detach an in-progress rename or drag from its native events.
+  const keepRows = explorerOpen || (!hasPrimaryPluginView && !!(renamingPath || draggingPath));
+  const foldersNeeded = keepRows && !inNotesView;
+  const notesNeeded = keepRows && inNotesView;
+
+  // Keep just the position when detaching the current list. A different
+  // view still starts at the top, as it did before list unmounting.
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollTop = useRef(0);
+  const rememberScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    scrollTop.current = event.currentTarget.scrollTop;
+  };
+  useLayoutEffect(() => {
+    scrollTop.current = 0;
+  }, [inNotesView]);
+  useLayoutEffect(() => {
+    if (keepRows && listRef.current) listRef.current.scrollTop = scrollTop.current;
+  }, [keepRows]);
+
   const availableDirectories = useMemo(() => {
-    if (!moveModal) return [];
+    if (!explorerOpen || !moveModal) return [];
     
     const dirs: Array<{ path: string; name: string; depth: number }> = [
       { path: "", name: "Root Directory ( / )", depth: 0 }
@@ -478,7 +522,7 @@ function SidebarComponent({
     };
     walk(fileTree, 0);
     return dirs;
-  }, [fileTree, moveModal]);
+  }, [explorerOpen, fileTree, moveModal]);
   const [showVaultMenu, setShowVaultMenu] = useState(false);
   const vaultMenuRef = useRef<HTMLDivElement>(null);
   const vaultButtonRef = useRef<HTMLButtonElement>(null);
@@ -524,6 +568,7 @@ function SidebarComponent({
 
   // Process file tree: filter then sort
   const processedTree = useMemo(() => {
+    if (!foldersNeeded) return [];
     const filterSupportedTypes = (entries: FileEntry[]): FileEntry[] =>
       entries.reduce<FileEntry[]>((acc, entry) => {
         if (entry.isDirectory) {
@@ -539,11 +584,11 @@ function SidebarComponent({
     const visibleTree = showAllFileTypes ? fileTree : filterSupportedTypes(fileTree);
     const filtered = filterTree(visibleTree, filterQuery);
     return sortEntries(filtered, sortMode);
-  }, [fileTree, filterQuery, sortMode, showAllFileTypes]);
+  }, [foldersNeeded, fileTree, filterQuery, sortMode, showAllFileTypes]);
 
   // When filtering, auto-expand all directories so matches are visible
   const effectiveExpanded = useMemo(() => {
-    if (!filterQuery) return expandedDirs;
+    if (!foldersNeeded || !filterQuery) return expandedDirs;
     const allDirs = new Set<string>();
     function walk(entries: FileEntry[]) {
       for (const e of entries) {
@@ -555,70 +600,47 @@ function SidebarComponent({
     }
     walk(processedTree);
     return allDirs;
-  }, [filterQuery, expandedDirs, processedTree]);
+  }, [foldersNeeded, filterQuery, expandedDirs, processedTree]);
 
-  useEffect(() => {
+  // Track only the parent path while hidden so the first notes render
+  // cannot request snippets for the previous active folder.
+  useLayoutEffect(() => {
     if (!activeFilePath) return;
-    const parts = activeFilePath.split("/");
-    const idx = activeFilePath.lastIndexOf("/");
-    const parentPath = idx <= 0 ? "" : activeFilePath.slice(0, idx);
-
-    setSelectedFolder((current) => {
-      if (current === "starred" && starredNotes.includes(activeFilePath)) {
-        return current;
-      }
-      if (current === parentPath) {
-        return current;
-      }
-      return parentPath;
-    });
-
-    if (parts.length < 2) return;
-    setExpandedDirs((previous) => {
-      const next = new Set(previous);
-      let parent = "";
-      let changed = false;
-      for (const part of parts.slice(0, -1)) {
-        parent = parent ? `${parent}/${part}` : part;
-        if (!next.has(parent)) {
-          next.add(parent);
-          changed = true;
-        }
-      }
-      return changed ? next : previous;
-    });
+    const parent = activeFilePath.slice(0, Math.max(0, activeFilePath.lastIndexOf("/")));
+    setCurrentFolder((current) =>
+      current === "starred" && starredNotes.includes(activeFilePath) ? current : parent
+    );
   }, [activeFilePath, starredNotes]);
 
+  // Reopening alone must not undo an intentional collapse.
+  const expandedFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!foldersNeeded || expandedFor.current === activeFilePath) return;
+    expandedFor.current = activeFilePath;
+    if (!activeFilePath) return;
+    const slash = activeFilePath.lastIndexOf("/");
+    if (slash > 0) setExpandedDirs(previous => expandPath(previous, activeFilePath.slice(0, slash)));
+  }, [foldersNeeded, activeFilePath]);
+
+  useLayoutEffect(() => {
+    if (!pending) return;
+    setAppliedReveal(pending);
+    setQuery("");
+    setCurrentFolder(pending.path);
+    setShowingNotes(Boolean(pending.filePath));
+    if (pending.filePath) setCollapsedSections({});
+    setExpandedDirs(previous => expandPath(previous, pending.path));
+  }, [pending]);
+
   useEffect(() => {
-    if (!revealFolderRequest) return;
-    const targetPath = revealFolderRequest.path;
+    if (!reveal) return;
+    const targetPath = reveal.path;
     const maxRevealAttempts = 20;
     let frame = 0;
     let attempts = 0;
 
-    setFilterQuery("");
-    setSelectedFolder(targetPath);
-    setIsFoldersCollapsed(Boolean(revealFolderRequest.filePath));
-    if (revealFolderRequest.filePath) setCollapsedSections({});
-
-    setExpandedDirs((previous) => {
-      const next = new Set(previous);
-      let currentPath = "";
-      let changed = false;
-
-      for (const part of targetPath.split("/").filter(Boolean)) {
-        currentPath = currentPath ? `${currentPath}/${part}` : part;
-        if (!next.has(currentPath)) {
-          next.add(currentPath);
-          changed = true;
-        }
-      }
-
-      return changed ? next : previous;
-    });
-
     const revealTarget = () => {
-      const filePath = revealFolderRequest.filePath;
+      const filePath = reveal.filePath;
       const items = document.querySelectorAll<HTMLElement>(filePath ? "[data-sidebar-note-path]" : "[data-sidebar-folder-path]");
       const target = Array.from(items).find(element => filePath
         ? element.dataset.sidebarNotePath === filePath
@@ -632,13 +654,15 @@ function SidebarComponent({
       attempts += 1;
       if (attempts < maxRevealAttempts) {
         frame = window.requestAnimationFrame(revealTarget);
+      } else {
+        onRevealFolderHandled?.();
       }
     };
 
     frame = window.requestAnimationFrame(revealTarget);
 
     return () => window.cancelAnimationFrame(frame);
-  }, [onRevealFolderHandled, revealFolderRequest]);
+  }, [onRevealFolderHandled, reveal]);
 
   useEffect(() => () => {
     collapseTimersRef.current.forEach((timer) => window.clearTimeout(timer));
@@ -908,7 +932,8 @@ function SidebarComponent({
     return path.slice(0, idx);
   };
 
-  const getNotesForView = useCallback(() => {
+  const notesList = useMemo(() => {
+    if (!notesNeeded) return [];
     const allFiles: FileEntry[] = [];
     const collect = (entries: FileEntry[]) => {
       for (const entry of entries) {
@@ -941,11 +966,10 @@ function SidebarComponent({
     }
 
     return sortEntries(filtered, sortMode);
-  }, [fileTree, selectedFolder, filterQuery, sortMode, starredNotes, showAllFileTypes]);
-
-  const notesList = useMemo(() => getNotesForView(), [getNotesForView]);
+  }, [notesNeeded, fileTree, selectedFolder, filterQuery, sortMode, starredNotes, showAllFileTypes]);
 
   const groupedNotes = useMemo(() => {
+    if (!notesList.length) return [];
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
@@ -979,21 +1003,20 @@ function SidebarComponent({
   }, [notesList]);
 
   useEffect(() => {
-    if (!previewsOpen || !isFoldersCollapsed || notesList.length === 0) return;
+    if (!explorerOpen || notesList.length === 0) return;
     let cancelled = false;
     const api = getAPI();
-    const immediateUpdates: Record<string, string> = {};
+    const immediateUpdates: Record<string, Preview> = {};
     const toRead: FileEntry[] = [];
 
+    // Only completed snippets survive a view change. A cancelled batch
+    // must not suppress still-missing previews when the list reopens.
     for (const note of notesList) {
-      if (previews[note.path] !== undefined || requestedPreviewPathsRef.current.has(note.path)) {
-        continue;
-      }
-      requestedPreviewPathsRef.current.add(note.path);
+      if (currentSnippet(previews[note.path], note) !== undefined) continue;
       if (note.path.toLowerCase().endsWith(".pdf")) {
-        immediateUpdates[note.path] = "PDF Document";
+        immediateUpdates[note.path] = { text: "PDF Document", modifiedAt: note.modifiedAt, size: note.size };
       } else if (note.extension === ".canvas") {
-        immediateUpdates[note.path] = "Canvas Document";
+        immediateUpdates[note.path] = { text: "Canvas Document", modifiedAt: note.modifiedAt, size: note.size };
       } else {
         toRead.push(note);
       }
@@ -1010,7 +1033,8 @@ function SidebarComponent({
         if (cancelled) return;
         const batch = toRead.slice(i, i + BATCH_SIZE);
         const entries = await Promise.all(
-          batch.map(async (note): Promise<[string, string]> => {
+          batch.map(async (note): Promise<[string, Preview]> => {
+            const { path, modifiedAt, size } = note;
             try {
               const content = await api.readFile(note.path);
               const clean = content
@@ -1020,9 +1044,9 @@ function SidebarComponent({
                 .replace(/[*\-_`#]/g, "")
                 .replace(/\s+/g, " ")
                 .trim();
-              return [note.path, clean.slice(0, 100) || "No additional text"];
+              return [path, { modifiedAt, size, text: clean.slice(0, 100) || "No additional text" }];
             } catch {
-              return [note.path, "No additional text"];
+              return [path, { modifiedAt, size, text: "No additional text" }];
             }
           }),
         );
@@ -1035,7 +1059,7 @@ function SidebarComponent({
     return () => {
       cancelled = true;
     };
-  }, [previewsOpen, isFoldersCollapsed, notesList]);
+  }, [explorerOpen, notesList]);
 
   const countDescendantNotes = (entry: FileEntry): number => {
     if (!entry.isDirectory) return 0;
@@ -1089,8 +1113,8 @@ function SidebarComponent({
               if (hasNoNotesButHasSubfolders) {
                 toggleDir(entry.path);
               } else {
-                setSelectedFolder(entry.path);
-                setIsFoldersCollapsed(true);
+                setCurrentFolder(entry.path);
+                setShowingNotes(true);
               }
             }}
             onDoubleClick={(e) => {
@@ -1213,8 +1237,6 @@ function SidebarComponent({
   const sortLabel =
     sortOptions.find((option) => option.mode === sortMode)?.label ||
     "File name (A to Z)";
-  const hasPrimaryPluginView = Boolean(pluginViews?.length);
-
   return (
     <>
       <div 
@@ -1240,14 +1262,14 @@ function SidebarComponent({
                 className={sidebarFilterInputClass}
                 placeholder="Search notes..."
                 value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
+                onChange={(e) => setQuery(e.target.value)}
                 aria-label="Quick search"
               />
               {filterQuery && (
                 <button
                   type="button"
                   className={sidebarFilterClearClass}
-                  onClick={() => setFilterQuery("")}
+                  onClick={() => setQuery("")}
                   title="Clear"
                 >
                   <X size={14} />
@@ -1409,8 +1431,10 @@ function SidebarComponent({
             {/* Apple Notes Content Wrapper */}
             <div className="nn-explorer-container flex-1">
               {/* Left column: Folders, Groups */}
-              {!isFoldersCollapsed ? (
+              {!keepRows ? null : !inNotesView ? (
                 <div
+                  ref={listRef}
+                  onScroll={rememberScroll}
                   className="nn-folders-pane"
                   style={{ width: "100%" }}
                 >
@@ -1423,8 +1447,8 @@ function SidebarComponent({
                       dragOverPath === "" && "bg-[rgba(var(--accent-color-rgb,37,99,235),0.08)] shadow-[inset_0_0_0_1px_var(--accent-primary)]"
                     )}
                     onClick={() => {
-                      setSelectedFolder("");
-                      setIsFoldersCollapsed(true);
+                      setCurrentFolder("");
+                      setShowingNotes(true);
                     }}
                     onDragOver={(e) => handleDragOver(e, "")}
                     onDragLeave={handleDragLeave}
@@ -1518,7 +1542,7 @@ function SidebarComponent({
                     <button
                       className="nn-back-btn"
                       onClick={() => {
-                        setIsFoldersCollapsed(false);
+                        setShowingNotes(false);
                       }}
                       title="Back to Folders"
                     >
@@ -1529,7 +1553,7 @@ function SidebarComponent({
                       {selectedFolder === "" ? "Root Directory" : selectedFolder ? selectedFolder.split("/").pop() : "Root Directory"}
                     </span>
                   </div>
-                  <div className="nn-notes-list motion-search-results">
+                  <div ref={listRef} onScroll={rememberScroll} className="nn-notes-list motion-search-results">
                     {groupedNotes.length > 0 ? (
                       groupedNotes.map((section) => {
                         const isCollapsed = collapsedSections[section.id];
@@ -1557,7 +1581,7 @@ function SidebarComponent({
                               section.notes.map((note) => {
                                 const isActive = note.path === activeFilePath;
                                 const isStarred = starredNotes.includes(note.path);
-                                const snippet = previews[note.path];
+                                const snippet = currentSnippet(previews[note.path], note);
                                 const dateStr = getRelativeDate(note.modifiedAt);
                                 const isCanvas = note.extension === ".canvas";
 
@@ -1950,4 +1974,20 @@ function SidebarComponent({
   );
 }
 
-export const Sidebar = React.memo(SidebarComponent);
+// Vault selection publishes the new root before its tree arrives. Never
+// present the previous root's tree or snippets under the new path.
+export const Sidebar = React.memo(function Sidebar(props: SidebarProps) {
+  const { fileTree, vaultPath } = props;
+  // Remember the identity of the incoming snapshot, never a copy of its entries.
+  const [source, setSource] = useState({ fileTree, vaultPath });
+  if (source.fileTree !== fileTree) setSource({ fileTree, vaultPath });
+  const current = source.vaultPath === vaultPath;
+  return (
+    <SidebarComponent
+      key={vaultPath}
+      {...props}
+      fileTree={current ? fileTree : []}
+      activeFilePath={current ? props.activeFilePath : null}
+    />
+  );
+});
