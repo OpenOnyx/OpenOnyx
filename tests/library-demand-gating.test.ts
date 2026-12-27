@@ -54,6 +54,10 @@ vi.mock("../src/hooks/useVaultSession", async importOriginal => {
 vi.mock("../src/utils/background-queue", async importOriginal => ({
   ...await importOriginal<typeof import("../src/utils/background-queue")>(),
   initializeVault: async () => ({ enqueued: 0, alreadyIndexed: 0 }),
+  // File events also enqueue embedding jobs. Without inline content the
+  // worker would read the same note through the preview fixture's API.
+  enqueueJob: () => {},
+  startProcessing: async () => {},
 }));
 vi.mock("../src/components/layout/LeafPaneEditor", () => ({ LeafPaneEditor: () => null }));
 vi.mock("../src/components/settings/WelcomeScreen", () => ({
@@ -170,7 +174,9 @@ it("collects and groups the sorted notes only on first drill-down, without build
   expect(reads.date).toBeGreaterThan(0);
   expect(paths("note")).toEqual(["A.md", "Z.md", "Root.md"]);
   expect(Array.from(host.querySelectorAll(".nn-section-header"), el => el.textContent)).toEqual(["Today", "Older"]);
-  expect(fixture.read.mock.calls.map(([path]) => path)).toEqual(["A.md", "Z.md", "Root.md"]);
+  // Date groups determine display order only. Count every preview request.
+  expect(fixture.read).toHaveBeenCalledTimes(3);
+  expect(fixture.read.mock.calls.map(([path]) => path).sort()).toEqual(["A.md", "Root.md", "Z.md"]);
 });
 
 it("retains the local search across closing and filters only the replacement tree on reopen", () => {
