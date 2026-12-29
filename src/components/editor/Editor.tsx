@@ -362,9 +362,9 @@ function getEditorSettingsExtensions(settings?: AppSettings) {
       ".cm-line": {
         boxShadow: "none",
         borderInlineStart:
-          settings?.indentationGuides === false
-            ? "none"
-            : "1px solid var(--indentation-guide-color, var(--border-subtle))",
+          settings?.indentationGuides === true
+            ? "1px solid var(--indentation-guide-color, var(--border-subtle))"
+            : "none",
       },
     }),
   ];

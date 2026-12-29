@@ -203,7 +203,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   propertiesInDocument: "visible",
   foldHeading: true,
   foldIndent: true,
-  indentationGuides: true,
+  indentationGuides: false,
   rightToLeft: false,
   autoPairBrackets: true,
   autoPairMarkdown: true,
