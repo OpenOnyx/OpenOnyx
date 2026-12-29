@@ -289,6 +289,16 @@ interface CachedEditorView {
   dispose: () => void;
 }
 
+interface MarkdownEditorBinding {
+  _editor: ObsidianEditor | null;
+  editor: ObsidianEditor | null;
+}
+
+function releaseMarkdownEditor(view: MarkdownEditorBinding | null, editor: ObsidianEditor) {
+  // The public editor and sourceMode getters can fall back to the workspace's active editor.
+  if (view?._editor === editor) view.editor = null;
+}
+
 interface EditorProps {
   tabs: Tab[];
   availableNotes?: { name: string; path: string }[];
@@ -4325,6 +4335,7 @@ export const Editor = React.memo(function Editor({
   const onLinkClickRef = useRef(onLinkClick);
   onLinkClickRef.current = onLinkClick;
   const obsidianEditorRef = useRef<ObsidianEditor | null>(null);
+  const boundMarkdownViewRef = useRef<MarkdownEditorBinding | null>(null);
   const contentRef = useRef(content);
   const onViewModeChangeRef = useRef(onViewModeChange);
   onViewModeChangeRef.current = onViewModeChange;
@@ -4534,11 +4545,16 @@ export const Editor = React.memo(function Editor({
         file: currentFile,
       };
       const mainLeaf = obsidianApp.workspace.getMainLeaf?.() || obsidianApp.workspace.activeLeaf;
-      if (mainLeaf?.view) {
-        mainLeaf.view.editor = obsidianEditor;
-        mainLeaf.view.sourceMode = { cmEditor: obsidianEditor, editor: obsidianEditor, sourceMode: true };
-        setWritableViewProperty(mainLeaf.view, 'file', currentFile);
-        mainLeaf.view.file = currentFile;
+      const markdownView = mainLeaf?.view ?? null;
+      if (boundMarkdownViewRef.current !== markdownView) {
+        releaseMarkdownEditor(boundMarkdownViewRef.current, obsidianEditor);
+        boundMarkdownViewRef.current = markdownView;
+      }
+      if (markdownView) {
+        markdownView.editor = obsidianEditor;
+        markdownView.sourceMode = { cmEditor: obsidianEditor, editor: obsidianEditor, sourceMode: true };
+        setWritableViewProperty(markdownView, 'file', currentFile);
+        markdownView.file = currentFile;
       }
     }
   }, []);
@@ -5909,6 +5925,8 @@ export const Editor = React.memo(function Editor({
         if (obsidianApp?.workspace?.activeEditor?.editor === editor) {
           obsidianApp.workspace.activeEditor = null;
         }
+        releaseMarkdownEditor(boundMarkdownViewRef.current, editor);
+        boundMarkdownViewRef.current = null;
         viewRef.current = null;
         obsidianEditorRef.current = null;
         onEditorViewReady?.(null, activePath || undefined);
