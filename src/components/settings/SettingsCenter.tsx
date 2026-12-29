@@ -15,6 +15,7 @@ import { authManager } from "../../lib/auth";
 import { AuthModal } from "../modals/AuthModal";
 import { version as APP_VERSION } from "../../../package.json";
 import { DEFAULT_SETTINGS } from "../../types/settings";
+import { openFilesCommand, quickSwitcherCommand } from "../../keybindings/fileCommands";
 import { getAPI } from "../../utils/api";
 import { buildVaultHealthReport, type VaultHealthReport } from "../../utils/vaultHealth";
 
@@ -133,14 +134,17 @@ export function SettingsCenter({
       setActiveTab("editor");
     } else if (q.includes("theme") || q.includes("color") || q.includes("dark") || q.includes("light") || q.includes("zoom") || q.includes("ribbon") || q.includes("wallpaper") || q.includes("background")) {
       setActiveTab("appearance");
+    } else if (
+      q.includes("hotkey") || q.includes("shortcut") || q.includes("keyboard") ||
+      (settings.coreQuickSwitcher !== false && q.includes("quick switcher"))
+    ) {
+      setActiveTab("hotkeys");
     } else if (q.includes("ai") || q.includes("model") || q.includes("openai") || q.includes("openrouter") || q.includes("ollama") || q.includes("claude") || q.includes("key")) {
       setActiveTab("ai");
     } else if (q.includes("database") || q.includes("supabase") || q.includes("sql") || q.includes("sync")) {
       setActiveTab("sync");
     } else if (q.includes("plugin") || q.includes("extension") || q.includes("canvas")) {
       setActiveTab("extensions");
-    } else if (q.includes("hotkey") || q.includes("shortcut") || q.includes("keyboard")) {
-      setActiveTab("hotkeys");
     } else if (q.includes("update") || q.includes("reset") || q.includes("about") || q.includes("account")) {
       setActiveTab("system");
     }
@@ -269,7 +273,7 @@ export function SettingsCenter({
               {/* Content Header Bar */}
               <div className="h-14 shrink-0 flex items-center justify-between px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
                 <div className="text-[12px] font-bold text-[var(--text-primary)] uppercase tracking-wider">
-                  {currentStudio?.label || (activeTab === "hotkeys" ? "Shortcuts Registry" : "Cloud Workspaces")}
+                  {activeTab === "hotkeys" ? "Shortcuts Registry" : currentStudio?.label || "Cloud Workspaces"}
                 </div>
                 <button
                   type="button"
@@ -591,8 +595,8 @@ export function SettingsCenter({
                               { label: "Find in active note", shortcut: "Ctrl+F" },
                               { label: "Search vault notes", shortcut: "Ctrl+Shift+F" },
                               { label: "Open Command Palette", shortcut: "Ctrl+P" },
-                              { label: "Open files", shortcut: "Ctrl+O" },
-                              { label: "Open Quick Switcher", shortcut: "Ctrl+Shift+O" },
+                              openFilesCommand,
+                              ...(settings.coreQuickSwitcher !== false ? [quickSwitcherCommand] : []),
                             ].map((cmd, idx) => (
                               <PreferenceCard key={idx} title={cmd.label}>
                                 <kbd className="rounded bg-[var(--bg-tertiary)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] border border-[var(--border-subtle)]">

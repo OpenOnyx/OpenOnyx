@@ -21,7 +21,8 @@ Open note → write → save → search or graph → return to the note.
 | --- | --- |
 | `Ctrl/Cmd+N` | Create note |
 | `Ctrl/Cmd+S` | Save note |
-| `Ctrl/Cmd+O` | Quick switcher |
+| `Ctrl/Cmd+O` | Open Files |
+| `Ctrl/Cmd+Shift+O` | Open Quick Switcher |
 | `Ctrl/Cmd+P` | Command palette |
 | `Ctrl/Cmd+G` | Open graph |
 | `Ctrl/Cmd+Shift+C` | New canvas |

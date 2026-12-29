@@ -109,7 +109,7 @@ The welcome screen can **create a new folder** or **open an existing one**. That
 
 - New to this: create an empty folder. You will add notes inside the app.
 - Coming from Obsidian: open the folder you already use. Notes, `[[wiki links]]`, tags, and `.canvas` files stay on disk. You can keep using Obsidian on the same folder.
-- Switch later with **File → Open Vault**. `Ctrl/Cmd+O` is the note switcher, not “open another vault.”
+- Switch vaults later with **File → Open Vault**. Use **Open Files** (`Ctrl/Cmd+O`) to import files from your computer into the current vault.
 
 No account. Writing works offline.
 
@@ -117,7 +117,7 @@ No account. Writing works offline.
 
 1. `Ctrl/Cmd+N` — new note. Type. `Ctrl/Cmd+S` saves the `.md` file in the vault.
 2. Link notes with `[[other-note]]`.
-3. `Ctrl/Cmd+O` jumps to a note by name. `Ctrl/Cmd+Shift+F` searches file contents. `Ctrl/Cmd+P` is the command palette.
+3. `Ctrl/Cmd+Shift+O` opens Quick Switcher to find a note by name. `Ctrl/Cmd+Shift+F` searches file contents. `Ctrl/Cmd+P` opens the command palette.
 4. `Ctrl/Cmd+G` opens the graph (your wiki links as a map).
 5. Open **Spaces**, create a local Space, and ask a question over the folder. The first time may download the on-device embedding model; after that, retrieval stays local. Answers that call a remote model need an OpenAI or OpenRouter key in Settings. Local embeddings do not.
 
@@ -125,7 +125,8 @@ No account. Writing works offline.
 | --- | --- |
 | `Ctrl/Cmd+N` | New note |
 | `Ctrl/Cmd+S` | Save |
-| `Ctrl/Cmd+O` | Jump to a note |
+| `Ctrl/Cmd+O` | Open Files |
+| `Ctrl/Cmd+Shift+O` | Open Quick Switcher |
 | `Ctrl/Cmd+Shift+F` | Search the vault |
 | `Ctrl/Cmd+P` | Command palette |
 | `Ctrl/Cmd+G` | Graph |

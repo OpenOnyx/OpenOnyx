@@ -1490,9 +1490,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
           onNewNote={() => {
             window.dispatchEvent(new CustomEvent("oo:new-note"));
           }}
-          onSearch={() => {
-            window.dispatchEvent(new CustomEvent("oo:fuzzy-search"));
-          }}
+          quickSwitcherEnabled={settings.coreQuickSwitcher !== false}
           onClose={() => onTabClose(activeTab.id)}
         />
       ) : (

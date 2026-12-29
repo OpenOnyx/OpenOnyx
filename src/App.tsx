@@ -503,6 +503,7 @@ export default function App() {
   const [bookmarkModalPath, setBookmarkModalPath] = useState<string | null>(null);
   const [searchInitialQuery, setSearchInitialQuery] = useState("");
   const [searchInitialMode, setSearchInitialMode] = useState<"search" | "switcher">("switcher");
+  const [quickSwitcherRequest, setQuickSwitcherRequest] = useState(0);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>("outline");
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
@@ -4062,6 +4063,10 @@ export default function App() {
 
     const onFuzzySearch = (_event: Event) => {
       if (settings.coreQuickSwitcher === false) return;
+      setShowCommandPalette(false);
+      setSearchInitialMode("switcher");
+      setQuickSwitcherRequest(request => request + 1);
+      setShowBookmarks(false);
       setShowSidebar(true);
       setShowSearch(true);
     };
@@ -5419,9 +5424,7 @@ export default function App() {
           onNewNote={() => {
             window.dispatchEvent(new CustomEvent("oo:new-note"));
           }}
-          onSearch={() => {
-            window.dispatchEvent(new CustomEvent("oo:fuzzy-search"));
-          }}
+          quickSwitcherEnabled={settings.coreQuickSwitcher !== false}
         />
       );
     }
@@ -5494,7 +5497,7 @@ export default function App() {
       </div>
     );
   }, [
-    tabs, fileTree, closeTab, openFile,
+    tabs, fileTree, closeTab, openFile, settings.coreQuickSwitcher,
     renderActiveTabContent, handleLinkClick, renderGraphShell, focusedLeafId, showRightSidebar, rightSidebarTab
   ]);
 
@@ -5723,6 +5726,7 @@ export default function App() {
                     fileTree={fileTree}
                     initialQuery={searchInitialQuery}
                     initialMode={searchInitialMode}
+                    focusRequest={quickSwitcherRequest}
                     onQueryChange={setSearchInitialQuery}
                     onModeChange={setSearchInitialMode}
                   />

@@ -19,7 +19,8 @@ Search a phrase → open the strongest result → follow its links → add a bet
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl/Cmd+O` | Quick switcher |
+| `Ctrl/Cmd+O` | Open Files |
+| `Ctrl/Cmd+Shift+O` | Open Quick Switcher |
 | `Ctrl/Cmd+Shift+F` | Search vault |
 | `Ctrl/Cmd+F` | Find in current note |
 

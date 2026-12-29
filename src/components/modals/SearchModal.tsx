@@ -25,6 +25,7 @@ interface SearchModalProps {
   fileTree?: FileEntry[];
   initialQuery?: string;
   initialMode?: "search" | "switcher";
+  focusRequest?: number;
   onQueryChange?: (query: string) => void;
   onModeChange?: (mode: "search" | "switcher") => void;
 }
@@ -73,6 +74,7 @@ export function SearchModal({
   fileTree = [],
   initialQuery = "",
   initialMode = "switcher",
+  focusRequest,
   onQueryChange,
   onModeChange,
 }: SearchModalProps) {
@@ -107,8 +109,9 @@ export function SearchModal({
   }, [query, allNotes]);
 
   useEffect(() => {
+    // The palette can invoke Quick Switcher while this panel is already mounted.
     inputRef.current?.focus();
-  }, []);
+  }, [focusRequest]);
 
   // Keep input immediate, debounce only the expensive request. Results belong
   // to one query/mode lifetime, so a slower old request cannot overwrite it.

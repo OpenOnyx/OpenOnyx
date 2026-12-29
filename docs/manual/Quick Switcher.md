@@ -8,7 +8,7 @@ Use quick switcher when you know the note exists or when the title is faster tha
 
 ## Typical workflow
 
-1. Open quick switcher.
+1. Press `Ctrl/Cmd+Shift+O` or choose **Open Quick Switcher** from the [Command Palette](<Command Palette.md>).
 2. Type part of a title.
 3. Select the result.
 4. Keep writing or follow links from the opened note.

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { openFilesCommand, quickSwitcherCommand } from "../keybindings/fileCommands";
 import { Command } from "../types";
 import { getNoteName } from "../utils/helpers";
 
@@ -68,13 +69,7 @@ export function useAppCommands({
         action: handleNewNote,
         category: "File",
       },
-      {
-        id: "open-files",
-        label: "Open Files",
-        shortcut: "Ctrl+O",
-        action: () => window.dispatchEvent(new Event("oo:import-files")),
-        category: "File",
-      },
+      openFilesCommand,
       {
         id: "open-vault",
         label: "Open Vault",
@@ -89,6 +84,7 @@ export function useAppCommands({
         action: handleSave,
         category: "File",
       },
+      ...(settings.coreQuickSwitcher !== false ? [quickSwitcherCommand] : []),
       {
         id: "search-file",
         label: "Find/Replace in Note",
