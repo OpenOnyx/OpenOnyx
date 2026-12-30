@@ -23,7 +23,7 @@ import React, {
 } from "react";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
-import { resolveVaultImageSrc } from "../../utils/resolveImageSrc";
+import { imageCoverPosition, resolveVaultImageSrc } from "../../utils/resolveImageSrc";
 import { getWarmedImageSize, recordWarmedImageSize, warmNoteImages } from "../../utils/mediaWarmup";
 import { bindPreviewMediaFallbacks, sanitizePreviewHtml } from "../../utils/previewSanitize";
 import { getSmartEmbed, getDisplayDomain, cleanEmbedUrl, toggleUrlInMarkdown } from "../../utils/urlHelper";
@@ -79,13 +79,12 @@ marked.use({
       const { width, crop, offsetX, offsetY } = parseImageRenderMeta(title, text);
       const styleParts: string[] = ["max-width:100%", "height:auto", "box-sizing:border-box"];
       if (width && width > 0) {
-        styleParts.push(`max-width:${Math.round(width)}px`);
-        styleParts.push("width:100%");
+        styleParts.push(`width:${Math.round(width)}px`);
       }
       if (crop === "cover") {
         styleParts.push("aspect-ratio:4 / 3");
         styleParts.push("object-fit:cover");
-        styleParts.push(`object-position:calc(50% + ${Math.round(offsetX)}px) calc(50% + ${Math.round(offsetY)}px)`);
+        styleParts.push(`object-position:${imageCoverPosition(offsetX, offsetY)}`);
       }
       return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title);
     }
@@ -1103,8 +1102,7 @@ export function MarkdownPreview({
           }
           const styleParts: string[] = ["max-width:100%", "height:auto", "box-sizing:border-box"];
           if (width && width > 0) {
-            styleParts.push(`max-width:${Math.round(width)}px`);
-            styleParts.push("width:100%");
+            styleParts.push(`width:${Math.round(width)}px`);
           }
           const resolvedSrc = resolveVaultImageSrc(cleanName);
           const safeAlt = (displayText || cleanName).replace(/"/g, "&quot;");
@@ -1153,13 +1151,12 @@ export function MarkdownPreview({
         const { width, crop, offsetX, offsetY } = parseImageRenderMeta(title, alt);
         const styleParts: string[] = ["max-width:100%", "height:auto", "box-sizing:border-box"];
         if (width && width > 0) {
-          styleParts.push(`max-width:${Math.round(width)}px`);
-          styleParts.push("width:100%");
+          styleParts.push(`width:${Math.round(width)}px`);
         }
         if (crop === "cover") {
           styleParts.push("aspect-ratio:4 / 3");
           styleParts.push("object-fit:cover");
-          styleParts.push(`object-position:calc(50% + ${Math.round(offsetX)}px) calc(50% + ${Math.round(offsetY)}px)`);
+          styleParts.push(`object-position:${imageCoverPosition(offsetX, offsetY)}`);
         }
         const safeAlt = String(alt).replace(/"/g, "&quot;");
         const resolvedSrc = resolveVaultImageSrc(String(src));

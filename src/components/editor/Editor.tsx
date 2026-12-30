@@ -63,6 +63,7 @@ import {
   defaultKeymap,
   history,
   historyKeymap,
+  isolateHistory,
   indentWithTab,
 } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
@@ -98,7 +99,7 @@ import {
   setAvailableNotes,
 } from "../../utils/linkAutocomplete";
 import { headingFold, foldTheme } from "../../utils/headingFold";
-import { formatShortImageSrc, resolveVaultImageSrc } from "../../utils/resolveImageSrc";
+import { formatShortImageSrc, imageCoverPosition, resolveVaultImageSrc } from "../../utils/resolveImageSrc";
 import { getWarmedImageSize, recordWarmedImageSize, warmNoteImages } from "../../utils/mediaWarmup";
 import { vimCompartment, toggleVimMode } from "../../editor/vimExtension";
 import { type LinkType } from "../ai/SuggestionBanner";
@@ -952,7 +953,7 @@ function applyWidgetImageStyles(
   if (image.crop === "cover") {
     img.style.objectFit = "cover";
     img.style.aspectRatio = "4 / 3";
-    img.style.objectPosition = `calc(50% + ${Math.round(image.offsetX)}px) calc(50% + ${Math.round(image.offsetY)}px)`;
+    img.style.objectPosition = imageCoverPosition(image.offsetX, image.offsetY);
   } else {
     img.style.objectFit = "contain";
     img.style.aspectRatio = "auto";
@@ -1116,6 +1117,16 @@ class MarkdownImageWidget extends WidgetType {
 
     metaRow.appendChild(widthLabel);
 
+    if (this.image.crop === "cover") {
+      const fit = document.createElement("button");
+      fit.type = "button";
+      fit.dataset.action = "fit-image";
+      fit.textContent = "Fit";
+      fit.title = "Show full image";
+      fit.setAttribute("aria-label", "Fit image");
+      metaRow.appendChild(fit);
+    }
+
     const deleteButton = document.createElement("button");
     deleteButton.className = "cm-image-widget-delete";
     deleteButton.type = "button";
@@ -1124,6 +1135,14 @@ class MarkdownImageWidget extends WidgetType {
     deleteButton.textContent = "Delete";
     metaRow.appendChild(deleteButton);
 
+    // Leave Tab and native Fit activation to the buttons, not the editor keymap.
+    root.addEventListener("keydown", (event) => {
+      const button = event.target;
+      if (!(button instanceof HTMLButtonElement)) return;
+      if (event.key === "Tab" || (button.dataset.action === "fit-image" && (event.key === "Enter" || event.key === " "))) {
+        event.stopPropagation();
+      }
+    });
     root.appendChild(metaRow);
 
     return root;
@@ -1227,7 +1246,7 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
     const computed = window.getComputedStyle(target);
     const padLeft = parseFloat(computed.paddingLeft) || 0;
     const padRight = parseFloat(computed.paddingRight) || 0;
-    const raw = target.getBoundingClientRect().width - padLeft - padRight - 8;
+    const raw = (target.clientWidth || target.getBoundingClientRect().width) - padLeft - padRight - 8;
     const safe = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1400;
     return Math.max(120, Math.min(1400, safe));
   };
@@ -1309,10 +1328,9 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
 
           const startX = e.clientX;
           const startY = e.clientY;
-          const startWidth =
-            (parsed.width ??
-              Math.round(imageEl.getBoundingClientRect().width)) ||
-            420;
+          // Stored widths and crop offsets use CSS pixels, pointer events use viewport pixels.
+          const scale = view.scaleX || 1;
+          const startWidth = Math.round(rect.width / scale) || parsed.width || 420;
           const startOx = parsed.offsetX;
           const startOy = parsed.offsetY;
           const maxWidth = getMaxRenderableWidth(view);
@@ -1320,9 +1338,10 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
           let moved = false;
 
           const onMove = (event: MouseEvent) => {
-            const dx = event.clientX - startX;
-            const dy = event.clientY - startY;
-            if (!moved && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
+            const dx = (event.clientX - startX) / scale;
+            const dy = (event.clientY - startY) / scale;
+            const threshold = isResizeFromEdge || parsed.crop === "cover" ? 2 : 8;
+            if (!moved && Math.max(Math.abs(dx), Math.abs(dy)) * scale > threshold) {
               moved = true;
             }
             if (!moved) return;
@@ -1365,7 +1384,7 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
             );
             imageEl.style.objectFit = "cover";
             imageEl.style.aspectRatio = "4 / 3";
-            imageEl.style.objectPosition = `calc(50% + ${nextOx}px) calc(50% + ${nextOy}px)`;
+            imageEl.style.objectPosition = imageCoverPosition(nextOx, nextOy);
           };
 
           const onUp = (event: MouseEvent) => {
@@ -1384,11 +1403,11 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
             const currentRange = getWidgetRange(view, widget);
             if (!currentRange) return;
 
-            const dx = event.clientX - startX;
-            const dy = event.clientY - startY;
+            const dx = (event.clientX - startX) / scale;
+            const dy = (event.clientY - startY) / scale;
             const nextWidth = isResizeFromEdge
               ? clampWidth(startWidth + resizeDirection * dx, maxWidth)
-              : startWidth;
+              : parsed.width ?? startWidth;
             const nextCrop = isResizeFromEdge ? parsed.crop : "cover";
             const nextOx = isResizeFromEdge
               ? parsed.offsetX
@@ -1431,7 +1450,7 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
           const parsed = parseMarkdownImage(view.state.doc.sliceString(range.from, range.to), range.from, range.to);
           if (!parsed) return;
           const imageEl = widget.querySelector<HTMLImageElement>(".cm-image-widget-image");
-          const currentWidth = parsed.width ?? Math.round(imageEl?.getBoundingClientRect().width || 420);
+          const currentWidth = parsed.width ?? Math.round(imageEl?.offsetWidth || 420);
           const step = e.shiftKey ? 50 : 10;
           const nextWidth = clampWidth(currentWidth + (e.key === "ArrowRight" ? step : -step), getMaxRenderableWidth(view));
           const replacement = buildMarkdownImage(parsed.alt, parsed.src, nextWidth, parsed.crop, parsed.offsetX, parsed.offsetY);
@@ -1440,12 +1459,27 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
           view.dispatch({ changes: { from: range.from, to: range.to, insert: replacement } });
         },
 
-        click: (e: MouseEvent) => {
+        click: (e: MouseEvent, view: EditorView) => {
           const target = e.target as HTMLElement;
-          if (target.closest(".cm-image-widget")) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
+          const widget = target.closest<HTMLElement>(".cm-image-widget");
+          if (!widget) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!target.closest('[data-action="fit-image"]') || view.state.readOnly) return;
+          const range = getWidgetRange(view, widget);
+          if (!range) return;
+          // Preserve the exact path, alt, size and unrelated title text.
+          const current = view.state.doc.sliceString(range.from, range.to);
+          const replacement = current.replace(/\s+"([^"\n]*)"\)$/, (_, title: string) => {
+            const remaining = title.replace(/(^|[\s,])(?:crop=cover|o[xy]=-?\d+)(?=[\s,]|$)/gi, "").replace(/^[\s,]+|[\s,]+$/g, "");
+            return remaining ? ` "${remaining}")` : ")";
+          });
+          if (replacement === current) return;
+          view.dispatch({
+            changes: { ...range, insert: replacement },
+            annotations: isolateHistory.of("full"),
+          });
+          view.focus();
         },
       },
     },
@@ -6033,6 +6067,8 @@ export const Editor = React.memo(function Editor({
         drawSelection({ cursorBlinkRate: 1200 }),
         caretMotion,
         highlightSelectionMatches(),
+        // Handle resize arrows before the editor moves its text cursor.
+        imageWidgetPlugin(handleOpenImageLightbox),
         editorKeymapCompartmentRef.current.of(getEditorKeymapExtensions(settings)),
         markdown(),
         editorSettingsCompartmentRef.current.of(getEditorSettingsExtensions(settings)),
@@ -6042,7 +6078,6 @@ export const Editor = React.memo(function Editor({
         editorBehaviorCompartmentRef.current.of(getEditorBehaviorExtensions(settings)),
         wikiLinkPlugin((linkName: string) => onLinkClickRef.current(linkName)),
         tagPlugin(),
-        imageWidgetPlugin(handleOpenImageLightbox),
         // These fields are part of Obsidian's CM6 contract. Community editor
         // extensions (Advanced Canvas, Icon Folder, and others) read them
         // directly through state.field(...).
@@ -6372,7 +6407,7 @@ export const Editor = React.memo(function Editor({
             opacity: "1",
             pointerEvents: "auto",
           },
-          ".cm-image-widget-delete": {
+          ".cm-image-widget-meta button": {
             background: "none",
             border: "none",
             color: "var(--text-muted)",
@@ -6381,6 +6416,13 @@ export const Editor = React.memo(function Editor({
             padding: "2px 6px",
             borderRadius: "var(--radius-sm, 4px)",
             transition: "all 0.15s ease",
+          },
+          ".cm-image-widget-meta button:focus-visible": {
+            outline: "2px solid var(--accent-primary)",
+          },
+          ".cm-image-widget-meta button:hover": {
+            color: "var(--text-primary)",
+            background: "var(--bg-hover)",
           },
           ".cm-image-widget-delete:hover": {
             color: "var(--text-danger, #ef4444)",

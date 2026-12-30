@@ -100,3 +100,10 @@ export function resolveVaultImageSrc(src: string): string {
   // lowercase the host part. This ensures the case-sensitive filename is preserved in the path.
   return `vault://local/${segments.join('/')}`;
 }
+
+/** Cover leaves negative free space on the cropped axis and zero on the
+ * other. Limit each pan to the actual overflow without measuring the DOM. */
+export function imageCoverPosition(x: number, y: number): string {
+  const axis = (offset: number) => `clamp(100%, 50% + ${Math.round(offset)}px, 0%)`;
+  return `${axis(x)} ${axis(y)}`;
+}

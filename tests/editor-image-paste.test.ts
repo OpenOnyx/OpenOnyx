@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
+import { defaultKeymap, history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Editor, imageWidgetPlugin } from "../src/components/editor/Editor";
@@ -45,6 +46,64 @@ it("keeps one image widget when a transaction edits the same line twice", () => 
   view.dispatch({ changes: [{ from: 0, insert: "A" }, { from: 3, insert: "B" }] });
   expect(host.querySelectorAll(".cm-image-widget-image")).toHaveLength(1);
   view.destroy();
+});
+
+it("fits a saved crop without rewriting the path, alt, width or other title text, and undoes it", () => {
+  const doc = '![Harbour|531](<assets/west bank.png> "Map crop=cover ox=22 oy=-13")';
+  const view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({ doc, extensions: [history(), imageWidgetPlugin(() => {})] }),
+  });
+  try {
+    const fit = () => view.dom.querySelector<HTMLButtonElement>('[data-action="fit-image"]');
+    expect(fit()?.getAttribute("aria-label")).toBe("Fit image");
+    const editorKey = vi.fn();
+    view.contentDOM.addEventListener("keydown", editorKey);
+    const handle = view.dom.querySelector<HTMLButtonElement>(".cm-image-widget-resize")!;
+    for (const [button, key] of [[handle, "Tab"], [fit()!, "Enter"], [fit()!, " "]] as const) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      button.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(editorKey).not.toHaveBeenCalled();
+    expect(view.state.doc.toString()).toBe(doc);
+    fit()!.click();
+    expect(view.state.doc.toString()).toBe('![Harbour|531](<assets/west bank.png> "Map")');
+    expect(fit()).toBeNull();
+    expect(view.dom.querySelector<HTMLImageElement>(".cm-image-widget-image")!.style.objectFit).toBe("contain");
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(fit()).not.toBeNull();
+  } finally {
+    view.destroy();
+  }
+});
+
+it("ignores a small slip, but bounds an intentional crop during and after panning", () => {
+  const doc = '![Bay](photo.jpg "w=400")';
+  const view = new EditorView({ parent: document.body, doc, extensions: imageWidgetPlugin(() => {}) });
+  try {
+    const image = () => view.dom.querySelector<HTMLImageElement>(".cm-image-widget-image")!;
+    const move = (type: string, x: number, y: number) => {
+      const target = type === "mousedown" ? image() : window;
+      target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    };
+    image().getBoundingClientRect = () => new DOMRect(0, 0, 400, 225);
+    move("mousedown", 150, 100);
+    move("mousemove", 154, 97);
+    move("mouseup", 154, 97);
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.dom.querySelector('[data-action="fit-image"]')).toBeNull();
+    move("mousedown", 150, 100);
+    move("mousemove", 172, 87);
+    const position = image().style.objectPosition;
+    expect(position.match(/clamp\(/g)).toHaveLength(2);
+    move("mouseup", 172, 87);
+    expect(view.state.doc.toString()).toBe('![Bay](photo.jpg "w=400 crop=cover ox=22 oy=-13")');
+    expect(image().style.objectPosition).toBe(position);
+  } finally {
+    view.destroy();
+  }
 });
 
 it("resizes an image by dragging its right edge and persists the width", () => {
@@ -112,7 +171,7 @@ it("adjusts image width with arrow keys on the resize handle", () => {
     parent: host,
     state: EditorState.create({
       doc: '![image.png](attachments/image.png "w=400")',
-      extensions: [imageWidgetPlugin(() => {})],
+      extensions: [imageWidgetPlugin(() => {}), keymap.of(defaultKeymap)],
     }),
   });
   try {
@@ -121,6 +180,10 @@ it("adjusts image width with arrow keys on the resize handle", () => {
     const handle = host.querySelector<HTMLButtonElement>(".cm-image-widget-resize")!;
     handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     expect(view.state.doc.toString()).toContain('"w=410"');
+    host.querySelector<HTMLButtonElement>(".cm-image-widget-resize")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
+    );
+    expect(view.state.doc.toString()).toContain('"w=400"');
   } finally {
     view.destroy();
     host.remove();

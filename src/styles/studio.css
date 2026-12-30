@@ -395,6 +395,13 @@
   margin-bottom: 0 !important;
   padding-bottom: var(--space-4, 16px) !important;
 }
+.studio-app .cm-live-image-line:has(+ .cm-live-blank-line, + .cm-heading-2) {
+  padding-bottom: 0 !important;
+}
+.studio-app .cm-image-widget-image,
+.studio-app .markdown-preview img:not(.emoji) {
+  border-radius: var(--radius-md);
+}
 .studio-app .cm-live-table-wrapper {
   margin: 0 0 var(--space-4, 16px) !important;
 }
