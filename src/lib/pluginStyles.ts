@@ -972,4 +972,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 `;
   document.head.appendChild(style);
+  // These root defaults arrive after the first theme paint. Refresh the
+  // iframe mirror once, before loading any community plugin styles.
+  (window as any).__oo_sync_theme_variables_to_body?.();
 }

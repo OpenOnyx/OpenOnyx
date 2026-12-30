@@ -9,6 +9,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { installGlobalTooltips } from "./lib/tooltips";
 import { documentTailwindClasses } from "./styles/documentTailwindClasses";
+import { createBodyThemeMirror } from "./styles/bodyThemeMirror";
 import { themeClasses } from "./styles/themeClasses";
 import { compactDocumentClassNames } from "./styles/documentStyleClasses";
 
@@ -37,17 +38,8 @@ if ('__TAURI_INTERNALS__' in window) document.documentElement.classList.add('tau
 document.documentElement.className = compactDocumentClassNames(document.documentElement.className, documentTailwindClasses, themeClasses);
 installGlobalTooltips();
 
-// Excalidraw copies body styles into an iframe when it reads Obsidian tokens.
-// Mirror the computed Tailwind values, rather than another class set, so this
-// does not alter the selected theme's CSS cascade.
-const syncThemeVariablesToBody = () => {
-  const computed = getComputedStyle(document.documentElement);
-  for (const property of computed) {
-    if (property.startsWith('--')) {
-      document.body.style.setProperty(property, computed.getPropertyValue(property));
-    }
-  }
-};
+const mirrorTheme = createBodyThemeMirror(document.body);
+const syncThemeVariablesToBody = () => mirrorTheme(getComputedStyle(document.documentElement));
 (window as any).__oo_sync_theme_variables_to_body = syncThemeVariablesToBody;
 syncThemeVariablesToBody();
 
