@@ -97,7 +97,7 @@ function RibbonComponent(props: RibbonProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [customizing, setCustomizing] = useState(false);
-  const [bounds, setBounds] = useState({ width: window.innerWidth, left: 0, right: window.innerWidth });
+  const [bounds, setBounds] = useState({ width: window.innerWidth, left: 0, right: window.innerWidth, compact: window.innerWidth <= 1050 });
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -108,18 +108,23 @@ function RibbonComponent(props: RibbonProps) {
   useEffect(() => {
     // The portaled dock follows the space between both pinned panels.
     const workspace = props.workspaceRef?.current;
+    const app = workspace?.closest<HTMLElement>(".studio-app") ?? document.body;
     const resize = () => {
-      const width = document.documentElement.clientWidth || window.innerWidth;
+      // The portaled dock and panel offsets use zoomed body units. Only the
+      // media query deciding whether the status row stacks uses viewport units.
+      const width = app.clientWidth || document.documentElement.clientWidth || window.innerWidth;
+      const compact = window.innerWidth <= 1050;
       const span = workspace?.offsetWidth ?? 0;
       const left = workspace && span ? workspace.offsetLeft : 0;
       const right = span ? left + span : width;
-      setBounds(previous => previous.width === width && previous.left === left && previous.right === right
-        ? previous : { width, left, right });
+      setBounds(previous => previous.width === width && previous.left === left && previous.right === right && previous.compact === compact
+        ? previous : { width, left, right, compact });
     };
     resize();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(resize);
     if (workspace) observer.observe(workspace);
+    observer.observe(app);
     observer.observe(document.documentElement);
     return () => observer.disconnect();
   }, [props.workspaceRef]);
@@ -219,7 +224,7 @@ function RibbonComponent(props: RibbonProps) {
     .filter((t): t is StudioTool => !!t);
   // At compact sizes CSS stacks the status row below the dock. Otherwise
   // reserve its maximum width and inset, even when the Library is very wide.
-  const compact = bounds.width <= 1050;
+  const { compact } = bounds;
   const statusLeft = compact ? bounds.width : bounds.width * 0.73 - 22;
   const safeRight = Math.min(bounds.right, statusLeft);
   const stackStatus = !compact && safeRight - bounds.left < 62 + 24;

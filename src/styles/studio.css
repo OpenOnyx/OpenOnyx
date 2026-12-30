@@ -1,3 +1,12 @@
+/* Body zoom already scales the containing block. Viewport units here
+   would scale the shell twice and move its center outside the window. */
+.app.studio-app {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+
 /* Writing studio. Keep pane placement overlays owned by SplitPaneContainer. */
 .studio-app {
   --titlebar-height: 40px;
@@ -1640,9 +1649,52 @@ html.tauri-desktop .graph-mode-switch {
 .studio-app:not(.has-two-pinned-panels) .left-sidebar-shell.is-pinned.is-open[data-core-panel] {
   max-width: calc(100% - var(--library-inset) - 320px);
 }
-.left-sidebar-shell[data-core-panel] > .resizer:not(:hover):not(:active)::after {
-  opacity: 0;
+.studio-app .left-sidebar-shell.is-pinned.is-open[data-core-panel] {
+  /* Let the grip straddle the edge. The scrolling child clips the note list. */
+  overflow: visible;
 }
+.left-sidebar-shell.is-pinned[data-core-panel] > .studio-panel-content {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+.left-sidebar-shell > .library-resizer {
+  position: absolute;
+  z-index: 100;
+  inset-block: 0;
+  right: -3px;
+  width: 4px;
+  cursor: ew-resize;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+  background: transparent;
+  outline: none;
+}
+/* Enlarge just the grip, not the hit area along the scrollbar. */
+.library-resizer::before, .library-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.library-resizer::before { width: 24px; height: 54px; }
+.left-sidebar-shell > .library-resizer::after {
+  width: 5px;
+  height: 44px;
+  background: var(--studio-detail);
+  opacity: .7;
+  border-radius: 99px;
+  box-shadow: 0 0 0 3px var(--studio-panel-surface, var(--bg-tree));
+}
+.left-sidebar-shell > .library-resizer:is(:focus-visible, :hover, :active)::after {
+  opacity: 1;
+  width: 6px;
+  background: var(--studio-accent);
+  box-shadow: 0 0 0 3px var(--studio-panel-surface, var(--bg-tree)), 0 0 0 5px var(--studio-accent);
+}
+
 .left-sidebar-shell:has(.studio-library-heading) .studio-panel-header {
   padding: 0 10px 0 18px;
   min-height: 49px;
@@ -1796,7 +1848,7 @@ html.tauri-desktop .graph-mode-switch {
   text-decoration-thickness: 1px;
   text-underline-offset: 0.18em;
 }
-@media (min-width: 901px) {
+@media (min-width: 821px) {
   .studio-app:has(.left-sidebar-shell[data-core-panel]) {
     --library-default-width: 286px;
   }
@@ -1841,7 +1893,7 @@ body:has(> .studio-dock[data-stacked]) .studio-app { --note-dock-clearance: 122p
 /* Rendered notes only. Each leaf owns its scrollport, font zoom and location. */
 .studio-app [data-studio-note] {
   --note-top: calc(16px + clamp(25px, 6vh, 72px));
-  --note-inset: 33px;
+  --note-inset: clamp(4px, 3.8vw - var(--note-fold) - 15px, 27px);
   --note-fold: 18px;
   --note-size: var(--preview-font-size, 17px);
   --note-h1: 2.824em;
@@ -1905,6 +1957,24 @@ body:has(> .studio-dock[data-stacked]) .studio-app { --note-dock-clearance: 122p
   position: absolute;
   top: var(--note-top);
   inset-inline: var(--studio-gutter, calc(var(--note-inset) + var(--note-fold)));
+}
+/* Auto end margin absorbs the outside panel until it meets the text gutter.
+   Both scrollers stay full width. The CodeMirror gutter is a flex sibling,
+   whereas its location line is positioned against the padding box. */
+.studio-app [data-studio-note="read"] > :is(.studio-note-location, .markdown-preview),
+.studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller > :is(.studio-note-location, .cm-content) {
+  --spare: calc(100% - var(--reading-view-width, 720px) - var(--reserved, 0px));
+  margin-left: clamp(0px, (var(--spare) + var(--note-balance, 0px)) / 2, var(--spare)) !important;
+  margin-right: auto;
+}
+.studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller > .cm-content {
+  --reserved: calc(var(--studio-gutter, var(--note-inset)) - var(--note-inset));
+}
+.cm-scroller > .studio-note-location {
+  --reserved: calc(2 * var(--studio-gutter, calc(var(--note-inset) + var(--note-fold))));
+}
+.editor-container:has(> [data-studio-note="edit"] + .resizer + [data-studio-note="read"]) {
+  --note-balance: 0px;
 }
 .studio-app [data-studio-note] :is(.cm-heading-1, .markdown-preview > h1) {
   font-size: var(--note-h1) !important;

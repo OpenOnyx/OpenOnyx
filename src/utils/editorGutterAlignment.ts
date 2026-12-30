@@ -5,16 +5,23 @@ interface Alignment { previous: number; padding: number }
 /** Keep the writing column centered without layout reads after style writes. */
 export function observeEditorGutterAlignment(view: EditorView, host: HTMLElement): () => void {
   const scroller = view.scrollDOM;
-  const gutters = view.dom.querySelector('.cm-gutters');
+  const gutters = view.dom.querySelector<HTMLElement>('.cm-gutters');
   let disposed = false;
   const request = {
     key: {},
     read(): Alignment | null {
       if (disposed || view.dom.parentElement !== host) return null;
-      const hostRect = host.getBoundingClientRect();
-      const contentRect = view.contentDOM.getBoundingClientRect();
+
       const style = getComputedStyle(scroller);
       const previous = parseFloat(style.paddingInlineEnd) || 0;
+      // Live Preview intentionally shifts its column within the pane. Balance
+      // only the real gutter, never feed that shift back into the padding.
+      if (host.dataset.studioNote === "edit") {
+        const inset = parseFloat(style.paddingInlineStart) || 0;
+        return { previous, padding: inset + (gutters?.offsetWidth ?? 0) };
+      }
+      const hostRect = host.getBoundingClientRect();
+      const contentRect = view.contentDOM.getBoundingClientRect();
       if (!hostRect.width || !contentRect.width) {
         return { previous, padding: gutters?.getBoundingClientRect().width || 0 };
       }

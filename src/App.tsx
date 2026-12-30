@@ -152,6 +152,8 @@ import {
   saveFTUXState,
 } from "./utils/ftux";
 import { canRunPluginTool, runPluginTool } from "./utils/pluginToolCommands";
+import { LibraryResizer, libraryBounds } from "./components/layout/LibraryResizer";
+import { observeWritingColumn } from "./utils/writingColumn";
 import { readStudioPreference, writeStudioPreference } from "./utils/studioTools";
 import { readData, writeData } from "./utils/disk-store";
 import { DragCtx, DragContextData } from "./context/DragContext";
@@ -783,7 +785,10 @@ export default function App() {
   );
 
   // ── Sidebar drag resizer (Obsidian-style: CSS-only during drag, no React re-renders) ──
-  const [sidebarWidth, setSidebarWidth] = useState<number | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState<number | null>(() => {
+    const saved = readStudioPreference<unknown>("library-width", null);
+    return typeof saved === "number" && Number.isFinite(saved) && saved > 0 ? saved : null;
+  });
   const [dragCtx, setDragCtx] = useState<DragContextData | null>(null);
   const sidebarWidthRef = useRef(260);
   const showSidebarRef = useRef(true);
@@ -822,7 +827,13 @@ export default function App() {
     if (workspace) workspace.rightSplit.collapsed = !showRightSidebar;
   }, [showRightSidebar]);
 
+  const commitLibraryWidth = useCallback((width: number | null) => {
+    setSidebarWidth(width);
+    writeStudioPreference("library-width", width);
+  }, []);
   const startSidebarDrag = useCallback((e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const pointer = e.type === "pointerdown";
     e.preventDefault();
     document.body.style.cursor = "ew-resize";
     // Disable pointer events on iframes/embeds during drag to prevent stealing mouse
@@ -834,6 +845,11 @@ export default function App() {
     }
 
     const inset = shell?.offsetLeft ?? 0;
+    const workspace = shell?.closest<HTMLElement>(".studio-app");
+    const core = shell?.hasAttribute("data-core-panel");
+    const appWidth = workspace?.clientWidth || window.innerWidth;
+    const scale = appWidth / (workspace?.getBoundingClientRect().width || appWidth);
+    const bounds = libraryBounds(appWidth, !!workspace?.classList.contains("has-two-pinned-panels"));
     const startX = e.clientX;
     const startWidth = shell?.offsetWidth ?? sidebarWidthRef.current;
     let pendingWidth = startWidth;
@@ -849,13 +865,13 @@ export default function App() {
     };
 
     const onMove = (ev: MouseEvent) => {
-      const requestedWidth = startWidth + (ev.clientX - startX);
+      const requestedWidth = startWidth + Math.round((ev.clientX - startX) * scale);
       // Keep enough room for the editor while allowing wide plugin layouts.
       // Notebook Navigator's dual-pane minimum can exceed 600px when its
       // navigation pane is resized or its UI scale is increased.
       const maxWidth = Math.max(320, Math.min(960, window.innerWidth - inset - 320));
-      if (requestedWidth > 150) {
-        const newWidth = Math.min(requestedWidth, maxWidth);
+      if (core || requestedWidth > 150) {
+        const newWidth = core ? Math.max(bounds.min, Math.min(requestedWidth, bounds.max)) : Math.min(requestedWidth, maxWidth);
         if (newWidth === pendingWidth) return;
         pendingWidth = newWidth;
         if (rafId === null) {
@@ -865,8 +881,10 @@ export default function App() {
     };
 
     const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener(pointer ? "pointermove" : "mousemove", onMove);
+      document.removeEventListener(pointer ? "pointerup" : "mouseup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         applyWidth();
@@ -879,12 +897,14 @@ export default function App() {
         shell.style.width = "var(--sidebar-width)";
       }
       // A click or vertical motion must leave the responsive default intact.
-      if (pendingWidth !== startWidth) setSidebarWidth(pendingWidth);
+      if (pendingWidth !== startWidth) (core ? commitLibraryWidth : setSidebarWidth)(pendingWidth);
     };
 
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  }, []);
+    document.addEventListener(pointer ? "pointermove" : "mousemove", onMove);
+    document.addEventListener(pointer ? "pointerup" : "mouseup", onUp);
+    if (pointer) document.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onUp);
+  }, [commitLibraryWidth]);
 
   // ── Right Sidebar drag resizer ──
   const [rightSidebarWidth, setRightSidebarWidth] = useState(300);
@@ -935,6 +955,8 @@ export default function App() {
       shell.style.willChange = "width";
     }
 
+    const left = leftSidebarShellRef.current;
+    const leftUsed = showSidebarRef.current && left?.classList.contains("is-pinned") ? left.offsetWidth + left.offsetLeft : 0;
     let pendingWidth = rightSidebarWidthRef.current;
     let rafId: number | null = null;
 
@@ -949,8 +971,6 @@ export default function App() {
 
     const onMove = (ev: MouseEvent) => {
       const ribbonWidth = 0; // The bottom dock does not consume horizontal space.
-      const curLeftWidth = sidebarWidthRef.current;
-      const leftUsed = showSidebarRef.current && leftSidebarShellRef.current?.classList.contains("is-pinned") ? curLeftWidth : 0;
       const minCenterWidth = 40;
       const maxRightWidth = window.innerWidth - ribbonWidth - leftUsed - minCenterWidth;
 
@@ -4984,6 +5004,11 @@ export default function App() {
   const isFTUXZeroState = Boolean(vaultPath) && ftuxState.notesCount === 0;
 
   const hasAuxPane = showGraph || showCanvas;
+  const centerNote = paneTree.type === "leaf" && !hasAuxPane && settings.readableLineLength !== false;
+  useLayoutEffect(() => {
+    if (!centerNote || !editorColumnRef.current) return;
+    return observeWritingColumn(editorColumnRef.current, [leftSidebarShellRef.current, rightSidebarShellRef.current]);
+  }, [centerNote, vaultPath, isFTUXZeroState, settings.zoomLevel, libraryPinned, toolsPinned, showSidebar, showRightSidebar]);
   const shouldShowEditorPane =
     (!showGraph || !graphFullScreen) &&
     (!showCanvas || !canvasFullScreen) &&
@@ -5795,7 +5820,9 @@ export default function App() {
                 />
               </div>
             </div>
-            {showSidebar && libraryPinned && (
+            {showSidebar && libraryPinned && (showSearch || showBookmarks || !activeLeftPluginViews.length ? (
+              <LibraryResizer bothPinned={toolsPinned && showRightSidebar} onWidth={commitLibraryWidth} onDrag={startSidebarDrag} />
+            ) : (
               <div
                 className={resizerClass}
                 onMouseDown={startSidebarDrag}
@@ -5807,7 +5834,7 @@ export default function App() {
                   zIndex: 100,
                 }}
               />
-            )}
+            ))}
           </div>
         )}
 

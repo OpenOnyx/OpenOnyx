@@ -146,6 +146,9 @@ it('shows unpinned and width-hidden tools in More while keeping customization se
 
 it('centers in the available column and restores overflow without changing pins', () => {
   const workspace = document.createElement('div');
+  const app = document.createElement('div');
+  app.className = 'studio-app';
+  app.append(workspace);
   const original = window.innerWidth;
   let measure!: () => void;
   const disconnect = vi.fn();
@@ -186,6 +189,13 @@ it('centers in the available column and restores overflow without changing pins'
     expect(parseFloat(dock.style.left) + half).toBeLessThan(1440 * 0.73 - 22);
     setColumn(1100, 780, 1100);
     expect(dock.style.bottom).toBe('50px');
+    // CSS zoom changes the workspace width without changing the media query.
+    Object.defineProperty(app, 'clientWidth', { value: 1744, configurable: true });
+    setColumn(1918, 302, 1744);
+    expect(dock.style.left).toBe('872px');
+    Object.defineProperty(app, 'clientWidth', { value: 727, configurable: true });
+    setColumn(800, 269, 727);
+    expect(dock.style.left).toBe('498px');
     expect(readStudioPreference('dock', [])).toEqual(['library', 'search', 'graph', 'canvas', 'ai']);
     act(() => root.render(null));
     expect(disconnect).toHaveBeenCalled();
