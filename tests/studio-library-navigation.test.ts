@@ -47,9 +47,10 @@ it("reveals the active note inside its folder and keeps Library actions discover
     onRevealFolderHandled: handled,
   };
   try {
+    localStorage.setItem("openonyx.studio.library-view", JSON.stringify("folders"));
     await act(async () => root.render(React.createElement(Sidebar, props)));
     expect(heading.textContent).toBe("Library");
-    expect(heading.querySelector("button")).toBeNull();
+    expect(heading.querySelector('[aria-label="Show file tree"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Reveal current note in Library"]')).toBeNull();
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Library options"]')!.click());
     const revealButton = container.querySelector<HTMLButtonElement>('[aria-label="Reveal current note in Library"]')!;
@@ -103,6 +104,7 @@ it("reveals the active note inside its folder and keeps Library actions discover
     expect(container.querySelector(".nn-folders-pane")).not.toBeNull();
     expect(document.activeElement).toBe(container.querySelector('[data-sidebar-folder-path=""]'));
   } finally {
+    localStorage.removeItem("openonyx.studio.library-view");
     act(() => root.unmount());
     container.remove();
     heading.remove();

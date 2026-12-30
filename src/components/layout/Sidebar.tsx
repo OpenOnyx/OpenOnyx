@@ -7,6 +7,8 @@
 
 import React, { useState, useLayoutEffect, useRef, useMemo, useEffect } from "react";
 import {
+  LayoutList,
+  ListTree,
   ChevronRight,
   Folder,
   FileText,
@@ -35,6 +37,8 @@ import {
   Upload,
   GripVertical,
 } from "lucide-react";
+import { LibraryTree, folderCounts, parentFolder } from "./LibraryTree";
+import { readStudioPreference, writeStudioPreference } from "../../utils/studioTools";
 import { createPortal } from "react-dom";
 import { FileEntry } from "../../types";
 import { getNoteName } from "../../utils/helpers";
@@ -98,18 +102,6 @@ type SortMode =
   | "type-asc"
   | "type-desc";
 
-// ── File Type Helpers ────────────────────────────────────────────────────────
-
-
-function countChildren(entries: FileEntry[]): number {
-  let count = 0;
-  for (const e of entries) {
-    if (e.isDirectory && e.children) count += countChildren(e.children);
-    else count++;
-  }
-  return count;
-}
-
 function sortEntries(entries: FileEntry[], mode: SortMode): FileEntry[] {
   const sorted = [...entries].sort((a, b) => {
     // Directories always first
@@ -158,7 +150,7 @@ function filterTree(entries: FileEntry[], query: string): FileEntry[] {
   return entries.reduce<FileEntry[]>((acc, entry) => {
     if (entry.isDirectory && entry.children) {
       const filtered = filterTree(entry.children, query);
-      if (filtered.length > 0) {
+      if (filtered.length > 0 || entry.name.toLowerCase().includes(q)) {
         acc.push({ ...entry, children: filtered });
       }
     } else if (entry.name.toLowerCase().includes(q)) {
@@ -258,29 +250,6 @@ const sidebarSortMenuItemClass =
   "flex w-full cursor-pointer items-center border-0 bg-transparent px-3 py-1.5 text-left text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 const sidebarSortMenuItemActiveClass =
   "bg-[var(--bg-active)] text-[var(--text-primary)]";
-const fileExplorerClass =
-  "file-explorer flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-6 pt-0.5 transition-[background-color,box-shadow] duration-200";
-const fileExplorerDragClass =
-  "bg-[rgba(var(--accent-color-rgb,37,99,235),0.05)] shadow-[inset_0_0_0_2px_var(--accent-primary)]";
-const fileTreeItemBaseClass =
-  "file-tree-item group relative mb-px flex min-h-[28px] w-full cursor-pointer items-center gap-1.5 rounded-[var(--nav-item-radius,6px)] border-0 bg-transparent py-0.5 pl-6 pr-2 text-left font-sans text-[13px] leading-[1.3] text-[var(--nav-item-color)] transition-[background-color,color,box-shadow] duration-75 hover:bg-[var(--nav-item-background-hover)] hover:text-[var(--nav-item-color-hover)]";
-const fileTreeItemActiveClass =
-  "active !bg-[var(--bg-tree-selected,var(--nav-item-background-selected))] !text-[var(--nav-item-color-selected)] shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-medium";
-const fileTreeItemDraggingClass =
-  "dragging scale-[0.98] bg-[var(--bg-hover)] opacity-40 grayscale-[0.5] [&_.name]:text-[1.1em] [&_.name]:font-semibold [&_.name]:text-[var(--accent-primary)]";
-const fileTreeItemDragOverClass =
-  "z-10 translate-x-1 !bg-[var(--nav-item-background-hover)] shadow-[inset_0_0_0_2px_var(--accent-primary)]";
-const fileNameClass = "name flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
-const chevronClass =
-  "chevron absolute left-1.5 flex text-[var(--text-muted)] transition-transform duration-150";
-const folderCountClass =
-  "folder-count ml-auto shrink-0 rounded-lg bg-[var(--bg-tertiary)] px-[5px] text-[10px] leading-4 text-[var(--text-muted)] opacity-0 transition-opacity duration-150 group-hover:opacity-100";
-const treeChildrenWrapperClass =
-  "file-tree-children-wrapper grid grid-rows-[0fr] overflow-hidden transition-[grid-template-rows] duration-[250ms] ease-[cubic-bezier(0.4,0,0.2,1)]";
-const treeChildrenClass =
-  "file-tree-children min-h-0 py-0 pl-2 ml-2";
-const emptyFolderHintClass =
-  "py-1.5 pl-7 pr-2 text-[11px] italic text-[var(--text-muted)] opacity-60";
 const renameInputClass =
   "w-full rounded-[var(--radius-sm)] border border-[var(--accent-primary)] bg-[var(--bg-primary)] px-1.5 py-0.5 font-sans text-[length:var(--text-sm)] text-[var(--text-primary)] shadow-[0_0_0_3px_var(--accent-glow)] outline-none";
 const sidebarSectionClass = "shrink-0 px-2 py-1.5";
@@ -464,12 +433,24 @@ function SidebarComponent({
   onUploadFiles,
   onExternalDragUnavailable,
 }: SidebarProps) {
+  // "folders" remembers an explicit Back within Cards. Only a restored
+  // Cards preference waits for the active note to arrive from the session.
+  type LibraryView = "tree" | "cards" | "folders";
+  const [view, setView] = useState<LibraryView | "restore">(() => {
+    const saved = readStudioPreference<string>("library-view", "tree");
+    return saved === "cards" ? "restore" : saved === "folders" ? "folders" : "tree";
+  });
+  const treeView = view === "tree";
+  const chooseView = (next: LibraryView) => {
+    setView(next);
+    writeStudioPreference("library-view", next);
+  };
+  const [filterCollapsed, setFilterCollapsed] = useState(new Set<string>());
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [collapsingDirs, setCollapsingDirs] = useState<Set<string>>(new Set());
   const collapseTimersRef = useRef<Map<string, number>>(new Map());
   const [currentFolder, setCurrentFolder] = useState<string | null>("");
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
-  const [showingNotes, setShowingNotes] = useState(false);
   const [{ previews, invalidation }, setPreviewState] = useState({
     previews: {} as Record<string, Preview>,
     invalidation: 0,
@@ -500,6 +481,10 @@ function SidebarComponent({
     groupId: string;
   } | null>(null);
   const [query, setQuery] = useState("");
+  const updateFilter = (value: string) => {
+    setQuery(value);
+    setFilterCollapsed(new Set());
+  };
   const [sortMode, setSortMode] = useState<SortMode>("name-asc");
   const [showSortMenu, setShowSortMenu] = useState(false);
 
@@ -512,9 +497,16 @@ function SidebarComponent({
   // even if the scroll target vanishes before the next animation frame.
   const [appliedReveal, setAppliedReveal] = useState<SidebarProps["revealFolderRequest"]>(null);
   const pending = reveal !== appliedReveal ? reveal : null;
-  const selectedFolder = pending?.path ?? currentFolder;
-  const filterQuery = pending ? "" : query;
-  const inNotesView = pending ? Boolean(pending.filePath) : showingNotes;
+  // Project the restored folder before rendering any cards. Waiting for an
+  // effect to change currentFolder could start previews in the vault root.
+  const restoredFolder = useMemo(() => {
+    if (view !== "restore" || !explorerOpen || pending || !activeFilePath) return null;
+    const file = findNodeByPath(fileTree, activeFilePath);
+    return file && !file.isDirectory ? parentFolder(activeFilePath) : null;
+  }, [view, explorerOpen, pending, fileTree, activeFilePath]);
+  const selectedFolder = pending?.path ?? restoredFolder ?? currentFolder;
+  const filterQuery = pending ? "" : query.trim();
+  const inNotesView = !treeView && (pending ? Boolean(pending.filePath) : view === "cards" || restoredFolder !== null);
   // Do not detach an in-progress rename or drag from its native events.
   const keepRows = explorerOpen || (!hasPrimaryPluginView && !!(renamingPath || draggingPath));
   const foldersNeeded = keepRows && !inNotesView;
@@ -635,31 +627,24 @@ function SidebarComponent({
     return sortEntries(filtered, sortMode);
   }, [foldersNeeded, fileTree, filterQuery, sortMode, showAllFileTypes]);
 
-  // When filtering, auto-expand all directories so matches are visible
+  const counts = useMemo(() => folderCounts(processedTree), [processedTree]);
   const effectiveExpanded = useMemo(() => {
-    if (!foldersNeeded || !filterQuery) return expandedDirs;
-    const allDirs = new Set<string>();
-    function walk(entries: FileEntry[]) {
-      for (const e of entries) {
-        if (e.isDirectory) {
-          allDirs.add(e.path);
-          if (e.children) walk(e.children);
-        }
-      }
-    }
-    walk(processedTree);
-    return allDirs;
-  }, [foldersNeeded, filterQuery, expandedDirs, processedTree]);
+    if (!filterQuery) return expandedDirs;
+    return new Set([...counts.keys()].filter(path => !filterCollapsed.has(path)));
+  }, [filterQuery, counts, filterCollapsed, expandedDirs]);
 
   // Track only the parent path while hidden so the first notes render
   // cannot request snippets for the previous active folder.
   useLayoutEffect(() => {
     if (!activeFilePath) return;
-    const parent = activeFilePath.slice(0, Math.max(0, activeFilePath.lastIndexOf("/")));
-    setCurrentFolder((current) =>
-      current === "starred" && starredNotes.includes(activeFilePath) ? current : parent
-    );
-  }, [activeFilePath, starredNotes]);
+    setCurrentFolder(parentFolder(activeFilePath));
+  }, [activeFilePath]);
+
+  useLayoutEffect(() => {
+    if (restoredFolder === null) return;
+    setCurrentFolder(restoredFolder);
+    setView("cards");
+  }, [restoredFolder]);
 
   // Reopening alone must not undo an intentional collapse.
   const expandedFor = useRef<string | null>(null);
@@ -667,16 +652,15 @@ function SidebarComponent({
     if (!foldersNeeded || expandedFor.current === activeFilePath) return;
     expandedFor.current = activeFilePath;
     if (!activeFilePath) return;
-    const slash = activeFilePath.lastIndexOf("/");
-    if (slash > 0) setExpandedDirs(previous => expandPath(previous, activeFilePath.slice(0, slash)));
+    setExpandedDirs(previous => expandPath(previous, parentFolder(activeFilePath)));
   }, [foldersNeeded, activeFilePath]);
 
   useLayoutEffect(() => {
     if (!pending) return;
     setAppliedReveal(pending);
-    setQuery("");
+    updateFilter("");
     setCurrentFolder(pending.path);
-    setShowingNotes(Boolean(pending.filePath));
+    if (!treeView) chooseView(pending.filePath ? "cards" : "folders");
     if (pending.filePath) setCollapsedSections({});
     setExpandedDirs(previous => expandPath(previous, pending.path));
   }, [pending]);
@@ -719,6 +703,15 @@ function SidebarComponent({
   }, []);
 
   const toggleDir = (path: string) => {
+    if (filterQuery || treeView) {
+      const update = filterQuery ? setFilterCollapsed : setExpandedDirs;
+      update(previous => {
+        const next = new Set(previous);
+        if (!next.delete(path)) next.add(path);
+        return next;
+      });
+      return;
+    }
     const existingTimer = collapseTimersRef.current.get(path);
     if (existingTimer) window.clearTimeout(existingTimer);
 
@@ -887,100 +880,6 @@ function SidebarComponent({
     { mode: "type-desc", label: "File extension (Z to A)" },
   ];
 
-  const renderFileTree = (entries: FileEntry[], depth: number = 0) => {
-    return entries.map((entry) => {
-      const isExpanded = effectiveExpanded.has(entry.path);
-      const isActive = entry.path === activeFilePath;
-      const isDragOver = entry.path === dragOverPath;
-      const isDragging = entry.path === draggingPath;
-      const isRenaming = entry.path === renamingPath;
-      const childCount = entry.isDirectory && entry.children ? countChildren(entry.children) : 0;
-
-      return (
-        <React.Fragment key={entry.path}>
-          <button
-            className={cx(
-              fileTreeItemBaseClass,
-              isActive && fileTreeItemActiveClass,
-              isDragOver && fileTreeItemDragOverClass,
-              isDragging && fileTreeItemDraggingClass,
-            )}
-            onClick={() => {
-              if (entry.isDirectory) {
-                toggleDir(entry.path);
-              } else if (
-                entry.extension === ".md" ||
-                entry.extension === ".canvas" ||
-                entry.path.toLowerCase().endsWith(".pdf")
-              ) {
-                onFileSelect(entry.path);
-              }
-            }}
-            onContextMenu={(e) =>
-              handleContextMenu(e, entry.path, entry.isDirectory)
-            }
-            draggable={true}
-            onDragStart={(e) => handleDragStart(e, entry.path)}
-            onDragEnd={handleDragEnd}
-            onDragOver={(e) => {
-              const targetPath = entry.isDirectory ? entry.path : (entry.path.split('/').slice(0, -1).join('/'));
-              handleDragOver(e, targetPath);
-            }}
-            onDragLeave={handleDragLeave}
-            onDrop={(e) => {
-              const targetPath = entry.isDirectory ? entry.path : (entry.path.split('/').slice(0, -1).join('/'));
-              handleDrop(e, targetPath);
-            }}
-          >
-            {entry.isDirectory && (
-              <span className={cx(chevronClass, isExpanded && "open rotate-90")}>
-                <ChevronRight size={16} strokeWidth={2.25} />
-              </span>
-            )}
-
-            {isRenaming ? (
-              <form onSubmit={handleRenameSubmit} style={{ flex: 1 }}>
-                <input
-                  className={renameInputClass}
-                  value={renameValue}
-                  onChange={(e) => setRenameValue(e.target.value)}
-                  onBlur={handleRenameSubmit}
-                  autoFocus
-                  onClick={(e) => e.stopPropagation()}
-                />
-              </form>
-            ) : (
-              <span className={fileNameClass}>
-                {entry.isDirectory ? entry.name : getNoteName(entry.name)}
-              </span>
-            )}
-            {entry.isDirectory && childCount > 0 && !isRenaming && (
-              <span className={folderCountClass}>{childCount}</span>
-            )}
-          </button>
-
-          {entry.isDirectory && entry.children && (isExpanded || collapsingDirs.has(entry.path)) && (
-            <div className={cx(treeChildrenWrapperClass, "motion-tree-children", isExpanded && "open is-open grid-rows-[1fr]")}>
-              <div className={treeChildrenClass}>
-                {entry.children.length > 0 ? (
-                  renderFileTree(sortEntries(entry.children, sortMode), depth + 1)
-                ) : (
-                  <div className={emptyFolderHintClass}>Empty</div>
-                )}
-              </div>
-            </div>
-          )}
-        </React.Fragment>
-      );
-    });
-  };
-
-  const getStarredParentPath = (path: string) => {
-    const idx = path.lastIndexOf("/");
-    if (idx <= 0) return "Vault root";
-    return path.slice(0, idx);
-  };
-
   const notesList = useMemo(() => {
     if (!notesNeeded) return [];
     const allFiles: FileEntry[] = [];
@@ -1127,24 +1026,6 @@ function SidebarComponent({
     };
   }, [explorerOpen, notesList, invalidation]);
 
-  const countDescendantNotes = (entry: FileEntry): number => {
-    if (!entry.isDirectory) return 0;
-    let count = 0;
-    const walk = (children: FileEntry[]) => {
-      for (const child of children) {
-        if (child.isDirectory) {
-          if (child.children) walk(child.children);
-        } else {
-          if (showAllFileTypes || child.extension === ".md" || child.extension === ".canvas" || child.path.toLowerCase().endsWith(".pdf")) {
-            count++;
-          }
-        }
-      }
-    };
-    if (entry.children) walk(entry.children);
-    return count;
-  };
-
   const renderFoldersOnlyTree = (entries: FileEntry[], depth: number = 0) => {
     const dirs = entries.filter((e) => e.isDirectory);
     return dirs.map((entry) => {
@@ -1156,7 +1037,7 @@ function SidebarComponent({
       const isExpanded = effectiveExpanded.has(entry.path);
       const isSelected = selectedFolder === entry.path;
       const isDragOver = dragOverPath === entry.path;
-      const noteCount = countDescendantNotes(entry);
+      const noteCount = counts.get(entry.path) ?? 0;
       const isRenaming = entry.path === renamingPath;
 
       return (
@@ -1190,7 +1071,7 @@ function SidebarComponent({
               } else {
                 keyboardNavigation.current = e.detail === 0;
                 setCurrentFolder(entry.path);
-                setShowingNotes(true);
+                chooseView("cards");
               }
             }}
             onDoubleClick={(e) => {
@@ -1263,7 +1144,7 @@ function SidebarComponent({
           {(isExpanded || collapsingDirs.has(entry.path)) && childDirs.length > 0 && (
             <div className={cx("motion-tree-children", isExpanded && "is-open")}>
               <div className="file-tree-children">
-                {renderFoldersOnlyTree(sortEntries(entry.children || [], sortMode), depth + 1)}
+                {renderFoldersOnlyTree(childDirs, depth + 1)}
               </div>
             </div>
           )}
@@ -1310,9 +1191,99 @@ function SidebarComponent({
     });
   };
 
+  const groupList = explorerOpen && !inNotesView && groups.length > 0 && (
+    <div className="sidebar-section">
+      <button
+        className={sectionHeaderClass}
+        onClick={() => setShowGroups(!showGroups)}
+      >
+        <span className={sectionChevronClass}>
+          {showGroups ? (
+            <ChevronDown size={14} />
+          ) : (
+            <ChevronRight size={14} />
+          )}
+        </span>
+        <span>Groups</span>
+        <span className={sectionCountClass}>{groups.length}</span>
+      </button>
+      {showGroups && (
+        <div className="flex flex-col gap-0.5 mt-1">
+          {groups.map((group) => (
+            <div
+              key={group.id}
+              className={cx(
+                "nn-folder-item",
+                activeGroupId === group.id && "active"
+              )}
+            >
+              <button
+                className="flex-1 bg-transparent border-0 p-0 m-0 text-left cursor-pointer text-current flex items-center min-w-0"
+                onClick={() => onRestoreGroup(group.id)}
+                onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
+              >
+                <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{group.name}</span>
+                {group.auto_save_enabled && (
+                  <span className={groupAutoBadgeClass}>
+                    auto
+                  </span>
+                )}
+              </button>
+              <button
+                className="p-1 hover:bg-[var(--bg-hover)] rounded border-0 bg-transparent text-[var(--text-muted)]"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleGroupContextMenu(e, group.id);
+                }}
+              >
+                <MoreVertical size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   // App owns the draggable frame. Keep folder state and its heading together.
   const [headingHost, setHeadingHost] = useState<HTMLSpanElement | null>(null);
   useLayoutEffect(() => { setHeadingHost(headingRef?.current ?? null); }, [headingRef]);
+  const activeParent = parentFolder(activeFilePath ?? "");
+  const destination = selectedFolder && (treeView || selectedFolder !== "starred") ? selectedFolder : "";
+  // A filtered-out folder is still a valid target. Recheck the underlying
+  // tree on refresh, without walking it on each keystroke or while hidden.
+  const unfilteredCounts = filterQuery ? null : counts;
+  useLayoutEffect(() => {
+    if (!explorerOpen || !treeView || !destination || pending) return;
+    const exists = (path: string) => unfilteredCounts
+      ? unfilteredCounts.has(path)
+      : findNodeByPath(fileTree, path)?.isDirectory;
+    if (!exists(destination)) {
+      setCurrentFolder(activeParent && exists(activeParent) ? activeParent : "");
+    }
+  }, [explorerOpen, treeView, destination, pending, unfilteredCounts, fileTree, activeParent]);
+
+  const switchLabel = treeView ? "Show note cards" : "Show file tree";
+  const ViewIcon = treeView ? LayoutList : ListTree;
+  const scrollAfterSwitch = useRef(false);
+  const switchView = () => {
+    chooseView(treeView ? "cards" : "tree");
+    updateFilter("");
+    setCollapsedSections({});
+    const folder = activeFilePath ? activeParent : destination;
+    setCurrentFolder(folder);
+    setExpandedDirs(previous => expandPath(previous, folder));
+    scrollAfterSwitch.current = true;
+  };
+  useLayoutEffect(() => {
+    if (!scrollAfterSwitch.current) return;
+    scrollAfterSwitch.current = false;
+    const list = listRef.current;
+    const note = list?.querySelector<HTMLElement>('[aria-selected="true"], .nn-note-card.active');
+    const target = note ?? list?.querySelector<HTMLElement>("[data-destination]");
+    target?.scrollIntoView?.({ block: "nearest" });
+  }, [treeView]);
+
   const folderLabel = inNotesView && selectedFolder ? selectedFolder : null;
   const sortLabel =
     sortOptions.find((option) => option.mode === sortMode)?.label ||
@@ -1330,13 +1301,26 @@ function SidebarComponent({
               onPointerDown={event => event.stopPropagation()}
               onClick={event => {
                 keyboardNavigation.current = event.detail === 0;
-                setShowingNotes(false);
+                chooseView("folders");
               }}
             >
               <ChevronLeft size={17} strokeWidth={1.7} />
             </button>
           )}
           <span title={folderLabel ?? undefined}>{folderLabel?.split("/").pop() || "Library"}</span>
+          {treeView && destination !== activeParent && (
+            <button type="button" className="library-destination"
+              aria-label={`Creating in ${destination || "Vault root"}. Reset to active folder`}
+              title={`Create in ${destination || "Vault root"} · Reset to active folder`}
+              onPointerDown={event => event.stopPropagation()}
+              onClick={() => setCurrentFolder(activeParent)}>
+              → {destination || "Vault root"}
+            </button>
+          )}
+          <button type="button" className="library-view-switch" aria-label={switchLabel} title={switchLabel}
+            onPointerDown={event => event.stopPropagation()} onClick={switchView}>
+            <ViewIcon size={16} strokeWidth={1.7} />
+          </button>
         </span>,
         headingHost,
       )}
@@ -1362,15 +1346,27 @@ function SidebarComponent({
                 type="search"
                 className={sidebarFilterInputClass}
                 placeholder="Search notes..."
-                value={filterQuery}
-                onChange={(e) => setQuery(e.target.value)}
+                value={pending ? "" : query}
+                onChange={event => updateFilter(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key !== "Escape") return;
+                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+                    event.stopPropagation();
+                    return;
+                  }
+                  if (!query) return;
+                  event.stopPropagation();
+                  event.preventDefault();
+                  updateFilter("");
+                }}
                 aria-label="Quick search"
               />
-              {filterQuery && (
+              {query && (
                 <button
                   type="button"
                   className={sidebarFilterClearClass}
-                  onClick={() => setQuery("")}
+                  onClick={() => updateFilter("")}
+                  aria-label="Clear"
                   title="Clear"
                 >
                   <X size={14} />
@@ -1379,7 +1375,12 @@ function SidebarComponent({
             </div>
 
             {/* Top Vault Selector Toolbar */}
-            <div className={sidebarHeaderClass}>
+            <div className={sidebarHeaderClass}
+              data-sidebar-folder-path={explorerOpen && treeView ? "" : undefined}
+              data-drop={treeView && dragOverPath === "" || undefined}
+              onDragOver={treeView ? event => handleDragOver(event, "") : undefined}
+              onDragLeave={treeView ? handleDragLeave : undefined}
+              onDrop={treeView ? event => handleDrop(event, "") : undefined}>
               {vaultPath && (
                 <div className="relative flex items-center min-w-0 flex-1 mr-1">
                   <button
@@ -1441,8 +1442,8 @@ function SidebarComponent({
                 <button
                   type="button"
                   className={sidebarBtnClass}
-                  onClick={() => onNewNote(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
-                  title="New note"
+                  onClick={() => onNewNote(destination)}
+                  title={treeView ? `New note · ${destination || "Vault root"}` : "New note"}
                   aria-label="New note"
                 >
                   <Plus size={15} />
@@ -1450,8 +1451,8 @@ function SidebarComponent({
                 <button
                   type="button"
                   className={sidebarBtnClass}
-                  onClick={() => onNewFolder(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
-                  title="New folder"
+                  onClick={() => onNewFolder(destination)}
+                  title={treeView ? `New folder · ${destination || "Vault root"}` : "New folder"}
                   aria-label="New folder"
                 >
                   <Folder size={15} />
@@ -1460,9 +1461,9 @@ function SidebarComponent({
                   <button
                     type="button"
                     className={sidebarBtnClass}
-                    title="Import Markdown, Canvas, or PDF files from your computer"
+                    title={treeView ? `Import Markdown, Canvas, or PDF files from your computer · ${destination || "Vault root"}` : "Import Markdown, Canvas, or PDF files from your computer"}
                     aria-label="Upload files"
-                    onClick={() => onUploadFiles(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
+                    onClick={() => onUploadFiles(destination)}
                   >
                     <Upload size={17} aria-hidden="true" />
                   </button>
@@ -1512,6 +1513,16 @@ function SidebarComponent({
                     </button>
                   ))}
                   <div className="mx-2 my-1 h-px bg-[var(--border-subtle)]" />
+                  {treeView && (
+                    <button type="button" role="menuitem" className={sidebarSortMenuItemClass}
+                      onClick={() => {
+                        setCurrentFolder("");
+                        setShowSortMenu(false);
+                        sortButtonRef.current?.focus();
+                      }}>
+                      <Home size={14} className="mr-2" />Create in vault root
+                    </button>
+                  )}
                   {activeFilePath && !activeFilePath.startsWith("__") && onRevealCurrentNote && (
                     <button
                       type="button"
@@ -1533,10 +1544,38 @@ function SidebarComponent({
               )}
             </div>
 
-            {/* Apple Notes Content Wrapper */}
             <div className="nn-explorer-container flex-1">
-              {/* Left column: Folders, Groups */}
-              {!keepRows ? null : !inNotesView ? (
+              {!keepRows ? null : treeView ? (
+                <div ref={listRef} onScroll={rememberScroll} className="library-tree-pane"
+                  onDragOver={event => handleDragOver(event, "")}
+                  onDragLeave={handleDragLeave} onDrop={event => handleDrop(event, "")}>
+                  <LibraryTree
+                    entries={processedTree} counts={counts} expanded={effectiveExpanded} starredNotes={starredNotes}
+                    activePath={activeFilePath} destination={destination} dragging={draggingPath} dropTarget={dragOverPath}
+                    onToggle={path => { setCurrentFolder(path); toggleDir(path); }}
+                    onOpen={path => { setCurrentFolder(parentFolder(path)); onFileSelect(path); }}
+                    onContext={handleContextMenu} onDragStart={handleDragStart} onDragEnd={handleDragEnd}
+                    onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
+                    renamePath={renamingPath}
+                    renameForm={renamingPath && (
+                      <form onSubmit={handleRenameSubmit}>
+                        <input className={renameInputClass} aria-label="Rename" autoFocus
+                          value={renameValue} onChange={event => setRenameValue(event.target.value)}
+                          onBlur={handleRenameSubmit}
+                          onKeyDown={event => {
+                            if (event.key === "Escape") { event.stopPropagation(); setRenamingPath(null); }
+                          }} />
+                      </form>
+                    )}
+                  />
+                  {!processedTree.length && (
+                    <div className="p-4 text-center text-xs text-[var(--text-muted)]">
+                      {filterQuery ? "No matches" : "No notes here"}
+                    </div>
+                  )}
+                  {groupList}
+                </div>
+              ) : !inNotesView ? (
                 <div
                   ref={listRef}
                   onScroll={rememberScroll}
@@ -1555,7 +1594,7 @@ function SidebarComponent({
                     onClick={event => {
                       keyboardNavigation.current = event.detail === 0;
                       setCurrentFolder("");
-                      setShowingNotes(true);
+                      chooseView("cards");
                     }}
                     onDragOver={(e) => handleDragOver(e, "")}
                     onDragLeave={handleDragLeave}
@@ -1581,60 +1620,7 @@ function SidebarComponent({
 
                   <div className="mx-2 my-2 h-px bg-[var(--border-subtle)]" />
 
-                  {/* Groups list */}
-                  {groups.length > 0 && (
-                    <div className="sidebar-section">
-                      <button
-                        className={sectionHeaderClass}
-                        onClick={() => setShowGroups(!showGroups)}
-                      >
-                        <span className={sectionChevronClass}>
-                          {showGroups ? (
-                            <ChevronDown size={14} />
-                          ) : (
-                            <ChevronRight size={14} />
-                          )}
-                        </span>
-                        <span>Groups</span>
-                        <span className={sectionCountClass}>{groups.length}</span>
-                      </button>
-                      {showGroups && (
-                        <div className="flex flex-col gap-0.5 mt-1">
-                          {groups.map((group) => (
-                            <div
-                              key={group.id}
-                              className={cx(
-                                "nn-folder-item",
-                                activeGroupId === group.id && "active"
-                              )}
-                            >
-                              <button
-                                className="flex-1 bg-transparent border-0 p-0 m-0 text-left cursor-pointer text-current flex items-center min-w-0"
-                                onClick={() => onRestoreGroup(group.id)}
-                                onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
-                              >
-                                <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{group.name}</span>
-                                {group.auto_save_enabled && (
-                                  <span className={groupAutoBadgeClass}>
-                                    auto
-                                  </span>
-                                )}
-                              </button>
-                              <button
-                                className="p-1 hover:bg-[var(--bg-hover)] rounded border-0 bg-transparent text-[var(--text-muted)]"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleGroupContextMenu(e, group.id);
-                                }}
-                              >
-                                <MoreVertical size={14} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {groupList}
                 </div>
               ) : (
                 /* Right column: Notes cards */

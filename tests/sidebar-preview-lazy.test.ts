@@ -29,6 +29,7 @@ describe("Sidebar lazy note previews", () => {
     document.body.append(host);
     const root = createRoot(host);
     try {
+      localStorage.setItem("openonyx.studio.library-view", JSON.stringify("cards"));
       await act(async () => {
         root.render(
           React.createElement(Sidebar, {
@@ -84,6 +85,7 @@ describe("Sidebar lazy note previews", () => {
       });
       expect(readSpy).toHaveBeenCalledTimes(2);
     } finally {
+      localStorage.removeItem("openonyx.studio.library-view");
       readSpy.mockRestore();
       act(() => root.unmount());
       host.remove();

@@ -3555,7 +3555,8 @@ export default function App() {
         let activeFolder = "";
         if (parentPath) {
           activeFolder = parentPath.endsWith("/") ? parentPath : `${parentPath}/`;
-        } else {
+        } else if (parentPath === undefined) {
+          // Library passes "" for an explicit vault-root destination.
           activeFolder =
             settings.defaultNoteLocation === "same-folder" &&
             activeTab?.path &&

@@ -103,6 +103,8 @@ let props: Props;
 
 beforeEach(() => {
   localStorage.clear();
+  // Begin in the explicit folder picker for the two-stage Cards explorer.
+  localStorage.setItem("openonyx.studio.library-view", JSON.stringify("folders"));
   fixture.restored = true;
   fixture.scan.mockReset().mockImplementation(async () => fixture.tree);
   fixture.tree = [folder("Projects", [note("Projects/Plan.md")])];
@@ -339,6 +341,50 @@ async function mountApp() {
   localStorage.setItem("openonyx.studio.dock", JSON.stringify(["library", "search", "bookmarks", "home"]));
   await act(async () => root.render(React.createElement(App)));
 }
+
+it("opens the default tree without previews and clears search before closing Library", async () => {
+  localStorage.removeItem("openonyx.studio.library-view");
+  localStorage.setItem("openonyx.studio.library-pinned", "true");
+  fixture.tree = [...fixture.tree, note("Readme.md")];
+  await mountApp();
+  expect(find('[role="tree"][aria-label="Library"]')).toBeTruthy();
+  expect(paths("note")).toEqual(["Readme.md"]);
+  const projects = '[data-sidebar-folder-path="Projects"]';
+  click(projects);
+  expect(paths("note")).toEqual(["Projects/Plan.md", "Readme.md"]);
+  const search = find('[aria-label="Quick search"]') as HTMLInputElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "Plan");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(paths("note")).toEqual(["Projects/Plan.md"]);
+  expect(host.querySelectorAll('.onyx-quick-search button[aria-label="Clear"]')).toHaveLength(1);
+  click(projects);
+  expect(paths("note")).toEqual([]);
+  const escape = (isComposing = false) => act(() => {
+    search.focus();
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing }));
+  });
+  escape(true);
+  expect(search.value).toBe("Plan");
+  expect(find('[role="tree"]')).toBeTruthy();
+  escape();
+  expect(search.value).toBe("");
+  expect(document.activeElement).toBe(search);
+  expect(paths("note")).toEqual(["Projects/Plan.md", "Readme.md"]);
+  expect(fixture.read).not.toHaveBeenCalled();
+  escape();
+  expect(find('[role="tree"]')).toBeNull();
+  expect(document.activeElement).toBe(dock("Library"));
+  await act(async () => dock("Library").click());
+  expect(paths("note")).toEqual(["Projects/Plan.md", "Readme.md"]);
+  await act(async () => dock("Library").click());
+  expect(find('[role="tree"]')).toBeNull();
+  await act(async () => {
+    for (const listener of fixture.watchers) listener([modified("Readme.md")]);
+  });
+  expect(fixture.read).not.toHaveBeenCalled();
+});
 
 it("only commits a manual Library width after a horizontal drag", async () => {
   localStorage.setItem("openonyx.studio.library-pinned", "true");

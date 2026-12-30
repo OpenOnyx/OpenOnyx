@@ -1,0 +1,79 @@
+/* Library provides a labelled Clear button in both views. */
+.onyx-quick-search input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+.studio-library-heading .library-view-switch { margin-left: auto; }
+.studio-library-heading > span { min-width: 0; }
+.studio-library-heading .library-destination {
+  display: block;
+  min-width: 0;
+  width: auto;
+  flex: 0 1 auto;
+  margin: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+}
+.library-tree-pane {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 10px 12px;
+}
+.library-tree-row {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px 0 29px;
+  gap: 7px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+.library-tree-row[aria-expanded] {
+  height: 34px;
+  padding-left: 8px;
+  font-weight: 600;
+}
+.library-tree-row > svg { flex: none; color: var(--studio-detail); }
+.library-tree-row > span, .library-tree-row > form {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-tree-row small {
+  font-size: 11px;
+  color: var(--studio-detail);
+  font-variant-numeric: tabular-nums;
+}
+.library-tree-children {
+  margin-left: 14px;
+  border-left: 1px solid var(--studio-edge);
+  padding-left: 3px;
+}
+.library-tree-row:hover { background: var(--bg-hover); }
+.library-tree-row[aria-selected="true"] {
+  color: var(--studio-accent);
+  background: color-mix(in srgb, var(--studio-accent) 10%, transparent);
+  font-weight: 600;
+}
+.library-tree-row:is([data-ancestor], [aria-selected="true"]) .library-tree-icon { color: var(--studio-accent); }
+.library-tree-row[data-dragging] { opacity: 0.5; }
+.library-tree-row:focus-visible, .library-tree-row[data-drop], .studio-library-toolbar[data-drop] {
+  outline: 2px solid var(--studio-accent) !important;
+  outline-offset: -2px;
+}
+@media (max-width: 980px) {
+  .library-tree-pane { padding-inline: 9px; }
+  .library-tree-row { height: 28px; }
+  .library-tree-row[aria-expanded] { height: 30px; }
+}
