@@ -135,7 +135,11 @@ afterEach(async () => {
 
 function render(changes: Partial<Props> = {}) {
   props = { ...props, ...changes };
-  act(() => root.render(React.createElement(Sidebar, props)));
+  const headingRef = React.createRef<HTMLSpanElement>();
+  act(() => root.render(React.createElement(React.Fragment, null,
+    React.createElement("span", { ref: headingRef }),
+    React.createElement(Sidebar, { ...props, headingRef }),
+  )));
 }
 const find = (selector: string) => host.querySelector<HTMLElement>(selector);
 const click = (selector: string) => act(() => find(selector)!.click());
@@ -213,7 +217,7 @@ it("keeps expansion, scroll position and folder navigation through closing and h
   expect(fixture.read).toHaveBeenCalledTimes(1);
   await act(async () => render({ isOpen: true }));
   expect(paths("note")).toEqual(["Top/Sub/New.md"]);
-  click(".nn-back-btn");
+  click('[aria-label="Back to folders"]');
   expect(paths("folder")).toEqual(["", "Top", "Top/Sub"]);
 });
 
@@ -255,7 +259,7 @@ it("does not lock navigation to a reveal whose target disappeared", () => {
     revealFolderRequest: { path: "Gone", filePath: "Gone/Missing.md", nonce: 1 },
     onRevealFolderHandled: handled,
   });
-  click(".nn-back-btn");
+  click('[aria-label="Back to folders"]');
   expect(paths("folder")).toEqual(["", "Projects"]);
   act(() => {
     for (let i = 0; next && i < 30; i++) {
@@ -336,6 +340,31 @@ async function mountApp() {
   await act(async () => root.render(React.createElement(App)));
 }
 
+it("only commits a manual Library width after a horizontal drag", async () => {
+  localStorage.setItem("openonyx.studio.library-pinned", "true");
+  await mountApp();
+  const panel = find(".left-sidebar-shell")!;
+  const handle = find(".left-sidebar-shell > .resizer")!;
+  const width = () => find(".studio-app")!.style.getPropertyValue("--sidebar-width");
+  const resize = (x?: number) => act(() => {
+    handle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 299 }));
+    if (x !== undefined) document.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: 90 }));
+    document.dispatchEvent(new MouseEvent("mouseup"));
+  });
+  Object.defineProperty(panel, "offsetWidth", { value: 286, configurable: true });
+  const responsive = width();
+  expect(responsive).toContain("var(");
+  resize();
+  expect(width()).toBe(responsive);
+  resize(299);
+  expect(width()).toBe(responsive);
+  resize(256);
+  expect(width()).toBe("243px");
+  Object.defineProperty(panel, "offsetWidth", { value: 243 });
+  resize();
+  expect(width()).toBe("243px");
+});
+
 it.each([false, true])("honors pinned=%s on automatic restoration", async pinned => {
   localStorage.setItem("openonyx.studio.library-pinned", JSON.stringify(pinned));
   await mountApp();
@@ -366,10 +395,14 @@ it("opens the Library on explicit selection and serves search and bookmarks with
   expect(fixture.select).toHaveBeenCalledWith("/fixture");
   expect(find(".left-sidebar-shell")?.getAttribute("aria-hidden")).toBe("false");
   expect(paths("folder")).toEqual(["", "Projects"]);
+  const coreTitle = () => find(".left-sidebar-shell[data-core-panel] .studio-panel-header")?.textContent;
+  expect(coreTitle()).toBe("Library");
   await act(async () => dock("Search").click());
+  expect(coreTitle()).toBe("Search");
   await vi.waitFor(() => expect(find("#search-tree")?.textContent).toBe("Projects"));
   expect(find(rootFolder)).toBeNull();
   act(() => dock("Bookmarks").click());
+  expect(coreTitle()).toBe("Bookmarks");
   expect(find('.left-sidebar-shell [title="Projects/Plan.md"]')?.textContent).toContain("Saved plan");
   expect(find(rootFolder)).toBeNull();
   act(() => dock("Home").click());

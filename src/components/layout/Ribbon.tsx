@@ -38,6 +38,7 @@ export interface StudioTool {
   disabled?: boolean;
 }
 interface RibbonProps {
+  workspaceRef?: React.RefObject<HTMLDivElement | null>;
   onToggleExplorer?: () => void;
   onHome?: () => void;
   extraTools?: StudioTool[];
@@ -96,7 +97,7 @@ function RibbonComponent(props: RibbonProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [customizing, setCustomizing] = useState(false);
-  const [width, setWidth] = useState(window.innerWidth);
+  const [bounds, setBounds] = useState({ width: window.innerWidth, left: 0, right: window.innerWidth });
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -105,10 +106,23 @@ function RibbonComponent(props: RibbonProps) {
     writeStudioPreference("dock", pins);
   }, [pins]);
   useEffect(() => {
-    const resize = () => setWidth(window.innerWidth);
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
+    // The portaled dock follows the space between both pinned panels.
+    const workspace = props.workspaceRef?.current;
+    const resize = () => {
+      const width = document.documentElement.clientWidth || window.innerWidth;
+      const span = workspace?.offsetWidth ?? 0;
+      const left = workspace && span ? workspace.offsetLeft : 0;
+      const right = span ? left + span : width;
+      setBounds(previous => previous.width === width && previous.left === left && previous.right === right
+        ? previous : { width, left, right });
+    };
+    resize();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(resize);
+    if (workspace) observer.observe(workspace);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, [props.workspaceRef]);
   useEffect(() => {
     if (!open) return;
     search.current?.focus();
@@ -203,7 +217,20 @@ function RibbonComponent(props: RibbonProps) {
   const pinned = pins
     .map((id) => tools.find((t) => t.id === id))
     .filter((t): t is StudioTool => !!t);
-  const visible = fitDockTools(pinned, Math.min(width - 24, 960));
+  // At compact sizes CSS stacks the status row below the dock. Otherwise
+  // reserve its maximum width and inset, even when the Library is very wide.
+  const compact = bounds.width <= 1050;
+  const statusLeft = compact ? bounds.width : bounds.width * 0.73 - 22;
+  const safeRight = Math.min(bounds.right, statusLeft);
+  const stackStatus = !compact && safeRight - bounds.left < 62 + 24;
+  const right = stackStatus ? bounds.right : safeRight;
+  const available = right - bounds.left;
+  const visible = fitDockTools(pinned, Math.min(available - 24, 960));
+  const halfWidth = (visible.length + 1) * 24 + 7;
+  const center = compact || stackStatus
+    ? bounds.left + available / 2
+    : Math.max(bounds.left + 12 + halfWidth,
+        Math.min(bounds.width / 2, right - 12 - halfWidth));
   const visibleIds = new Set(visible.map(tool => tool.id));
   const listedTools = tools.filter(tool => customizing || !visibleIds.has(tool.id));
   const togglePin = (id: string) =>
@@ -224,7 +251,12 @@ function RibbonComponent(props: RibbonProps) {
   // The workspace clips its children and creates a stacking context below the
   // status bar. Mount the viewport dock outside it so the footer cannot cover it.
   return createPortal(
-    <div ref={root} className="studio-dock" aria-label="Workspace tools">
+    <div
+      ref={root}
+      className="studio-dock"
+      aria-label="Workspace tools"
+      style={{ left: center, bottom: stackStatus ? 50 : undefined }}
+    >
       <div className="studio-dock-items" role="toolbar" aria-label="Dock">
         {visible.map((tool) => (
           <button

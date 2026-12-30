@@ -40,8 +40,8 @@ describe("automatic note outline", () => {
   });
 });
 
-function DraggableFixture() {
-  const panel = useFloatingPanel("fixture", "left");
+function DraggableFixture({ id = "fixture" }: { id?: string }) {
+  const panel = useFloatingPanel(id, "left");
   return React.createElement("div", { ref: panel.attach, className: "is-floating", style: { position: "fixed", left: panel.geometry.x, top: panel.geometry.y, width: panel.geometry.width, height: panel.geometry.height } },
     React.createElement("div", { className: "header", onPointerDown: panel.start }, "Move"),
     React.createElement("div", { className: "resize", onPointerDown: (event: React.PointerEvent<HTMLElement>) => panel.start(event, "se") }, "Resize"));
@@ -184,5 +184,27 @@ it("restores the latest headings and reading position when the outline fits agai
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
+  }
+});
+
+it("keeps a restored floating Library above the dock across compact and wide layouts", () => {
+  const original = window.innerWidth;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const preference = "openonyx.studio.panel.library";
+  try {
+    localStorage.setItem(preference, JSON.stringify({ x: 20, y: 900, width: 340, height: 370 }));
+    Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+    act(() => root.render(React.createElement(DraggableFixture, { id: "library" })));
+    const panel = container.querySelector<HTMLElement>(".is-floating")!;
+    const bottom = () => parseFloat(panel.style.top) + parseFloat(panel.style.height);
+    expect(bottom()).toBe(window.innerHeight - 78);
+    Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(bottom()).toBe(window.innerHeight - 106);
+  } finally {
+    act(() => root.unmount());
+    Object.defineProperty(window, "innerWidth", { value: original, configurable: true });
+    localStorage.removeItem(preference);
   }
 });

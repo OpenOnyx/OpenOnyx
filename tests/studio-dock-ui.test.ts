@@ -143,3 +143,54 @@ it('shows unpinned and width-hidden tools in More while keeping customization se
   expect(button('Move Search left')).toBeDefined();
   expect(button('Reset dock to defaults')).toBeDefined();
 });
+
+it('centers in the available column and restores overflow without changing pins', () => {
+  const workspace = document.createElement('div');
+  const original = window.innerWidth;
+  let measure!: () => void;
+  const disconnect = vi.fn();
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { measure = callback; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  const setColumn = (viewport: number, left: number, right: number) => {
+    Object.defineProperty(window, 'innerWidth', { value: viewport, configurable: true });
+    Object.defineProperties(workspace, {
+      offsetLeft: { value: left, configurable: true },
+      offsetWidth: { value: right - left, configurable: true },
+    });
+    act(() => measure());
+  };
+  try {
+    act(() => root.render(React.createElement(Ribbon, {
+      ...defaults, workspaceRef: { current: workspace },
+    })));
+    const dock = document.querySelector<HTMLElement>('.studio-dock')!;
+    const buttons = () => [...dock.querySelectorAll('.studio-dock-button')].map(item => item.getAttribute('aria-label'));
+    // A zero-width host before layout must not lose tools.
+    expect(buttons()).toHaveLength(6);
+    setColumn(800, 233, 576);
+    expect(dock.style.left).toBe('404.5px');
+    expect(buttons()).toHaveLength(6);
+    setColumn(800, 280, 500);
+    expect(buttons()).toEqual(['Library', 'Search', 'More tools']);
+    setColumn(1440, 302, 1140);
+    expect(dock.style.left).toBe('720px');
+    expect(buttons()).toHaveLength(6);
+    setColumn(1440, 302, 800);
+    expect(parseFloat(dock.style.left) + 151).toBeLessThan(800);
+    setColumn(1440, 828, 1440);
+    const half = buttons().length * 24 + 7;
+    expect(parseFloat(dock.style.left) - half).toBeGreaterThan(828);
+    expect(parseFloat(dock.style.left) + half).toBeLessThan(1440 * 0.73 - 22);
+    setColumn(1100, 780, 1100);
+    expect(dock.style.bottom).toBe('50px');
+    expect(readStudioPreference('dock', [])).toEqual(['library', 'search', 'graph', 'canvas', 'ai']);
+    act(() => root.render(null));
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { value: original, configurable: true });
+    vi.unstubAllGlobals();
+  }
+});

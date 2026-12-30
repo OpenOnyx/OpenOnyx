@@ -13,9 +13,9 @@ it('keeps the dock over a scrolling, softly fading document instead of a reserve
   expect(css).toMatch(/\.studio-app \.cm-content,\s*\.studio-app \.markdown-preview\s*\{[^}]*padding-bottom:\s*max\(/s);
 });
 
-it('uses one editor-colored surface across the tab strip', () => {
+it('uses a themed strip and keeps an editor-colored fallback', () => {
   const css = readFileSync('src/styles/studio.css', 'utf8');
-  expect(css).toMatch(/\.studio-app \.titlebar\s*\{[^}]*background:\s*var\(--bg-primary\)\s*!important/s);
+  expect(css).toMatch(/\.studio-app \.titlebar\s*\{[^}]*background:\s*var\(--studio-strip, var\(--bg-primary\)\)\s*!important/s);
 });
 
 it('keeps the gradient without blurring the document in the Tauri webview', () => {

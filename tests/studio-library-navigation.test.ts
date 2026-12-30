@@ -20,6 +20,9 @@ const fileTree = [entry("Engineers", "Engineers", true, [
 it("reveals the active note inside its folder and keeps Library actions discoverable", async () => {
   const container = document.createElement("div");
   document.body.append(container);
+  const dragHeading = vi.fn();
+  const heading = document.createElement("span");
+  document.body.append(heading);
   const root = createRoot(container);
   const reveal = vi.fn();
   const upload = vi.fn();
@@ -33,7 +36,7 @@ it("reveals the active note inside its folder and keeps Library actions discover
   window.cancelAnimationFrame = vi.fn();
   HTMLElement.prototype.scrollIntoView = scrolled;
   const props = {
-    visible: true,
+    headingRef: { current: heading }, onHeadingPointerDown: dragHeading, visible: true,
     fileTree,
     activeFilePath: notePath,
     starredNotes: [],
@@ -45,18 +48,24 @@ it("reveals the active note inside its folder and keeps Library actions discover
   };
   try {
     await act(async () => root.render(React.createElement(Sidebar, props)));
+    expect(heading.textContent).toBe("Library");
+    expect(heading.querySelector("button")).toBeNull();
+    expect(container.querySelector('[aria-label="Reveal current note in Library"]')).toBeNull();
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Library options"]')!.click());
     const revealButton = container.querySelector<HTMLButtonElement>('[aria-label="Reveal current note in Library"]')!;
     expect(revealButton.title).toContain(notePath);
-    expect(revealButton.previousElementSibling?.getAttribute("aria-label")).toBe("New folder");
+    expect(revealButton.getAttribute("role")).toBe("menuitem");
     act(() => revealButton.click());
     expect(reveal).toHaveBeenCalledWith(notePath);
-    const uploadButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Upload files"))!;
+    const uploadButton = container.querySelector<HTMLButtonElement>('[aria-label="Upload files"]')!;
+    expect(uploadButton.previousElementSibling?.getAttribute("aria-label")).toBe("New folder");
+    expect(uploadButton.nextElementSibling?.getAttribute("aria-label")).toBe("Library options");
     act(() => uploadButton.click());
     expect(upload).toHaveBeenCalledWith("Engineers/Foundations");
     expect(container.querySelector('[aria-label="New note"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="New folder"]')).not.toBeNull();
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Library options"]')!.click());
-    expect(container.querySelector('[role="menuitem"]')?.textContent).toBe("Refresh Library");
+    expect(Array.from(container.querySelectorAll('[role="menuitem"]'), item => item.textContent)).toContain("Refresh Library");
     expect(document.activeElement?.getAttribute("role")).toBe("menuitemradio");
     act(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
     expect(document.activeElement?.textContent).toContain("File name (Z to A)");
@@ -72,9 +81,31 @@ it("reveals the active note inside its folder and keeps Library actions discover
     act(() => frames.shift()?.(0));
     expect(scrolled).toHaveBeenCalled();
     expect(handled).toHaveBeenCalledTimes(1);
+    expect(heading.textContent).toBe("Foundations");
+    expect(heading.querySelector("span[title]")?.getAttribute("title")).toBe("Engineers/Foundations");
+    expect(card?.querySelector('button[aria-current="page"]')?.getAttribute("title")).toBe("Binary and Data Representation");
+    const back = () => heading.querySelector<HTMLButtonElement>('[aria-label="Back to folders"]')!;
+    expect(back().title).toBe("Back to folders");
+    expect(container.querySelector(".nn-compact-header")).toBeNull();
+    back().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(dragHeading).not.toHaveBeenCalled();
+    heading.querySelector("span[title]")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(dragHeading).toHaveBeenCalledTimes(1);
+    act(() => back().click());
+    expect(heading.textContent).toBe("Library");
+    expect(back()).toBeNull();
+    act(() => container.querySelector<HTMLButtonElement>('[data-sidebar-folder-path=""]')!.click());
+    expect(heading.textContent).toBe("Library");
+    expect(back().title).toBe("Back to folders");
+    expect(document.activeElement).toBe(back());
+    expect(container.querySelector(".onyx-quick-search button")).toBeNull();
+    act(() => back().click());
+    expect(container.querySelector(".nn-folders-pane")).not.toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('[data-sidebar-folder-path=""]'));
   } finally {
     act(() => root.unmount());
     container.remove();
+    heading.remove();
     window.requestAnimationFrame = oldFrame;
     window.cancelAnimationFrame = oldCancel;
     HTMLElement.prototype.scrollIntoView = oldScroll;
