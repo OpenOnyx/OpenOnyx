@@ -300,6 +300,7 @@ function releaseMarkdownEditor(view: MarkdownEditorBinding | null, editor: Obsid
 }
 
 interface EditorProps {
+  vaultGeneration?: number;
   tabs: Tab[];
   availableNotes?: { name: string; path: string }[];
   activeTabId: string;
@@ -4247,6 +4248,7 @@ Do not include analysis, reasoning, planning, explanations, labels, or commentar
 const EMPTY_COMMENTS: NoteComment[] = [];
 
 export const Editor = React.memo(function Editor({
+  vaultGeneration = 0,
   tabs,
   activeTabId,
   documentPath,
@@ -4586,7 +4588,19 @@ export const Editor = React.memo(function Editor({
     }
   }, []);
 
-  const [selectionRange, setSelectionRange] = useState<{ rect: DOMRect; text: string; from: number; to: number; surface?: "editor" | "preview" } | null>(null);
+  // A cached view or DOM range may survive a same-root reopen. Record its
+  // owner when selected, never when Ask later requests the selected text.
+  const generationRef = useRef(vaultGeneration);
+  const selectionOwners = useRef(new WeakMap<EditorView | Range, number>());
+  React.useLayoutEffect(() => {
+    const selected = window.getSelection();
+    if (selected?.rangeCount && !selected.isCollapsed) {
+      const range = selected.getRangeAt(0);
+      if (!selectionOwners.current.has(range)) selectionOwners.current.set(range, generationRef.current);
+    }
+    generationRef.current = vaultGeneration;
+  }, [vaultGeneration]);
+  const [selectionRange, setSelectionRange] = useState<{ generation: number; rect: DOMRect; text: string; from: number; to: number; surface?: "editor" | "preview" } | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
   useEffect(() => {
     const start = (event: PointerEvent) => { if (containerRef.current?.contains(event.target as Node)) setIsSelecting(true); };
@@ -4658,7 +4672,13 @@ export const Editor = React.memo(function Editor({
       if (!isFocusedRef.current) return;
       const view = viewRef.current;
       const selected = view?.state.selection.main;
-      const text = selected && !selected.empty ? view!.state.sliceDoc(selected.from, selected.to) : selectionRange?.text || "";
+      const generation = generationRef.current;
+      let text = "";
+      if (view && selected && !selected.empty) {
+        if (selectionOwners.current.get(view) === generation) text = view.state.sliceDoc(selected.from, selected.to);
+      } else if (selectionRange?.generation === generation) {
+        text = selectionRange.text;
+      }
       document.dispatchEvent(new CustomEvent("studio:selection-context", { detail: text.trim() ? { text, path: activePathRef.current || "" } : null }));
     };
     document.addEventListener("studio:capture-selection", capture);
@@ -4802,7 +4822,10 @@ export const Editor = React.memo(function Editor({
         to = resolved?.to ?? 0;
       }
 
+      const generation = selectionOwners.current.get(range) ?? generationRef.current;
+      selectionOwners.current.set(range, generation);
       setSelectionRange({
+        generation,
         rect,
         text: sel.toString(),
         from,
@@ -6014,16 +6037,18 @@ export const Editor = React.memo(function Editor({
         EditorView.updateListener.of((update) => {
           if (viewRef.current !== update.view || activePathRef.current !== activePath) return;
           if (update.selectionSet && isFocusedRef.current) {
+            const generation = generationRef.current;
+            selectionOwners.current.set(update.view, generation);
             const selected = update.state.selection.main;
             if (selected.empty) {
               if (selectionRangeRef.current || !update.startState.selection.main.empty) setSelectionRange(null);
             } else requestAnimationFrame(() => {
-              if (!viewRef.current || !isFocusedRef.current) return;
+              if (generationRef.current !== generation || viewRef.current !== update.view || !isFocusedRef.current) return;
               const current = viewRef.current.state.selection.main;
               if (current.empty) return;
               const start = viewRef.current.coordsAtPos(current.from);
               const end = viewRef.current.coordsAtPos(current.to);
-              if (start && end) setSelectionRange({ from: current.from, to: current.to, text: viewRef.current.state.sliceDoc(current.from, current.to), rect: new DOMRect(Math.min(start.left, end.left), start.top, Math.abs(end.right - start.left), end.bottom - start.top) });
+              if (start && end) setSelectionRange({ generation, from: current.from, to: current.to, text: viewRef.current.state.sliceDoc(current.from, current.to), rect: new DOMRect(Math.min(start.left, end.left), start.top, Math.abs(end.right - start.left), end.bottom - start.top) });
             });
           }
           if (update.selectionSet && activePathRef.current) {
@@ -7470,6 +7495,7 @@ export const Editor = React.memo(function Editor({
         if (sel && !sel.isCollapsed && sel.toString().trim() && tableEl.contains(sel.anchorNode)) {
           const range = sel.getRangeAt(0);
           setSelectionRange({
+            generation: selectionOwners.current.get(range) ?? generationRef.current,
             rect: range.getBoundingClientRect(),
             text: sel.toString(),
             from: 0,
@@ -7503,6 +7529,7 @@ export const Editor = React.memo(function Editor({
                 domSel.removeAllRanges();
                 domSel.addRange(wordRange);
                 setSelectionRange({
+                  generation: generationRef.current,
                   rect: wordRange.getBoundingClientRect(),
                   text: text.slice(start, end),
                   from: 0,
@@ -7513,6 +7540,7 @@ export const Editor = React.memo(function Editor({
               const cell = targetEl?.closest("td, th") as HTMLTableCellElement | null;
               if (cell) {
                 setSelectionRange({
+                  generation: generationRef.current,
                   rect: cell.getBoundingClientRect(),
                   text: cell.textContent?.trim() || "",
                   from: 0,
@@ -7524,6 +7552,7 @@ export const Editor = React.memo(function Editor({
             const cell = targetEl?.closest("td, th") as HTMLTableCellElement | null;
             if (cell) {
               setSelectionRange({
+                generation: generationRef.current,
                 rect: cell.getBoundingClientRect(),
                 text: cell.textContent?.trim() || "",
                 from: 0,

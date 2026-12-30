@@ -622,3 +622,42 @@ it("does not share a pending read across selections of the same vault", async ()
   await act(async () => { old.resolve("Obsolete"); });
   expect(find(".nn-card-snippet")?.textContent).toBe("Current");
 });
+
+it.each(["/second", "/fixture"])("discards Ask selection on a new lifetime of %s", async path => {
+  const embeddings = await import("../src/utils/embeddings");
+  const rag = await import("../src/utils/vault-rag");
+  const settings = await import("../src/utils/ai-settings");
+  const synthetic = { ...settings.loadSettings(), provider: "ollama" as const };
+  const search = vi.spyOn(embeddings, "searchByQuery").mockResolvedValue([]);
+  const answer = vi.spyOn(rag, "answerVaultQuestion").mockResolvedValue({ answer: "ok", citations: [] });
+  vi.spyOn(settings, "loadSettings").mockReturnValue(synthetic);
+  vi.spyOn(settings, "loadSettingsAsync").mockResolvedValue(synthetic);
+  vi.spyOn(rag, "rankVaultPassages").mockReturnValue([{ id: 1, path: "same.md", excerpt: "synthetic", title: "same", heading: null, startLine: 1, endLine: 1, score: 1 }]);
+  try {
+    await openFixture([note("same.md")]);
+    const open = async () => {
+      await act(async () => { document.dispatchEvent(new Event("studio:open-ask")); });
+      await act(async () => { await vi.dynamicImportSettled(); });
+    };
+    await open();
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent("studio:selection-context", { detail: { text: "private selection", path: "same.md" } }));
+    });
+    const input = find(".right-sidebar-shell textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "draft");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(find(".studio-selection-context")?.textContent).toContain("private selection");
+    click('.right-sidebar-shell [aria-label="Close panel"]');
+    await select(path, [note("same.md")]);
+    await open();
+    expect(input.value).toBe("draft");
+    expect.soft(find(".studio-selection-context")).toBeNull();
+    await act(async () => { input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect.soft(search.mock.calls.at(-1)?.[1]).toBe("draft");
+    expect(answer.mock.calls.at(-1)?.[0]).toBe("draft");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

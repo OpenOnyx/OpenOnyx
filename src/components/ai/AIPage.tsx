@@ -8,7 +8,8 @@ import { createSuggestionRefresh } from "../../utils/suggestion-refresh";
  *  2. Insights — clusters, missing links, unwritten insights, synthesis
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
+import { matchesSelection, nativeGeneration } from "../../utils/vault-transition";
 import { getAPI } from "../../utils/api";
 import { FileEntry, Theme } from "../../types";
 import {
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   loadStore,
+  getEmbeddingGeneration,
   findSimilar,
   applyHistoryWeighting,
   recordSuggestion,
@@ -85,12 +87,13 @@ async function mapWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
   mapper: (item: T) => Promise<R>,
+  current: () => boolean,
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let nextIndex = 0;
 
   const worker = async () => {
-    while (nextIndex < items.length) {
+    while (nextIndex < items.length && current()) {
       const index = nextIndex++;
       results[index] = await mapper(items[index]);
     }
@@ -288,6 +291,9 @@ const aiTypeBadgeClass = (type: EnrichedSuggestion["type"]) => {
 // ── Props ────────────────────────────────────────────────────────────────────
 
 interface AIPageProps {
+  visible?: boolean;
+  vaultGeneration?: number;
+  nativeVaultGeneration?: number;
   selectionContext?: { text: string; path: string } | null;
   onClearSelectionContext?: () => void;
   vaultPath: string | null;
@@ -304,6 +310,9 @@ type AITab = "ask" | "suggestions" | "insights";
 const AI_TABS: AITab[] = ["ask", "suggestions", "insights"];
 
 export function AIPage({
+  visible = true,
+  vaultGeneration,
+  nativeVaultGeneration,
   selectionContext,
   onClearSelectionContext,
   vaultPath,
@@ -376,7 +385,9 @@ export function AIPage({
   // be retrieved.
   useEffect(() => {
     const onContentChanged = (event: Event) => {
-      const detail = (event as CustomEvent<{ path?: string; content?: string }>).detail;
+      const detail = (event as CustomEvent<{ path?: string; content?: string; vaultGeneration?: number }>).detail;
+      const active = activeVault.current;
+      if (!active || detail?.vaultGeneration !== active.vaultGeneration) return;
       if (detail?.path && typeof detail.content === "string") {
         liveContentRef.current.set(detail.path, detail.content);
       }
@@ -416,34 +427,87 @@ export function AIPage({
   }, []);
 
   // ── Embedding store ────────────────────────────────
-  const [store, setStore] = useState<EmbeddingStore>(loadStore);
-  const indexedCount = store.entries.size;
+  // A retained panel can reopen on the same path. Give each activation its
+  // own identity so an earlier load cannot restart work after a rapid toggle.
+  const generation = useMemo(() => nativeVaultGeneration ?? nativeGeneration(api),
+    [api, nativeVaultGeneration, vaultPath, vaultGeneration]);
+  // A confirmed retry needs fresh request identities, even on the same path.
+  const [confirmation, setConfirmation] = useState(0);
+  const vault = useMemo(() => ({ vaultPath, vaultGeneration, generation, confirmation }),
+    [vaultPath, vaultGeneration, generation, confirmation]);
+  const activeVault = useRef<typeof vault | null>(vault);
+  const request = useMemo(() => visible ? { vault, activeNotePath } : null, [visible, vault, activeNotePath]);
+  const owner = useRef(request);
+  const [snapshot, setSnapshot] = useState<{
+    request: NonNullable<typeof request>;
+    store: EmbeddingStore;
+    current: () => boolean;
+  } | null>(null);
+  const store = snapshot?.request === request ? snapshot.store : null;
+  const indexedCount = store?.entries.size ?? 0;
 
-  const refreshEmbeddingStore = useCallback(() => {
-    const currentStore = loadStore();
-    setStore({ entries: new Map(currentStore.entries) });
-  }, []);
+  useLayoutEffect(() => {
+    owner.current = request;
+    if (!request) setSnapshot(null);
+    return () => { owner.current = null; };
+  }, [request]);
 
-  // Disk loading and background indexing mutate the shared store outside
-  // React. Mirror each completed update so counts and intelligence refresh.
   useEffect(() => {
-    const refresh = createSuggestionRefresh(refreshEmbeddingStore, 500, 1500);
-    const scheduleRefresh = () => refresh.schedule();
-
-    void loadStoreAsync().then(refreshEmbeddingStore);
+    if (!request || activeVault.current !== request.vault) return;
+    let cancelled = false;
+    let loading = true;
+    let revision = 0;
+    const ownsPanel = () => !cancelled && owner.current === request && activeVault.current === request.vault;
+    const publish = (source: EmbeddingStore) => {
+      const generation = getEmbeddingGeneration();
+      const version = ++revision;
+      const current = () => ownsPanel() && version === revision && generation === getEmbeddingGeneration();
+      setSnapshot({ request, store: { entries: new Map(source.entries) }, current });
+    };
+    const refresh = createSuggestionRefresh(() => {
+      if (ownsPanel()) publish(loadStore());
+    }, 500, 1500);
+    const scheduleRefresh = () => {
+      if (!loading && ownsPanel()) refresh.schedule();
+    };
+    // The parent resets the shared store in its vault-change effect. Start
+    // after that commit and fold any updates during loading into this copy.
+    const load = async () => {
+      await Promise.resolve();
+      if (!ownsPanel()) return;
+      const generation = getEmbeddingGeneration();
+      try {
+        const source = await loadStoreAsync();
+        if (ownsPanel() && generation === getEmbeddingGeneration()) publish(source);
+      } catch {
+        // Leave the subscription available for the next successful index update.
+      } finally {
+        loading = false;
+      }
+    };
+    void load();
+    window.addEventListener("openonyx:vault-changing", refresh.cancel);
     window.addEventListener(EMBEDDING_UPDATED_EVENT, scheduleRefresh);
     window.addEventListener("oo:embeddings-updated", scheduleRefresh);
     return () => {
+      cancelled = true;
       refresh.cancel();
+      window.removeEventListener("openonyx:vault-changing", refresh.cancel);
       window.removeEventListener(EMBEDDING_UPDATED_EVENT, scheduleRefresh);
       window.removeEventListener("oo:embeddings-updated", scheduleRefresh);
     };
-  }, [refreshEmbeddingStore]);
+  }, [request]);
 
-  // Refresh immediately when navigation changes as an extra consistency check.
-  useEffect(() => {
-    refreshEmbeddingStore();
-  }, [activeNotePath, refreshEmbeddingStore]);
+  // Suggestions and Insights can need the same files on a single refresh.
+  // Share only for the lifetime of that Insights read batch, never across notes.
+  const panelReads = useRef<Map<string, Promise<string>> | null>(null);
+  const readPanelNote = useCallback((path: string) => {
+    const batch = panelReads.current;
+    if (!batch) return api.readFile(path);
+    const read = batch.get(path) ?? api.readFile(path);
+    batch.set(path, read);
+    return read;
+  }, [api]);
 
   // ── Suggestion threshold (user-controlled) ────────
   const [suggestionThreshold, setSuggestionThreshold] = useState(() => {
@@ -464,33 +528,37 @@ export function AIPage({
   const [linkTypeSelector, setLinkTypeSelector] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!activeNotePath || indexedCount === 0) {
-      setSuggestions([]);
+    if (!activeNotePath || !store || !snapshot || indexedCount === 0) {
+      setSuggestions(previous => previous.length ? [] : previous);
       return;
     }
 
     let cancelled = false;
+    const current = () => !cancelled && snapshot.current();
     (async () => {
       try {
-        const currentStore = loadStore();
-        const raw = findSimilar(currentStore, activeNotePath, Math.max(0.35, suggestionThreshold), 25);
+        if (!current()) return;
+        const raw = findSimilar(store, activeNotePath, Math.max(0.35, suggestionThreshold), 25);
         const weighted = applyHistoryWeighting(activeNotePath, raw);
         const basic = weighted.map((s) => ({ ...s, title: getNoteName(s.path) }));
 
         // Load source + target contents for enrichment
         let sourceContent = "";
-        try { sourceContent = await api.readFile(activeNotePath); } catch { /* empty */ }
+        try { sourceContent = await readPanelNote(activeNotePath); } catch { /* empty */ }
 
+        if (!current()) return;
         const noteContents = new Map<string, string>();
         await Promise.all(
           basic.map(async (s) => {
+            if (!current()) return;
             try {
-              const content = await api.readFile(s.path);
-              noteContents.set(s.path, content);
+              const content = await readPanelNote(s.path);
+              if (current()) noteContents.set(s.path, content);
             } catch { /* skip */ }
           }),
         );
 
+        if (!current()) return;
         const enriched = enrichSuggestions(sourceContent, basic, noteContents);
         // Filter threshold and deduplicate titles
         const uniqueSuggestions = enriched
@@ -505,11 +573,11 @@ export function AIPage({
           )
           .slice(0, 20);
 
-        if (!cancelled) setSuggestions(uniqueSuggestions);
+        if (current()) setSuggestions(uniqueSuggestions);
       } catch { /* silent */ }
     })();
     return () => { cancelled = true; };
-  }, [activeNotePath, indexedCount, suggestionThreshold, api, store]);
+  }, [activeNotePath, indexedCount, suggestionThreshold, readPanelNote, store, snapshot]);
 
   const handleAcceptSuggestion = useCallback(
     async (targetPath: string, linkType: LinkType) => {
@@ -607,38 +675,97 @@ export function AIPage({
     ));
   }, []);
 
+  // The native selection can change before React receives the new path.
+  // Invalidate derived data even if no visible subscription is installed.
+  useLayoutEffect(() => {
+    const matches = () => matchesSelection(api, vault.vaultPath, vault.generation);
+    activeVault.current = matches() ? vault : null;
+    const confirm = () => {
+      if (matches()) setConfirmation(value => value + 1);
+    };
+    const clearVault = () => {
+      setSnapshot(null);
+      setSuggestions([]);
+      setClusters([]);
+      setMissingLinks([]);
+      setUnwrittenInsights([]);
+      setSelectedClusterIdx(null);
+      setLinkTypeSelector(null);
+      setExitingSuggestionPaths(new Set());
+      liveContentRef.current.clear();
+      setSynthesisResult(null);
+      setSynthesisError(null);
+      setSynthesisTargetKey(null);
+      setSynthesizingTargetKey(null);
+      setIsAsking(false);
+      setAskStatus(null);
+      setAskResult(null);
+      setAskError(null);
+      setRetrievedPassages([]);
+      setIsSourcesOpen(false);
+    };
+    const invalidate = () => {
+      activeVault.current = null;
+      clearVault();
+    };
+    clearVault();
+    window.addEventListener("openonyx:vault-changing", invalidate);
+    window.addEventListener("openonyx:vault-confirmed", confirm);
+    return () => {
+      activeVault.current = null;
+      window.removeEventListener("openonyx:vault-changing", invalidate);
+      window.removeEventListener("openonyx:vault-confirmed", confirm);
+    };
+  }, [api, vault]);
+
   // Compute clusters and insights lazily & asynchronously ONLY when on the Insights tab
-  useEffect(() => {
-    if (activeTab !== "insights" || indexedCount < 3) {
+  useLayoutEffect(() => {
+    if (store && indexedCount < 3) {
+      setClusters([]);
+      setMissingLinks([]);
+      setUnwrittenInsights([]);
+    }
+    if (!store || !snapshot || activeTab !== "insights" || indexedCount < 3) {
+      setIsCalculatingInsights(false);
       return;
     }
 
     let isSubscribed = true;
+    const current = () => isSubscribed && snapshot.current();
     const analysis = new SemanticAnalysisClient();
+    const batch = new Map<string, Promise<string>>();
+    panelReads.current = batch;
+    const endBatch = () => {
+      if (panelReads.current === batch) panelReads.current = null;
+      batch.clear();
+    };
     setIsCalculatingInsights(true);
 
     const timer = setTimeout(async () => {
       try {
-        const currentStore = loadStore();
-        const snapshot = insightSnapshot(currentStore);
-        const candidatePaths = snapshot.entries.map(([path]) => path);
+        if (!current()) return;
+        const sample = insightSnapshot(store);
+        const candidatePaths = sample.entries.map(([path]) => path);
         const contents = new Map<string, string>();
         await mapWithConcurrency(
           candidatePaths,
           24,
           async (path) => {
+            if (!current()) return;
             try {
-              const content = await api.readFile(path);
-              contents.set(path, content);
+              const content = await readPanelNote(path);
+              if (current()) contents.set(path, content);
             } catch { /* skip */ }
           },
+          current,
         );
-        if (!isSubscribed) return;
+        endBatch();
+        if (!current()) return;
         const signalLimit = Math.min(16, Math.max(8, Math.ceil(Math.log2(indexedCount + 1))));
         const result = await analysis.run<InsightResult>({
-          type: "insights", ...snapshot, contents: [...contents], signalLimit,
+          type: "insights", ...sample, contents: [...contents], signalLimit,
         });
-        if (!isSubscribed) return;
+        if (!current()) return;
         setClusters(result.clusters);
         setMissingLinks(result.missingLinks);
         const rawInsights = result.insights;
@@ -649,22 +776,26 @@ export function AIPage({
             return !dismissedInsights.has(key);
           })
           .slice(0, 3);
-        if (!isSubscribed) return;
+        if (!current()) return;
         setUnwrittenInsights(filtered);
       } catch { /* silent */ } finally {
-        if (isSubscribed) setIsCalculatingInsights(false);
+        endBatch();
+        if (current()) setIsCalculatingInsights(false);
       }
     }, 50);
 
     return () => {
       isSubscribed = false;
+      endBatch();
       analysis.dispose();
       clearTimeout(timer);
     };
-  }, [activeTab, indexedCount, api, dismissedInsights, store]);
+  }, [activeTab, indexedCount, readPanelNote, dismissedInsights, store, snapshot]);
 
+  // User-initiated work may finish while hidden, but only for its own vault.
   const handleSynthesizeCluster = useCallback(
     async (clusterMembers: string[], targetKey: string) => {
+      if (activeVault.current !== vault) return;
       setSynthesizingTargetKey(targetKey);
       setSynthesisTargetKey(targetKey);
       setSynthesisResult(null);
@@ -676,20 +807,23 @@ export function AIPage({
             return { title: getNoteName(path), content };
           }),
         );
+        if (activeVault.current !== vault) return;
         const result = await generateSynthesis(notes);
+        if (activeVault.current !== vault) return;
         if (result) {
           setSynthesisResult(result);
         } else {
           setSynthesisError("Select at least two notes before generating a synthesis.");
         }
       } catch (err) {
+        if (activeVault.current !== vault) return;
         const msg = err instanceof Error ? err.message : "Synthesis failed";
         setSynthesisError(msg);
       } finally {
-        setSynthesizingTargetKey(null);
+        if (activeVault.current === vault) setSynthesizingTargetKey(null);
       }
     },
-    [api],
+    [api, vault],
   );
 
   const handleSaveSynthesis = useCallback(async () => {
@@ -722,7 +856,8 @@ export function AIPage({
 
   const handleAskVault = useCallback(async () => {
     const question = selectionContext?.text ? `${askQuery.trim()}\n\nSelected text from ${selectionContext.path}:\n${selectionContext.text}` : askQuery.trim();
-    if (!question || isAsking) return;
+    const current = () => activeVault.current === vault;
+    if (!current() || !question || isAsking) return;
 
     setIsAsking(true);
     setAskError(null);
@@ -732,6 +867,7 @@ export function AIPage({
     setAskStatus("Searching indexed notes…");
     try {
       const currentStore = await loadStoreAsync();
+      if (!current()) return;
       const allPaths = [...new Set([
         ...collectMarkdownPaths(fileTree),
         ...currentStore.entries.keys(),
@@ -739,6 +875,7 @@ export function AIPage({
       const broadSummary = isBroadSummaryQuestion(question);
       const retrievalPlan = getVaultRetrievalPlan(allPaths.length, broadSummary);
       const semanticResults = await searchByQuery(currentStore, question, retrievalPlan.semanticLimit);
+      if (!current()) return;
       setAskStatus("Selecting the most relevant notes…");
       const semanticScores = new Map(semanticResults.map((result) => [result.path, result.similarity]));
       const queryWords = question.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
@@ -759,6 +896,7 @@ export function AIPage({
           // The live tree and semantic results still provide a useful fallback.
         }
       }
+      if (!current()) return;
       const semanticPaths = semanticResults.map((result) => result.path);
       const candidatePaths = broadSummary && allPaths.length > retrievalPlan.candidateLimit
         ? (() => {
@@ -783,6 +921,7 @@ export function AIPage({
 
       setAskStatus(`Reading ${candidatePaths.length} candidate notes…`);
       const documents = (await mapWithConcurrency(candidatePaths, 24, async (path) => {
+        if (!current()) return null;
         try {
           const liveContent = liveContentRef.current.get(path);
           return {
@@ -793,8 +932,9 @@ export function AIPage({
         } catch {
           return null;
         }
-      })).filter((document): document is { path: string; content: string; semanticScore: number } => document !== null);
+      }, current)).filter((document): document is { path: string; content: string; semanticScore: number } => document !== null);
 
+      if (!current()) return;
       setAskStatus("Ranking passages and checking evidence…");
       const passages = rankVaultPassages(
         question,
@@ -812,14 +952,19 @@ export function AIPage({
         return;
       }
       setAskStatus("Writing an answer with exact citations…");
-      setAskResult(await answerVaultQuestion(question, passages, setAskStatus));
+      const answer = await answerVaultQuestion(question, passages, status => {
+        if (current()) setAskStatus(status);
+      });
+      if (current()) setAskResult(answer);
     } catch (err) {
-      setAskError(err instanceof Error ? err.message : "Unable to search the vault.");
+      if (current()) setAskError(err instanceof Error ? err.message : "Unable to search the vault.");
     } finally {
-      setIsAsking(false);
-      setAskStatus(null);
+      if (current()) {
+        setIsAsking(false);
+        setAskStatus(null);
+      }
     }
-  }, [api, askQuery, fileTree, hasApiKey, isAsking, activeNotePath, selectionContext]);
+  }, [api, vault, askQuery, fileTree, hasApiKey, isAsking, activeNotePath, selectionContext]);
 
   const displayedSources = askResult
     ? (askResult.citations.length ? askResult.citations : retrievedPassages)

@@ -135,6 +135,7 @@ import {
   isUngroupedTab,
   mergePaneTabsWithPreservedUngrouped,
 } from "./utils/tabGroups";
+import { matchesSelection, nativeGeneration } from "./utils/vault-transition";
 import { getAPI } from "./utils/api";
 import { importDocumentFile, pickDocumentFiles } from "./utils/documentImport";
 import type { PluginManager } from "./lib/pluginManager";
@@ -445,7 +446,7 @@ const resizerClass =
   "resizer relative z-10 w-1 shrink-0 cursor-ew-resize bg-transparent transition-colors duration-100 after:absolute after:inset-y-0 after:left-px after:w-0.5 after:bg-[var(--divider-color)] after:opacity-100 hover:after:left-0.5 hover:after:w-[3px] hover:after:bg-[var(--interactive-accent)] active:after:left-0.5 active:after:w-[3px] active:after:bg-[var(--interactive-accent)]";
 const rightResizerClass = `${resizerClass} right`;
 
-type VaultSelection = { path: string | null; generation: number };
+type VaultSelection = { path: string | null; generation: number; nativeGeneration: number };
 const EMPTY_TREE: FileEntry[] = [];
 
 export default function App() {
@@ -455,13 +456,15 @@ export default function App() {
   const [{ selection, tree }, setVault] = useState<{
     selection: VaultSelection;
     tree: FileEntry[] | null;
-  }>({ selection: { path: null, generation: 0 }, tree: null });
+  }>({ selection: { path: null, generation: 0, nativeGeneration: 0 }, tree: null });
   const vaultPath = selection.path;
   const fileTree = tree ?? EMPTY_TREE;
+  const [askContext, setAskContext] = useState<{ text: string; path: string } | null>(null);
   const activeSelection = useRef(selection);
   const invalidateLibraryPreview = useRef<((path: string, refresh?: boolean) => void) | null>(null);
   const setVaultPath = useCallback((path: string | null) => {
-    const next = { path, generation: activeSelection.current.generation + 1 };
+    const next = { path, generation: activeSelection.current.generation + 1, nativeGeneration: nativeGeneration(api) };
+    setAskContext(null);
     activeSelection.current = next;
     setVault({ selection: next, tree: null });
     return next;
@@ -516,14 +519,23 @@ export default function App() {
 
   // Keep tool state alive across closing and reopening the floating surface.
   useEffect(() => { if (showRightSidebar) setRenderRightSidebar(true); }, [showRightSidebar]);
-  const [askContext, setAskContext] = useState<{ text: string; path: string } | null>(null);
   useEffect(() => {
-    const selection = (event: Event) => setAskContext((event as CustomEvent).detail);
+    const clear = () => setAskContext(null);
+    const capture = (event: Event) => {
+      if (activeSelection.current === selection && matchesSelection(api, selection.path, selection.nativeGeneration)) {
+        setAskContext((event as CustomEvent).detail);
+      }
+    };
     const open = () => { document.dispatchEvent(new CustomEvent("studio:capture-selection")); setRightSidebarTab("ai"); setShowRightSidebar(true); };
-    document.addEventListener("studio:selection-context", selection);
+    window.addEventListener("openonyx:vault-changing", clear);
+    document.addEventListener("studio:selection-context", capture);
     document.addEventListener("studio:open-ask", open);
-    return () => { document.removeEventListener("studio:selection-context", selection); document.removeEventListener("studio:open-ask", open); };
-  }, []);
+    return () => {
+      window.removeEventListener("openonyx:vault-changing", clear);
+      document.removeEventListener("studio:selection-context", capture);
+      document.removeEventListener("studio:open-ask", open);
+    };
+  }, [selection]);
   useEffect(() => {
     if (showRightSidebar && !toolsPinned && window.innerWidth < 1000 && !libraryPinned) setShowSidebar(false);
   }, [showRightSidebar, toolsPinned, libraryPinned]);
@@ -1052,30 +1064,20 @@ export default function App() {
   const [currentContent, setCurrentContent] = useState<string>("");
   const currentContentRef = useMemo(() => new NoteTextRef(), []);
   const currentContentPathRef = useRef<string | null>(null);
-  const pendingContentUpdateRef = useRef<{ path: string; content: string } | null>(null);
+  const currentContentOwnerRef = useRef(selection);
   const contentUpdateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const flushContentUpdate = useCallback(() => {
-    if (contentUpdateTimeoutRef.current) {
-      clearTimeout(contentUpdateTimeoutRef.current);
-      contentUpdateTimeoutRef.current = null;
-    }
-    if (pendingContentUpdateRef.current) {
-      const { path, content } = pendingContentUpdateRef.current;
-      pendingContentUpdateRef.current = null;
-      currentContentRef.current = content;
-      currentContentPathRef.current = path;
+  const publishContent = useCallback((owner: VaultSelection, path: string, content: NoteContent) => {
+    if (activeSelection.current !== owner || !matchesSelection(api, owner.path, owner.nativeGeneration)) return;
+    if (!isHostEditableMarkdownPath(path)) return;
+    window.dispatchEvent(new CustomEvent("openonyx:note-content-changed", {
+      detail: { path, content: content.toString(), vaultGeneration: owner.generation },
+    }));
+  }, []);
 
-      if (
-        isHostEditableMarkdownPath(path)
-      ) {
-        window.dispatchEvent(
-          new CustomEvent("openonyx:note-content-changed", {
-            detail: { path, content },
-          }),
-        );
-      }
-    }
+  useEffect(() => () => {
+    if (contentUpdateTimeoutRef.current) clearTimeout(contentUpdateTimeoutRef.current);
+    contentUpdateTimeoutRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -2901,17 +2903,22 @@ export default function App() {
   });
 
   // ── Backlinks ───────────────────────────────────────
+  const ownsSelection = useCallback((owner: VaultSelection) =>
+    activeSelection.current === owner && matchesSelection(api, owner.path, owner.nativeGeneration), []);
+
   const loadBacklinks = useCallback(async (filePath: string) => {
+    const owner = activeSelection.current;
     const request = ++backlinkRequest.current;
     const root = (window as any).__oo_vault_path;
-    const current = () => request === backlinkRequest.current && root === (window as any).__oo_vault_path;
+    const current = () => request === backlinkRequest.current && root === (window as any).__oo_vault_path
+      && ownsSelection(owner);
     try {
       const links = await api.getBacklinks(filePath);
       if (current()) setBacklinks(links);
     } catch {
       if (current()) setBacklinks([]);
     }
-  }, [api, setBacklinks]);
+  }, [api, setBacklinks, ownsSelection]);
 
   // The visible leaf owns note loading. Avoid a second read for every tab switch.
   useEffect(() => {
@@ -3017,7 +3024,16 @@ export default function App() {
 
   // ── File Operations ─────────────────────────────────
   const openFile = async (filePath: string, mode?: ViewMode) => {
+    // Bind the open to the render that supplied the Library handler. A
+    // repeated path (even the same vault root) can belong to a new selection.
+    // Once an IPC was skipped, a later confirmation cannot revive this open.
+    let cancelled = false;
+    const current = () => {
+      if (!ownsSelection(selection)) cancelled = true;
+      return !cancelled;
+    };
     filePath = resolveRenamedPath(filePath);
+    if (isHostEditableMarkdownPath(filePath) && !current()) return;
     const targetMode = mode ?? settings.defaultView ?? "editor";
     const cachedViewState = scrollCursorCacheRef.current[filePath] || {};
     if (mode || !cachedViewState.viewMode) {
@@ -3035,6 +3051,7 @@ export default function App() {
     // Markdown-backed custom view such as Kanban or Excalidraw.
     if (file?.extension === 'md') {
       await app?.metadataCache.updateFileCache(file);
+      if (!current()) return;
     }
     const isExcalidrawDrawing = isStandaloneExcalidrawFile(filePath)
       || Boolean(file && app?.metadataCache.getFileCache(file)?.frontmatter?.['excalidraw-plugin']);
@@ -3043,6 +3060,7 @@ export default function App() {
       if (file && workspace?._viewCreators?.has('excalidraw')) {
         const leaf = workspace.getLeaf('tab');
         await leaf.setViewState({ type: 'excalidraw', state: { file: file.path }, active: true });
+        if (!current()) return;
         if (leaf.view?.getViewType?.() === 'excalidraw') {
           workspace.setActiveLeaf(leaf);
           return;
@@ -3060,6 +3078,7 @@ export default function App() {
       if (file && workspace?._viewCreators?.has('kanban')) {
         const leaf = workspace.getLeaf('tab');
         await leaf.setViewState({ type: 'kanban', state: { file: file.path }, active: true });
+        if (!current()) return;
         if (leaf.view?.getViewType?.() === 'kanban') {
           workspace.setActiveLeaf(leaf);
           return;
@@ -3067,21 +3086,28 @@ export default function App() {
       }
     }
 
-    const readOrCreateMissingMarkdown = async (path: string): Promise<string> => {
+    const readOrCreateMissingMarkdown = async (path: string): Promise<string | null> => {
       // PDF bytes are read by the shared document viewer, never as Markdown.
       if (path.toLowerCase().endsWith(".pdf")) return "";
       const existing = app?.vault.getFileByPath(path);
       const noteTitle = getNoteName(path);
       const fallback = `# ${noteTitle}\n\n`;
-      const result = await readOrCreateMarkdown(api, path, Boolean(existing), fallback);
+      // The existence check and a possible create each precede another IPC.
+      const result = await readOrCreateMarkdown({
+        fileExists: name => api.fileExists(name),
+        createFile: async (name, text) => { if (current()) await api.createFile(name, text); },
+        readFile: async name => current() ? api.readFile(name) : "",
+      }, path, Boolean(existing), fallback);
+      if (!current()) return null;
       if (result.created) {
         if (collaborationEngine.activeSpaceId) {
           await collaborationEngine.persistNoteEdit(path, result.content);
+          if (!current()) return null;
           syncEngine.triggerPush();
         }
         await refreshFileTree();
       }
-      return result.content;
+      return current() ? result.content : null;
     };
 
     // Track recent files (keep last 20)
@@ -3147,6 +3173,7 @@ export default function App() {
         setBacklinks([]);
       } else {
         const content = await readOrCreateMissingMarkdown(filePath);
+        if (content === null || !current()) return;
         setCurrentContent(content);
         setViewMode(targetMode);
         loadBacklinks(filePath);
@@ -3198,6 +3225,7 @@ export default function App() {
         setFocusedLeafId(leaf.id);
       }
       const content = await readOrCreateMissingMarkdown(filePath);
+      if (content === null || !current()) return;
       setCurrentContent(content);
       setViewMode(targetMode);
       loadBacklinks(filePath);
@@ -3206,6 +3234,7 @@ export default function App() {
 
     // Open new tab
     const content = await readOrCreateMissingMarkdown(filePath);
+    if (content === null || !current()) return;
     const newTab: Tab = {
       id: generateId(),
       path: filePath,
@@ -3619,15 +3648,12 @@ export default function App() {
     }
 
     const snapshot = drafts.get(tab.id);
+    const owner = currentContentOwnerRef.current;
     const saveContent = currentContentRef.current;
     await api.writeFile(tab.path, saveContent);
     if (drafts.get(tab.id) !== snapshot) return;
     drafts.saved(tab.id, snapshot);
-    window.dispatchEvent(
-      new CustomEvent("openonyx:note-content-changed", {
-        detail: { path: tab.path, content: saveContent },
-      }),
-    );
+    publishContent(owner, tab.path, saveContent);
     // The API file-written event owns save-triggered indexing.
 
     setTabs((prev) =>
@@ -3638,7 +3664,7 @@ export default function App() {
 
   const handleContentChangeGlobal = useCallback(
     (path: string, content: NoteContent, markModified = true) => {
-      if (!isHostEditableMarkdownPath(path)) return;
+      if (activeSelection.current !== selection || !isHostEditableMarkdownPath(path)) return;
       rememberTabContent(path, content);
 
       // Keep currentContentRef updated synchronously
@@ -3648,27 +3674,27 @@ export default function App() {
       if (isCurrentActiveTabPath) {
         currentContentRef.current = content;
         currentContentPathRef.current = path;
+        currentContentOwnerRef.current = selection;
 
         if (!markModified) {
           if (contentUpdateTimeoutRef.current) {
             clearTimeout(contentUpdateTimeoutRef.current);
             contentUpdateTimeoutRef.current = null;
           }
-          pendingContentUpdateRef.current = null;
           setCurrentContent(content.toString());
           loadBacklinks(path);
           return;
         }
 
-        // Debounce setCurrentContent and CustomEvent dispatch
-        pendingContentUpdateRef.current = { path, get content() { return content.toString(); } };
-        if (contentUpdateTimeoutRef.current) {
-          clearTimeout(contentUpdateTimeoutRef.current);
-        }
-        contentUpdateTimeoutRef.current = setTimeout(() => {
+        // The save buffer is already current. Debounce only the notification.
+        // Never write a delayed snapshot back into the active editor refs.
+        if (contentUpdateTimeoutRef.current) clearTimeout(contentUpdateTimeoutRef.current);
+        const timer = setTimeout(() => {
+          if (contentUpdateTimeoutRef.current !== timer) return;
           contentUpdateTimeoutRef.current = null;
-          flushContentUpdate();
+          publishContent(selection, path, content);
         }, 250);
+        contentUpdateTimeoutRef.current = timer;
       }
 
       if (!markModified) return;
@@ -3693,27 +3719,25 @@ export default function App() {
       // LeafPaneEditor saves the latest draft. The file-written event
       // above owns indexing, including saves flushed during tab switches.
     },
-    [drafts, flushContentUpdate, loadBacklinks, rememberTabContent],
+    [drafts, loadBacklinks, publishContent, rememberTabContent, selection],
   );
 
   // Auto-save with debounce
   const handleContentChange = useCallback(
     (content: string) => {
+      if (activeSelection.current !== selection) return;
       markEmbeddingTyping();
       currentContentRef.current = content;
       const activeTab = tabs.find((t) => t.id === activeTabId);
       currentContentPathRef.current = activeTab?.path || null;
+      currentContentOwnerRef.current = selection;
       setCurrentContent(content);
 
       if (
         activeTab &&
         isHostEditableMarkdownPath(activeTab.path)
       ) {
-        window.dispatchEvent(
-          new CustomEvent("openonyx:note-content-changed", {
-            detail: { path: activeTab.path, content },
-          }),
-        );
+        publishContent(selection, activeTab.path, content);
       }
 
       // Mark tab as modified
@@ -3732,11 +3756,7 @@ export default function App() {
         const tab = tabs.find((t) => t.id === activeTabId);
         if (tab && isHostEditableMarkdownPath(tab.path)) {
           await api.writeFile(tab.path, content);
-          window.dispatchEvent(
-            new CustomEvent("openonyx:note-content-changed", {
-              detail: { path: tab.path, content },
-            }),
-          );
+          publishContent(selection, tab.path, content);
           // The API file-written event owns save-triggered indexing.
 
           setTabs((prev) =>
@@ -3747,7 +3767,7 @@ export default function App() {
         }
       }, 2000);
     },
-    [activeTabId, tabs, clearAutoSaveTimer],
+    [activeTabId, tabs, clearAutoSaveTimer, publishContent, selection],
   );
 
   useEffect(() => {
@@ -5255,6 +5275,7 @@ export default function App() {
 
     return (
       <LeafPaneEditor
+        vaultGeneration={selection.generation}
         key={vaultPath ?? ""}
         leaf={leaf}
         activeTab={leafActiveTab}
@@ -5302,7 +5323,7 @@ export default function App() {
       />
     );
   }, [
-    focusedLeafId, theme, vaultPath, fileTree, viewMode,
+    focusedLeafId, theme, vaultPath, fileTree, viewMode, selection, handleContentChangeGlobal,
     inlineSuggestions, nextStepSuggestions, inlineSuggestionsByPath, nextStepSuggestionsByPath,
     activeTabId, tabs, inlineAnnotationByPath, showInlineInsightByTab,
     mainPluginViews, recentCanvasFiles, allNoteNames, handlePaneTabSelect, activeUsers,
@@ -6046,6 +6067,9 @@ export default function App() {
             <div className="studio-panel-content">
               {renderRightSidebar && (
                 <RightSidebar
+                  visible={showRightSidebar}
+                  vaultGeneration={selection.generation}
+                  nativeVaultGeneration={selection.nativeGeneration}
                   selectionContext={askContext}
                   onClearSelectionContext={() => setAskContext(null)}
                   activeTab={rightSidebarTab}

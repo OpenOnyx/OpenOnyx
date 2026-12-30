@@ -6,6 +6,7 @@
  * for browser-only development and unit testing.
  */
 
+import { selectNativeVault } from "./vault-transition";
 import { createMockAPI } from "./mockAPI";
 import { requestFileMetadata } from "./filesystem-ipc";
 import { createTauriPreviewApi } from "../desktop/tauri-preview-api";
@@ -28,17 +29,10 @@ function dispatchFileChange(type: string, detail: FileChangeDetail): void {
 }
 
 function observeFileChanges(api: API): API {
-  return {
+  const bridge: API = {
     ...api,
     fileMetadata: (filePath, expectedVault) => requestFileMetadata(api, filePath, expectedVault),
-    async setVaultPath(vaultPath: string): Promise<boolean> {
-      // Invalidate before IPC changes the main-process root. A React effect
-      // runs too late to protect jobs while the native vault switch is pending.
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('openonyx:vault-changing'));
-      const success = await api.setVaultPath(vaultPath);
-      if (success && typeof window !== 'undefined') (window as any).__oo_vault_path = vaultPath || undefined;
-      return success;
-    },
+    setVaultPath: path => selectNativeVault(bridge, api, path),
     async createFile(filePath: string, content?: string): Promise<void> {
       const vault = (window as any).__oo_vault_path;
       const existed = await api.fileExists(filePath).catch(() => false);
@@ -65,6 +59,7 @@ function observeFileChanges(api: API): API {
       dispatchFileChange("openonyx:directory-created", { path: dirPath, created: true });
     },
   } as API;
+  return bridge;
 }
 
 export function getAPI(): API {

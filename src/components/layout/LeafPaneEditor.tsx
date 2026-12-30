@@ -32,6 +32,7 @@ const api = getAPI();
 
 
 interface LeafPaneEditorProps {
+  vaultGeneration?: number;
   leaf: PaneLeaf;
   activeTab: Tab;
   theme: string;
@@ -87,6 +88,7 @@ export const LeafPaneEditor = React.memo(function LeafPaneEditor(props: LeafPane
 });
 
 const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
+  vaultGeneration,
   leaf,
   activeTab,
   theme,
@@ -1510,6 +1512,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         {(!useCRDT || activeYCollabExtension) && (
           <div className="flex h-full min-h-0 flex-col" hidden={waitingForContent} style={waitingForContent ? { display: 'none' } : undefined}>
           <Editor
+            vaultGeneration={vaultGeneration}
             tabs={leaf.tabs}
             activeTabId={activeTab.id}
             documentPath={activeTab.path}

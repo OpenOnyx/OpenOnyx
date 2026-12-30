@@ -55,6 +55,9 @@ function PluginViewHost({ view }: PluginViewHostProps) {
 }
 
 interface RightSidebarProps {
+  visible: boolean;
+  vaultGeneration: number;
+  nativeVaultGeneration?: number;
   selectionContext?: { text: string; path: string } | null;
   onClearSelectionContext?: () => void;
   activeTab: RightSidebarTabType;
@@ -83,6 +86,9 @@ interface RightSidebarProps {
 }
 
 function RightSidebarComponent({
+  visible,
+  vaultGeneration,
+  nativeVaultGeneration,
   selectionContext,
   onClearSelectionContext,
   activeTab,
@@ -104,8 +110,9 @@ function RightSidebarComponent({
 }: RightSidebarProps) {
   const liveContent = useLiveNoteContent(activeFilePath, currentContent);
   const deferredContent = React.useDeferredValue(liveContent);
-  const [hasOpenedAI, setHasOpenedAI] = React.useState(activeTab === "ai");
-  React.useEffect(() => { if (activeTab === "ai") setHasOpenedAI(true); }, [activeTab]);
+  const aiVisible = visible && activeTab === "ai";
+  const [hasOpenedAI, setHasOpenedAI] = React.useState(aiVisible);
+  React.useEffect(() => { if (aiVisible) setHasOpenedAI(true); }, [aiVisible]);
   const activePluginView = rightPluginViews.find((v) => v.viewType === activeTab);
 
   return (
@@ -182,10 +189,13 @@ function RightSidebarComponent({
           </div>
         )}
 
-        {(activeTab === "ai" || hasOpenedAI) && vaultPath && (
+        {(aiVisible || hasOpenedAI) && vaultPath && (
           <div className="right-sidebar-view flex flex-col h-full overflow-hidden" style={{ display: activeTab === "ai" ? undefined : "none" }}>
             <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-[var(--text-muted)]">Loading AI...</div>}>
               <AIPage
+                visible={aiVisible}
+                vaultGeneration={vaultGeneration}
+                nativeVaultGeneration={nativeVaultGeneration}
                 vaultPath={vaultPath}
                 theme={theme || "dark"}
                 fileTree={fileTree}
