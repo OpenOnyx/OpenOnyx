@@ -794,16 +794,15 @@ export default function App() {
   );
 
   // ── Sidebar drag resizer (Obsidian-style: CSS-only during drag, no React re-renders) ──
-  const [sidebarWidth, setSidebarWidth] = useState(260);
+  const [sidebarWidth, setSidebarWidth] = useState<number | null>(null);
   const [dragCtx, setDragCtx] = useState<DragContextData | null>(null);
   const sidebarWidthRef = useRef(260);
   const showSidebarRef = useRef(true);
-  const appBodyRef = useRef<HTMLDivElement>(null);
+  const editorColumnRef = useRef<HTMLDivElement>(null);
+  const libraryHeadingRef = useRef<HTMLSpanElement>(null);
   const leftSidebarShellRef = useRef<HTMLDivElement>(null);
   const rightSidebarShellRef = useRef<HTMLDivElement>(null);
 
-  // Keep ref in sync with state (for non-drag updates)
-  useEffect(() => { sidebarWidthRef.current = sidebarWidth; }, [sidebarWidth]);
   useEffect(() => { showSidebarRef.current = showSidebar; }, [showSidebar]);
 
   useEffect(() => {
@@ -845,7 +844,10 @@ export default function App() {
       shell.style.willChange = "width";
     }
 
-    let pendingWidth = sidebarWidthRef.current;
+    const inset = shell?.offsetLeft ?? 0;
+    const startX = e.clientX;
+    const startWidth = shell?.offsetWidth ?? sidebarWidthRef.current;
+    let pendingWidth = startWidth;
     let rafId: number | null = null;
 
     const applyWidth = () => {
@@ -858,13 +860,14 @@ export default function App() {
     };
 
     const onMove = (ev: MouseEvent) => {
-      const requestedWidth = ev.clientX;
+      const requestedWidth = startWidth + (ev.clientX - startX);
       // Keep enough room for the editor while allowing wide plugin layouts.
       // Notebook Navigator's dual-pane minimum can exceed 600px when its
       // navigation pane is resized or its UI scale is increased.
-      const maxWidth = Math.max(320, Math.min(960, window.innerWidth - 320));
+      const maxWidth = Math.max(320, Math.min(960, window.innerWidth - inset - 320));
       if (requestedWidth > 150) {
         const newWidth = Math.min(requestedWidth, maxWidth);
+        if (newWidth === pendingWidth) return;
         pendingWidth = newWidth;
         if (rafId === null) {
           rafId = requestAnimationFrame(applyWidth);
@@ -886,8 +889,8 @@ export default function App() {
         shell.style.willChange = "";
         shell.style.width = "var(--sidebar-width)";
       }
-      // Commit final value to React state (single re-render)
-      setSidebarWidth(sidebarWidthRef.current);
+      // A click or vertical motion must leave the responsive default intact.
+      if (pendingWidth !== startWidth) setSidebarWidth(pendingWidth);
     };
 
     document.addEventListener("mousemove", onMove);
@@ -1810,6 +1813,10 @@ export default function App() {
     }
 
     (window as any).__oo_sync_theme_variables_to_body?.();
+    // The dock is portaled to body. Share only the explicit studio preference
+    // with it, leaving the rest of the selected palette untouched.
+    document.body.style.setProperty("--studio-user-accent",
+      settings.accentColor !== DEFAULT_SETTINGS.accentColor ? settings.accentColor : "");
 
     window.dispatchEvent(
       new CustomEvent("oo:theme-settings-changed", {
@@ -5510,7 +5517,7 @@ export default function App() {
       <div 
         className={`app studio-app${settings.backgroundImage ? " has-wallpaper" : ""}${libraryPinned && showSidebar && toolsPinned && showRightSidebar ? " has-two-pinned-panels" : ""}`}
         style={{
-          "--sidebar-width": `${sidebarWidth}px`,
+          "--sidebar-width": sidebarWidth === null ? "var(--library-default-width, 260px)" : `${sidebarWidth}px`,
           "--right-sidebar-width": `${rightSidebarWidth}px`,
           ...(settings.backgroundImage ? {
             "--inner-panel-bg": "transparent",
@@ -5617,6 +5624,7 @@ export default function App() {
         {vaultPath && !isFTUXZeroState && <div className="studio-bottom-veil" aria-hidden="true" />}
         {vaultPath && !isFTUXZeroState && (
           <Ribbon
+            workspaceRef={editorColumnRef}
             onToggleExplorer={() => {
               setShowSidebar((s) => {
                 const next = !s;
@@ -5686,6 +5694,7 @@ export default function App() {
           <div
             ref={element => { leftSidebarShellRef.current = element; libraryFloat.attach(element); }}
             className={`left-sidebar-shell studio-panel ${libraryPinned ? "is-pinned" : "is-floating"} ${showSidebar ? "is-open" : ""}`}
+            data-core-panel={showSearch || showBookmarks || !activeLeftPluginViews.length || undefined}
             aria-label="Library"
             aria-hidden={!showSidebar}
             inert={!showSidebar}
@@ -5701,7 +5710,10 @@ export default function App() {
               onPointerDown={event => { if (!libraryPinned) libraryFloat.start(event); }}
             >
               <GripVertical size={16} strokeWidth={1.5} className="studio-panel-grip" aria-hidden="true" />
-              <span>{showSearch ? "Search" : showBookmarks ? "Bookmarks" : "Library"}</span>
+              <span>
+                <span ref={libraryHeadingRef} />
+                {showSearch ? "Search" : showBookmarks ? "Bookmarks" : activeLeftPluginViews.length ? "Library" : null}
+              </span>
               <button type="button" aria-label={libraryPinned ? "Unpin Library" : "Pin Library"} title={libraryPinned ? "Unpin Library" : "Pin Library"} onClick={() => setLibraryPinned(value => !value)}>{libraryPinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
               <button type="button" aria-label="Close Library" title="Close Library" onClick={() => setShowSidebar(false)}><X size={17} /></button>
             </div>
@@ -5738,6 +5750,8 @@ export default function App() {
               <div className="h-full" style={{ display: showSearch || showBookmarks ? "none" : undefined }}>
                 <Sidebar
                   key={selection.generation}
+                  headingRef={libraryHeadingRef}
+                  onHeadingPointerDown={libraryPinned ? undefined : libraryFloat.start}
                   invalidatePreviewRef={invalidateLibraryPreview}
                   visible={true}
                   isOpen={showSidebar && !showSearch && !showBookmarks}
@@ -5802,11 +5816,10 @@ export default function App() {
 
           <div
             className="app-body flex flex-col flex-1 min-w-0 overflow-hidden"
-            ref={appBodyRef}
           >
 
             <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-              <div className={`editor-column relative flex flex-col flex-1 min-w-0 overflow-hidden ${settings.backgroundImage ? '' : 'bg-[var(--bg-primary)]'}`}>
+              <div ref={editorColumnRef} className={`editor-column relative flex flex-col flex-1 min-w-0 overflow-hidden ${settings.backgroundImage ? '' : 'bg-[var(--bg-primary)]'}`}>
                 {vaultPath && !isFTUXZeroState && activeTab?.path && activeTab.path !== "__new_tab__" && !activeTab.path.startsWith("__") && (
                   <FormattingToolbar pinnable />
                 )}

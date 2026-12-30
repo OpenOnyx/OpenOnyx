@@ -9,7 +9,6 @@ import React, { useState, useLayoutEffect, useRef, useMemo, useEffect } from "re
 import {
   ChevronRight,
   Folder,
-  FolderOpen,
   FileText,
   RefreshCw,
   FileEdit,
@@ -29,12 +28,14 @@ import {
   Settings,
   Plus,
   MoreVertical,
+  MoreHorizontal,
   Copy,
   Home,
   LocateFixed,
   Upload,
   GripVertical,
 } from "lucide-react";
+import { createPortal } from "react-dom";
 import { FileEntry } from "../../types";
 import { getNoteName } from "../../utils/helpers";
 import { PluginViewPanel } from "../plugins/PluginViewPanel";
@@ -42,6 +43,8 @@ import { LocalGroup } from "../../lib/localdb";
 import { getAPI } from "../../utils/api";
 
 interface SidebarProps {
+  headingRef?: React.RefObject<HTMLSpanElement | null>;
+  onHeadingPointerDown?: React.PointerEventHandler<HTMLSpanElement>;
   visible: boolean;
   isOpen?: boolean;
   invalidatePreviewRef?: React.Ref<(path: string, refresh?: boolean) => void>;
@@ -236,8 +239,8 @@ const sidebarRootClass =
 const sidebarCollapsedClass =
   "collapsed !m-0 hidden !w-0 !min-w-0 !max-w-0 !overflow-hidden !border-x-0 !p-0";
 const sidebarHeaderClass =
-  "flex min-h-8 shrink-0 items-center justify-between gap-1 px-2 py-1";
-const sidebarActionsClass = "flex shrink-0 flex-nowrap items-center justify-end gap-1 ml-auto";
+  "studio-library-toolbar relative flex shrink-0 items-center justify-between";
+const sidebarActionsClass = "studio-library-actions ml-auto flex shrink-0 items-center";
 const sidebarBtnClass =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--text-secondary)] transition-[var(--transition-fast)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)]";
 const sidebarBtnActiveClass =
@@ -415,6 +418,8 @@ function expandPath(previous: Set<string>, folder: string) {
 }
 
 function SidebarComponent({
+  headingRef,
+  onHeadingPointerDown,
   visible,
   isOpen,
   invalidatePreviewRef,
@@ -518,12 +523,22 @@ function SidebarComponent({
   // Keep just the position when detaching the current list. A different
   // view still starts at the top, as it did before list unmounting.
   const listRef = useRef<HTMLDivElement>(null);
+  // Keyboard navigation replaces the focused control with the next view.
+  const keyboardNavigation = useRef(false);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const selectedFolderButton = useRef<HTMLButtonElement>(null);
+  const rootButton = useRef<HTMLButtonElement>(null);
   const scrollTop = useRef(0);
   const rememberScroll = (event: React.UIEvent<HTMLDivElement>) => {
     scrollTop.current = event.currentTarget.scrollTop;
   };
   useLayoutEffect(() => {
     scrollTop.current = 0;
+    if (keyboardNavigation.current) {
+      keyboardNavigation.current = false;
+      const target = inNotesView ? backButton.current : selectedFolderButton.current ?? rootButton.current;
+      target?.focus();
+    }
   }, [inNotesView]);
   useLayoutEffect(() => {
     if (keepRows && listRef.current) listRef.current.scrollTop = scrollTop.current;
@@ -1147,6 +1162,15 @@ function SidebarComponent({
       return (
         <React.Fragment key={entry.path}>
           <button
+            ref={isSelected ? selectedFolderButton : undefined}
+            aria-expanded={childDirs.length ? isExpanded : undefined}
+            onKeyDown={(event) => {
+              if (isRenaming || !childDirs.length) return;
+              if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                event.preventDefault();
+                if (isExpanded !== (event.key === "ArrowRight")) toggleDir(entry.path);
+              }
+            }}
             data-sidebar-folder-path={entry.path}
             className={cx(
               "nn-folder-item",
@@ -1164,6 +1188,7 @@ function SidebarComponent({
               if (hasNoNotesButHasSubfolders) {
                 toggleDir(entry.path);
               } else {
+                keyboardNavigation.current = e.detail === 0;
                 setCurrentFolder(entry.path);
                 setShowingNotes(true);
               }
@@ -1285,11 +1310,36 @@ function SidebarComponent({
     });
   };
 
+  // App owns the draggable frame. Keep folder state and its heading together.
+  const [headingHost, setHeadingHost] = useState<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => { setHeadingHost(headingRef?.current ?? null); }, [headingRef]);
+  const folderLabel = inNotesView && selectedFolder ? selectedFolder : null;
   const sortLabel =
     sortOptions.find((option) => option.mode === sortMode)?.label ||
     "File name (A to Z)";
   return (
     <>
+      {headingHost && explorerOpen && createPortal(
+        <span className="studio-library-heading" onPointerDown={onHeadingPointerDown}>
+          {inNotesView && (
+            <button
+              type="button"
+              ref={backButton}
+              aria-label="Back to folders"
+              title="Back to folders"
+              onPointerDown={event => event.stopPropagation()}
+              onClick={event => {
+                keyboardNavigation.current = event.detail === 0;
+                setShowingNotes(false);
+              }}
+            >
+              <ChevronLeft size={17} strokeWidth={1.7} />
+            </button>
+          )}
+          <span title={folderLabel ?? undefined}>{folderLabel?.split("/").pop() || "Library"}</span>
+        </span>,
+        headingHost,
+      )}
       <div 
         className={cx(sidebarRootClass, !visible && sidebarCollapsedClass)}
         style={{
@@ -1329,9 +1379,9 @@ function SidebarComponent({
             </div>
 
             {/* Top Vault Selector Toolbar */}
-            <div className={`${sidebarHeaderClass} relative`}>
+            <div className={sidebarHeaderClass}>
               {vaultPath && (
-                <div className="relative flex items-center min-w-0 flex-1 mr-2">
+                <div className="relative flex items-center min-w-0 flex-1 mr-1">
                   <button
                     ref={vaultButtonRef}
                     className={cx(vaultSelectorBtnClass, showVaultMenu && vaultSelectorActiveClass)}
@@ -1341,7 +1391,7 @@ function SidebarComponent({
                     style={{ padding: '2px 6px', height: '32px' }}
                   >
                     <ChevronsUpDown size={16} className="vault-selector-icon" />
-                    <span className={vaultSelectorNameClass} style={{ fontSize: '12px' }}>{vaultName}</span>
+                    <span className={vaultSelectorNameClass}>{vaultName}</span>
                   </button>
                   
                   {showVaultMenu && (
@@ -1406,15 +1456,15 @@ function SidebarComponent({
                 >
                   <Folder size={15} />
                 </button>
-                {activeFilePath && !activeFilePath.startsWith("__") && onRevealCurrentNote && (
+                {onUploadFiles && (
                   <button
                     type="button"
                     className={sidebarBtnClass}
-                    title={`Reveal current note: ${activeFilePath}`}
-                    aria-label="Reveal current note in Library"
-                    onClick={() => onRevealCurrentNote(activeFilePath)}
+                    title="Import Markdown, Canvas, or PDF files from your computer"
+                    aria-label="Upload files"
+                    onClick={() => onUploadFiles(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
                   >
-                    <LocateFixed size={15} strokeWidth={1.6} />
+                    <Upload size={17} aria-hidden="true" />
                   </button>
                 )}
                 <button
@@ -1427,7 +1477,7 @@ function SidebarComponent({
                   aria-expanded={showSortMenu}
                   aria-haspopup="menu"
                 >
-                  <MoreVertical size={17} strokeWidth={1.5} />
+                  <MoreHorizontal size={17} />
                 </button>
               </div>
               
@@ -1462,22 +1512,26 @@ function SidebarComponent({
                     </button>
                   ))}
                   <div className="mx-2 my-1 h-px bg-[var(--border-subtle)]" />
+                  {activeFilePath && !activeFilePath.startsWith("__") && onRevealCurrentNote && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={sidebarSortMenuItemClass}
+                      aria-label="Reveal current note in Library"
+                      title={`Reveal current note: ${activeFilePath}`}
+                      onClick={() => {
+                        setShowSortMenu(false);
+                        sortButtonRef.current?.focus();
+                        onRevealCurrentNote(activeFilePath);
+                      }}
+                    >
+                      <LocateFixed size={14} className="mr-2" />Reveal current note
+                    </button>
+                  )}
                   <button type="button" role="menuitem" className={sidebarSortMenuItemClass} onClick={() => { setShowSortMenu(false); sortButtonRef.current?.focus(); onRefresh(); }}><RefreshCw size={14} className="mr-2" />Refresh Library</button>
                 </div>
               )}
             </div>
-
-            {onUploadFiles && (
-              <button
-                type="button"
-                className="studio-library-upload"
-                title="Import Markdown, Canvas, or PDF files from your computer"
-                onClick={() => onUploadFiles(selectedFolder && selectedFolder !== "starred" ? selectedFolder : "")}
-              >
-                <Upload size={15} strokeWidth={1.6} aria-hidden="true" />
-                <span>Upload files…</span>
-              </button>
-            )}
 
             {/* Apple Notes Content Wrapper */}
             <div className="nn-explorer-container flex-1">
@@ -1491,13 +1545,15 @@ function SidebarComponent({
                 >
                   {/* Special / virtual views */}
                   <button
+                    ref={rootButton}
                     data-sidebar-folder-path=""
                     className={cx(
                       "nn-folder-item studio-library-root",
                       selectedFolder === "" && "active",
                       dragOverPath === "" && "bg-[rgba(var(--accent-color-rgb,37,99,235),0.08)] shadow-[inset_0_0_0_1px_var(--accent-primary)]"
                     )}
-                    onClick={() => {
+                    onClick={event => {
+                      keyboardNavigation.current = event.detail === 0;
                       setCurrentFolder("");
                       setShowingNotes(true);
                     }}
@@ -1589,21 +1645,6 @@ function SidebarComponent({
                   onDrop={(e) => handleDrop(e, "")}
                   style={{ width: "100%" }}
                 >
-                  <div className="nn-compact-header">
-                    <button
-                      className="nn-back-btn"
-                      onClick={() => {
-                        setShowingNotes(false);
-                      }}
-                      title="Back to Folders"
-                    >
-                      <ChevronLeft size={16} />
-                      <span>Back</span>
-                    </button>
-                    <span className="text-xs font-semibold text-[var(--text-primary)] ml-auto pr-2">
-                      {selectedFolder === "" ? "Root Directory" : selectedFolder ? selectedFolder.split("/").pop() : "Root Directory"}
-                    </span>
-                  </div>
                   <div ref={listRef} onScroll={rememberScroll} className="nn-notes-list motion-search-results">
                     {groupedNotes.length > 0 ? (
                       groupedNotes.map((section) => {
@@ -1612,6 +1653,7 @@ function SidebarComponent({
                           <React.Fragment key={section.id}>
                             <button
                               className="nn-section-header"
+                              aria-expanded={!isCollapsed}
                               onClick={() =>
                                 setCollapsedSections((prev) => ({
                                   ...prev,
@@ -1672,14 +1714,16 @@ function SidebarComponent({
                                         />
                                       </form>
                                     ) : (
-                                      <div className="nn-card-title">{getNoteName(note.name)}</div>
+                                      <div className="nn-card-heading">
+                                        <button type="button" className="nn-card-title" title={getNoteName(note.name)} aria-current={isActive ? "page" : undefined}>
+                                          {getNoteName(note.name)}
+                                        </button>
+                                        <span className="nn-card-date">{dateStr}</span>
+                                      </div>
                                     )}
-                                    <div className="nn-card-meta">
-                                      {snippet && snippet !== "No additional text" && (
-                                        <div className="nn-card-snippet">{snippet}</div>
-                                      )}
-                                      <div className="nn-card-date">{dateStr}</div>
-                                    </div>
+                                    {snippet && snippet !== "No additional text" && (
+                                      <div className="nn-card-snippet">{snippet}</div>
+                                    )}
                                     <button
                                       type="button"
                                       className="studio-file-drag-handle"

@@ -4,6 +4,7 @@
   --studio-radius: 8px;
   --studio-panel-shadow: 0 12px 36px #00000035;
   --studio-duration: 120ms;
+  --studio-paragraph-gap: calc(var(--preview-font-size, 17px) * 1.15);
   background: var(--bg-primary);
   font-family: Inter, system-ui, sans-serif;
 }
@@ -14,7 +15,7 @@
   z-index: 3200;
   padding-left: 0;
   border: 0 !important;
-  background: var(--bg-primary) !important;
+  background: var(--studio-strip, var(--bg-primary)) !important;
 }
 .studio-app .titlebar::after {
   content: "";
@@ -95,7 +96,7 @@
 .studio-app .cm-content,
 .studio-app .markdown-preview {
   max-width: var(--reading-view-width, 800px) !important;
-  padding: 80px 44px 80px !important;
+  padding: 80px 40px 80px !important;
   line-height: 1.6 !important;
   font-family: var(--font-family);
   font-size: var(--preview-font-size, 17px);
@@ -126,24 +127,24 @@
 }
 .studio-app .markdown-preview h1,
 .studio-app .cm-heading-1 {
-  font-size: 2.7em !important;
+  font-size: 2.88em !important;
   line-height: 1.12 !important;
-  letter-spacing: -0.035em;
-  font-weight: 650 !important;
+  letter-spacing: -0.052em;
+  font-weight: 680 !important;
   color: var(--h1-color, var(--text-primary)) !important;
 }
-.studio-app .markdown-preview h1 { margin: 0 0 26px !important; }
-.studio-app .cm-heading-1 { margin: 0 !important; padding-top: 0 !important; padding-bottom: 26px !important; padding-block: 0 26px !important; }
+.studio-app .markdown-preview h1 { margin: 0 0 14px !important; }
+.studio-app .cm-heading-1 { margin: 0 !important; padding-top: 0 !important; padding-bottom: 14px !important; padding-block: 0 14px !important; }
 .studio-app .markdown-preview h2,
 .studio-app .cm-heading-2 {
-  font-size: 1.53em !important;
+  font-size: 1.47em !important;
   line-height: 1.25 !important;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.033em;
   font-weight: var(--h2-weight, 600) !important;
   color: var(--h2-color, var(--text-primary)) !important;
 }
-.studio-app .markdown-preview h2 { margin: 24px 0 6px !important; }
-.studio-app .cm-heading-2 { margin: 0 !important; padding-top: 24px !important; padding-bottom: 6px !important; padding-block: 24px 6px !important; }
+.studio-app .markdown-preview h2 { margin: calc(12px + var(--studio-paragraph-gap)) 0 var(--studio-paragraph-gap) !important; }
+.studio-app .cm-heading-2 { margin: 0 !important; padding-top: 12px !important; padding-bottom: 0 !important; padding-block: 12px 0 !important; }
 .studio-app .markdown-preview h3,
 .studio-app .cm-heading-3 {
   font-size: var(--h3-size, 1.37em) !important;
@@ -188,10 +189,11 @@
   box-shadow: none !important;
 }
 .studio-app .markdown-preview p {
-  margin-block: 0 14px;
+  margin-block: 0 var(--studio-paragraph-gap);
 }
 .studio-app .markdown-preview p,
 .studio-app .cm-live-paragraph-line {
+  letter-spacing: -0.006em;
   line-height: var(--editor-line-height, 1.5) !important;
 }
 .studio-app .cm-live-paragraph-end {
@@ -202,6 +204,7 @@
 /* Keep editable line boxes measurable even while WebKit moves focus. */
 .studio-app .cm-live-blank-line {
   display: block !important;
+  line-height: var(--studio-paragraph-gap) !important;
   min-height: 1lh;
 }
 /* CodeMirror paints the caret. Override the document theme's native caret
@@ -212,8 +215,8 @@
 }
 /* Match Read mode's collapsed vertical margins across adjacent blocks. */
 .studio-app .cm-heading-2.cm-live-after-p {
-  padding-top: 10px !important;
-  padding-block-start: 10px !important;
+  padding-top: 12px !important;
+  padding-block-start: 12px !important;
 }
 .studio-app .cm-heading-3.cm-live-after-p {
   padding-top: calc(1.3rem - 14px) !important;
@@ -700,20 +703,32 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 @container (max-width: 700px) {
+  .studio-app .editor-container {
+    --studio-paragraph-gap: calc(var(--preview-font-size, 17px) * 0.9);
+  }
+  /* Leave the editor's trailing inset to observeEditorGutterAlignment.
+     Read mode has no folding gutter, so reserve its default width here. */
+  .studio-app .editor-container .cm-editor[data-note-path] > .cm-scroller {
+    padding-inline-start: 0;
+    padding-top: min(22.5px, 1.5em);
+  }
+  .studio-app .editor-container .editor-preview-scroller {
+    padding-inline: 18px;
+  }
   .studio-app .cm-content,
   .studio-app .markdown-preview {
-    padding: 28px 24px 70px !important;
+    padding: 24px 23px 70px !important;
   }
   .studio-app .cm-content {
-    padding-top: max(0px, calc(28px - 1.5em)) !important;
+    padding-top: max(0px, calc(24px - 1.5em)) !important;
   }
   .studio-app .markdown-preview h1,
   .studio-app .cm-heading-1 {
-    font-size: 1.88em !important;
+    font-size: 2.12em !important;
   }
   .studio-app .markdown-preview h2,
   .studio-app .cm-heading-2 {
-    font-size: 1.35em !important;
+    font-size: 1.3em !important;
   }
 }
 @container (max-width: 420px) {
@@ -1064,26 +1079,6 @@ html[data-floating-panel-dragging="true"] .cv-embedded-image img {
 .studio-panel .onyx-quick-search:focus-within { border-color: var(--border-strong); }
 .studio-panel .onyx-quick-search input { font-size: 12px; }
 
-.studio-library-upload {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: calc(100% - 16px);
-  height: 34px;
-  min-height: 34px;
-  margin: 2px 8px 0;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  text-align: left;
-  cursor: pointer;
-}
-.studio-library-upload > svg { flex: none; color: var(--text-muted); }
-.studio-library-upload > span { font-size: 12px; }
-.studio-library-upload:hover, .studio-library-upload:focus-visible { background: var(--bg-hover); color: var(--text-primary); }
-
 /* Align the folder tree to the vault and Upload action without enlarging its selection row. */
 .studio-app .nn-folders-pane { padding-top: 4px; }
 .studio-app .nn-folders-pane > .studio-library-root {
@@ -1102,7 +1097,7 @@ html[data-floating-panel-dragging="true"] .cv-embedded-image img {
 .studio-app .nn-folders-pane > .studio-library-divider { margin: 8px 4px; }
 .studio-app .nn-folders-pane .studio-library-section-label { padding-left: 34px; }
 
-.studio-app .nn-note-card { padding-right: 38px; }
+
 .studio-file-drag-handle {
   position: absolute;
   top: 7px;
@@ -1228,7 +1223,7 @@ html.tauri-desktop .graph-mode-switch {
 /* Browser-shaped document tabs share one baseline, with no second chrome row. */
 .studio-app {
   /* Opaque paint keeps the curved joins the same shade as the selected tab. */
-  --studio-tab-surface: color-mix(in srgb, var(--bg-primary) 88%, var(--text-primary));
+  --studio-tab-surface: var(--studio-paper, color-mix(in srgb, var(--bg-primary) 88%, var(--text-primary)));
   --studio-tab-hover: var(--bg-hover);
 }
 .studio-app .studio-titlebar-tabs { padding-left: 0; }
@@ -1571,3 +1566,206 @@ html.tauri-desktop .graph-mode-switch {
   pointer-events: none;
 }
 
+
+/* Shared studio surfaces. Other palettes inherit their own theme tokens. */
+:root[data-theme="openonyx"] {
+  --studio-panel-surface: #191b1b;
+  --studio-strip: #131515;
+  --studio-paper: #101111;
+  --studio-secondary: #a4aaa6;
+  --studio-lift: 0 12px 30px #0004, 0 2px 5px #0003, inset 0 1px 0 #ffffff06;
+}
+:root[data-theme="light"] {
+  --studio-panel-surface: #fff;
+  --studio-strip: #f2f5f3;
+  --studio-paper: #fdfefd;
+  --studio-secondary: #626b66;
+  --studio-lift: 0 12px 30px #18372a0b, 0 2px 6px #173b2e09, inset 0 1px 0 white;
+}
+/* Scope defaults below the mirrored body tokens so switching palettes
+   restores the theme's own accent and link colors. */
+:root[data-theme="openonyx"] :is(.studio-app, .studio-dock-items) { --studio-leaf: #82d4ac; }
+:root[data-theme="light"] :is(.studio-app, .studio-dock-items) { --studio-leaf: #19724e; }
+.studio-app .left-sidebar-shell.is-open[data-core-panel],
+.studio-dock-items {
+  --studio-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+  --studio-detail: var(--studio-secondary, var(--text-secondary));
+  --studio-edge: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  background: var(--studio-panel-surface, var(--bg-tree));
+  box-shadow: var(--studio-lift, var(--studio-panel-shadow, var(--shadow-md)));
+  border: 1px solid var(--studio-edge);
+  border-radius: 18px;
+}
+.studio-app:not(.has-wallpaper) .left-sidebar-shell:has(.studio-library-heading) {
+  --bg-tree: var(--studio-panel-surface, var(--bg-secondary));
+}
+.studio-app .left-sidebar-shell.is-pinned.is-open[data-core-panel] {
+  --library-inset: 16px;
+  margin: var(--library-inset) 0 var(--library-inset) var(--library-inset);
+  height: calc(100% - 2 * var(--library-inset));
+  min-width: 212px;
+}
+.studio-app:not(.has-two-pinned-panels) .left-sidebar-shell.is-pinned.is-open[data-core-panel] {
+  max-width: calc(100% - var(--library-inset) - 320px);
+}
+.left-sidebar-shell[data-core-panel] > .resizer:not(:hover):not(:active)::after {
+  opacity: 0;
+}
+.left-sidebar-shell:has(.studio-library-heading) .studio-panel-header {
+  padding: 10px 12px 4px 19px;
+  min-height: 44px;
+  border: 0;
+}
+.studio-library-heading {
+  display: flex;
+  align-items: center;
+}
+.studio-library-heading > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.studio-library-heading button {
+  flex: none;
+  margin-left: -9px;
+}
+/* Override the base button reset only for keyboard navigation in Library. */
+.left-sidebar-shell:has(.studio-library-heading) button:focus-visible {
+  outline: 2px solid var(--studio-accent) !important;
+  outline-offset: -2px;
+}
+.left-sidebar-shell:has(.studio-library-heading) .studio-panel-header > span {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+.left-sidebar-shell:has(.studio-library-heading) .studio-panel-header button { color: var(--studio-detail); }
+.left-sidebar-shell .sidebar.onyx-tree .onyx-quick-search {
+  margin: 5px 14px 3px;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+  background: var(--studio-strip, var(--bg-input));
+  border-radius: 9px;
+  border-color: var(--studio-edge);
+}
+.left-sidebar-shell .sidebar.onyx-tree .onyx-quick-search:focus-within {
+  border-color: var(--studio-accent);
+}
+.studio-library-toolbar {
+  min-height: 46px;
+  padding: 4px 11px 6px 12px;
+}
+.studio-library-toolbar .vault-selector-icon { color: var(--studio-detail); }
+.studio-library-toolbar .vault-selector-icon + span {
+  font-size: 13px;
+  color: var(--text-primary);
+  font-weight: 550;
+  letter-spacing: -0.012em;
+}
+.studio-library-actions { gap: 3px; }
+.studio-library-actions button { width: 32px; height: 32px; border-radius: 7px; }
+.studio-library-actions button svg { width: 17px; height: 17px; stroke-width: 1.7; }
+.studio-library-actions button:hover,
+.studio-dock-button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--studio-accent) 10%, transparent);
+  color: var(--studio-accent);
+}
+.left-sidebar-shell .studio-panel-content:has(.studio-library-toolbar) {
+  container-type: size;
+}
+.studio-library-toolbar :is(.sort-menu, .vault-menu) {
+  max-height: max(64px, calc(100cqh - 104px));
+  overflow-y: auto;
+}
+.studio-app .left-sidebar-shell .nn-notes-list { padding: 0 10px 12px; }
+.left-sidebar-shell .nn-section-header {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  color: var(--studio-detail);
+}
+.left-sidebar-shell .nn-note-card {
+  padding: 12px 11px;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: 9px;
+}
+.left-sidebar-shell .nn-note-card.active {
+  background: color-mix(in srgb, var(--studio-accent) 9%, transparent) !important;
+  border-radius: 9px;
+}
+.nn-card-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.nn-card-heading .nn-card-title {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 18px;
+  letter-spacing: -0.014em;
+  font-weight: 550;
+}
+.nn-card-title[aria-current] { color: var(--studio-accent); }
+.left-sidebar-shell .nn-card-snippet {
+  color: var(--studio-detail);
+  font-size: 12px;
+  line-height: 17px;
+}
+.nn-card-heading .nn-card-date {
+  color: var(--studio-detail);
+  flex: none;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.nn-note-card:is(:hover, :focus-within) .nn-card-date { visibility: hidden; width: 24px; overflow: hidden; }
+.studio-app .leaf-editor-host :is(.cm-live-wikilink, .cm-live-wikilink span, .markdown-preview a.wiki-link) {
+  color: var(--studio-user-accent, var(--studio-leaf, var(--link-color))) !important;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  text-underline-offset: 0.18em;
+}
+@media (min-width: 1100px) {
+  .studio-app:has(.left-sidebar-shell[data-core-panel]) {
+    --library-default-width: 286px;
+  }
+}
+@media (max-width: 1050px) {
+  /* Keep both scrolling viewports above the elevated dock and status bar. */
+  .studio-app .editor-container :is(.cm-editor[data-note-path] > .cm-scroller, .editor-preview-scroller) {
+    max-height: calc(100% - 111px);
+    scroll-padding-bottom: 28px;
+  }
+  .studio-app .editor-container :is(.cm-editor[data-note-path]:not(.cm-focused) > .cm-scroller, .editor-preview-scroller) {
+    mask-image: linear-gradient(black calc(100% - 26px), transparent);
+  }
+
+}
+@media (max-width: 980px) {
+  .studio-app .left-sidebar-shell.is-pinned.is-open[data-core-panel] {
+    --library-inset: 9px;
+    border-radius: 13px;
+  }
+  .left-sidebar-shell:has(.studio-library-heading) .studio-panel-header {
+    padding: 6px 10px 2px 17px;
+    min-height: 38px;
+  }
+  .left-sidebar-shell .sidebar.onyx-tree .onyx-quick-search {
+    min-height: 31px;
+    height: 31px;
+    margin: 4px 12px 2px;
+  }
+  .studio-library-toolbar { min-height: 39px; padding: 3px 9px 4px 10px; }
+  .studio-library-actions { gap: 1px; }
+  .left-sidebar-shell .nn-section-header { height: 26px; }
+  .left-sidebar-shell .nn-note-card { padding-block: 10px; }
+}

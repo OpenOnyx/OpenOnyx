@@ -16,13 +16,13 @@ it('uses one layout rule for Read and Edit column typography', () => {
   expect(sharedRule).toContain('max-width: var(--reading-view-width, 800px)');
   expect(css).not.toMatch(/\.studio-app \.cm-heading-1\s*\{[^}]*max-width/s);
   expect(css).not.toMatch(/\.studio-app \.markdown-preview h1\s*\{[^}]*max-width/s);
-  expect(sharedRule).toContain('padding: 80px 44px 80px');
+  expect(sharedRule).toContain('padding: 80px 40px 80px');
   expect(sharedRule).toContain('line-height: 1.6');
   expect(sharedRule).toContain('font-family: var(--font-family)');
   expect(sharedRule).toContain('font-size: var(--preview-font-size, 17px)');
   expect(css).toMatch(/\.studio-app \.cm-content\s*\{\s*padding-top: calc\(80px - 1\.5em\) !important;/);
   expect(css).toMatch(/\.studio-app \.cm-scroller,\s*\.studio-app \.editor-preview-scroller\s*\{\s*scrollbar-gutter: stable both-edges;/);
-  expect(css).toMatch(/\.studio-app \.cm-live-blank-line\s*\{\s*display: block !important;\s*min-height: 1lh;/);
+  expect(css).toMatch(/\.studio-app \.cm-live-blank-line\s*\{\s*display: block !important;\s*line-height: var\(--studio-paragraph-gap\) !important;\s*min-height: 1lh;/);
   expect(css).toMatch(/\.studio-app \.markdown-preview h1,\s*\.studio-app \.cm-heading-1\s*\{/);
   expect(css).toMatch(/\.studio-app \.markdown-preview h2,\s*\.studio-app \.cm-heading-2\s*\{/);
 });

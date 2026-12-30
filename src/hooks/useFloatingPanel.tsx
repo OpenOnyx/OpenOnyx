@@ -16,6 +16,14 @@ const TOP = 62;
 const BOTTOM = 60;
 let frontPanel = 3100;
 
+// The Library shares the bottom of the workspace with the 62px dock.
+// Keep an 8px gap above its 36px compact or 8px regular bottom inset.
+function panelViewportHeight(id: string) {
+  if (id !== "library") return window.innerHeight;
+  const reserved = 62 + 8 + (window.innerWidth <= 1050 ? 36 : 8);
+  return window.innerHeight - (reserved - BOTTOM);
+}
+
 export function clampPanelGeometry(
   value: PanelGeometry,
   viewportWidth: number,
@@ -60,7 +68,7 @@ export function useFloatingPanel(
     return clampPanelGeometry(
       readStudioPreference<PanelGeometry>(`panel.${id}`, fallback),
       window.innerWidth,
-      window.innerHeight,
+      panelViewportHeight(id),
       minWidth,
       minHeight,
     );
@@ -94,7 +102,7 @@ export function useFloatingPanel(
       const next = clampPanelGeometry(
         geometryRef.current,
         window.innerWidth,
-        window.innerHeight,
+        panelViewportHeight(id),
         minWidth,
         minHeight,
       );
@@ -103,7 +111,7 @@ export function useFloatingPanel(
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [minWidth, minHeight]);
+  }, [id, minWidth, minHeight]);
 
   const start = (event: React.PointerEvent<HTMLElement>, edge?: Edge) => {
     if (event.button !== 0) return;
@@ -120,7 +128,7 @@ export function useFloatingPanel(
     const pointerId = event.pointerId;
     const dragHandle = event.currentTarget as HTMLElement | null;
     const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
+    const viewportHeight = panelViewportHeight(id);
     const isMoveDrag = !edge;
     const panelElement = elementRef.current;
     if (panelElement?.classList.contains("is-floating")) {
@@ -231,7 +239,7 @@ export function useFloatingPanel(
       event.shiftKey
         ? { ...current, width: current.width + dx, height: current.height + dy }
         : { ...current, x: current.x + dx, y: current.y + dy },
-      window.innerWidth, window.innerHeight, minWidth, minHeight,
+      window.innerWidth, panelViewportHeight(id), minWidth, minHeight,
     ));
   };
 

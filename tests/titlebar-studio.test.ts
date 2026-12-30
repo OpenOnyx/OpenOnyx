@@ -19,7 +19,7 @@ function render() {
 }
 afterEach(() => { act(() => root?.unmount()); container?.remove(); });
 
-it('uses the editor surface and a single divider without a stacked lower strip', () => {
+it('uses the studio strip and a single divider without a stacked lower strip', () => {
   render();
   const titlebar = container.querySelector<HTMLElement>('.titlebar')!;
   expect(titlebar.style.backgroundColor).toBe('var(--bg-primary)');
@@ -30,7 +30,7 @@ it('uses the editor surface and a single divider without a stacked lower strip',
     stylesheet.walkRules(rule => { if (rule.selector === selector) rule.walkDecls(decl => { result.set(decl.prop, decl.value); }); });
     return result;
   };
-  expect(declarations('.studio-app .titlebar').get('background')).toBe('var(--bg-primary)');
+  expect(declarations('.studio-app .titlebar').get('background')).toBe('var(--studio-strip, var(--bg-primary))');
   expect(declarations('.studio-app .titlebar').get('border')).toBe('0');
   expect(declarations('.studio-app .titlebar::after').get('bottom')).toBe('0');
   expect(declarations('.studio-app .titlebar::after').get('height')).toBe('1px');
