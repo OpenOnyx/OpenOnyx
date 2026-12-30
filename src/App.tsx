@@ -75,7 +75,7 @@ import {
 } from "./utils/embeddings";
 import { getAnnotation, getCachedAnnotation, generateFirstThoughtExpansion } from "./utils/ai-core";
 import { startEmbeddingResponsivenessMonitor } from "./utils/embedding-performance";
-import { initializeVault, enqueueJob, startProcessing, cancelNoteJobs, setQueueStatusCallback, resetQueueState, type QueueStatus } from "./utils/background-queue";
+import { collectAllMdMetadata, initializeVault, enqueueJob, startProcessing, cancelNoteJobs, setQueueStatusCallback, resetQueueState, type QueueStatus } from "./utils/background-queue";
 import { type LinkType } from "./components/ai/SuggestionBanner";
 import { enrichSuggestions, type EnrichedSuggestion } from "./utils/suggestion-enrichment";
 import { resetSynthesisCache } from "./utils/synthesis";
@@ -2258,34 +2258,16 @@ export default function App() {
     vaultPath,
   ]);
 
-  // Helper: collect all .md metadata from file tree without reading content
-  const collectAllMdMetadata = useCallback((entries: FileEntry[]): Array<{ path: string; modifiedAt: number; size: number }> => {
-    const result: Array<{ path: string; modifiedAt: number; size: number }> = [];
-    for (const entry of entries) {
-      if (entry.isDirectory && entry.children) {
-        result.push(...collectAllMdMetadata(entry.children));
-      } else if (!entry.isDirectory && entry.name.endsWith(".md")) {
-        result.push({
-          path: entry.path,
-          modifiedAt: entry.modifiedAt,
-          size: entry.size,
-        });
-      }
-    }
-    return result;
-  }, []);
-
   // Helper: run vault initialization (scan + enqueue missing embeddings)
   const runVaultInit = useCallback(async (tree: FileEntry[]) => {
     const mdNotes = collectAllMdMetadata(tree);
-    if (mdNotes.length === 0) return;
 
     // Get current active note and recent files for priority
     const activeTab = tabs.find((t) => t.id === activeTabId);
     const activePath = activeTab?.path || null;
 
     await initializeVault(mdNotes, activePath, recentFiles, api);
-  }, [collectAllMdMetadata, tabs, activeTabId, recentFiles]);
+  }, [tabs, activeTabId, recentFiles]);
 
   const initializeRef = useRef(false);
   useEffect(startEmbeddingResponsivenessMonitor, []);
@@ -2328,7 +2310,7 @@ export default function App() {
   }, [vaultPath]);
 
   // A fast tree may commit with the vault. Start its scan after queue reset.
-  useTauriVaultIndex(vaultPath, fileTree, runVaultInit);
+  useTauriVaultIndex(vaultPath, tree, runVaultInit);
 
   // ── Initialize Core Systems ────────────────────────
   useEffect(() => {

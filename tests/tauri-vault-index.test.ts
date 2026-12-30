@@ -59,3 +59,19 @@ it('does not admit the previous tree while the new selection is waiting for its 
     expect(initialize.mock.calls).toEqual([[old], [fresh]]);
   } finally { act(() => root.unmount()); }
 });
+
+it('forwards a published empty inventory but never the loading placeholder', async () => {
+  (window as any).__TAURI_INTERNALS__ = {};
+  const initialize = vi.fn(async (_files: FileEntry[]) => {});
+  const Component = ({ tree }: { tree: FileEntry[] | null }) => {
+    useTauriVaultIndex('/vault', tree, initialize);
+    return null;
+  };
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(React.createElement(Component, { tree: null })));
+    expect(initialize).not.toHaveBeenCalled();
+    await act(async () => root.render(React.createElement(Component, { tree: [] })));
+    expect(initialize).toHaveBeenCalledExactlyOnceWith([]);
+  } finally { act(() => root.unmount()); }
+});

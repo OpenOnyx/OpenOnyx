@@ -12,8 +12,11 @@
  *  - Temporal weighting (recently edited notes processed first)
  */
 
+import type { FileEntry } from "../types";
 import {
   areEmbeddingsAvailable,
+  getEmbeddingGeneration,
+  updateAvailability,
   invalidateEmbeddingPath,
   EMBEDDING_SCHEMA_VERSION,
   loadStoreAsync,
@@ -68,8 +71,35 @@ let failedJobs = 0;
 function completionMessage(): string {
   return failedJobs ? `Analysis incomplete: ${failedJobs} failed` : "Analysis complete";
 }
-let initialization: Promise<{ enqueued: number; alreadyIndexed: number }> | null = null;
-let initializationKey = "";
+type ScanResult = { enqueued: number; alreadyIndexed: number };
+interface VaultScan {
+  generation: number;
+  embeddingGeneration: number;
+  vault: string | undefined;
+  activeNotePath?: string | null;
+  recentPaths: string[];
+  api: any;
+}
+
+let initialization: { scan: VaultScan; key: string; promise: Promise<ScanResult> } | null = null;
+// Keep only the selection and priority hints while offline, never the old tree.
+let deferred: (VaultScan & { phase: "waiting" | "refreshing" | "queued" }) | null = null;
+// A save can take over a recovery slot. Keep its ownership while rechecking
+// both path membership and, after an outage, the source. Neither tag persists.
+const recoveryJobs = new WeakMap<BackgroundJob, "metadata" | "save">();
+const parkedSnapshots = new WeakSet<BackgroundJob>();
+
+// Offline edits may bypass submission and preserve both file size and mtime.
+// Mark only in-memory snapshots. A replacement save supersedes this marker.
+function markParkedSnapshots(): void {
+  if (areEmbeddingsAvailable()) return;
+  for (const jobs of [queuedJobs, activeJobs]) {
+    for (const job of jobs.values()) {
+      if (job.type === "embed" && job.content) parkedSnapshots.add(job);
+    }
+  }
+}
+
 let vaultIndexStarted: number | null = null;
 const jobKey = (job: BackgroundJob) => `${job.type}:${job.path}`;
 let _isProcessing = false;
@@ -153,13 +183,11 @@ async function persistQueue(): Promise<void> {
  * Load persisted queue state from disk.
  * Content is NOT stored — will be loaded on demand during processing.
  */
-async function loadPersistedQueue(): Promise<void> {
+async function loadPersistedQueue(scan: VaultScan): Promise<void> {
   if (_queueLoaded) return;
-  _queueLoaded = true;
-
-  const generation = queueGeneration;
   const state = await readData<PersistedQueue>("queue.json");
-  if (generation !== queueGeneration) return;
+  if (!isCurrent(scan)) return;
+  _queueLoaded = true;
   if (!state || !state.jobs || state.jobs.length === 0) return;
 
   // Only restore if the queue was saved recently (< 24h)
@@ -174,7 +202,7 @@ async function loadPersistedQueue(): Promise<void> {
 
   // Jobs need content to be loaded — defer to processing
   for (const job of state.jobs) {
-    enqueueJob({
+    const restored: BackgroundJob = {
       id: job.id,
       type: job.type as "embed" | "annotate",
       path: job.path,
@@ -183,7 +211,14 @@ async function loadPersistedQueue(): Promise<void> {
       enqueuedAt: job.enqueuedAt,
       modifiedAt: job.modifiedAt,
       size: job.size,
-    });
+    };
+    if (deferred === scan && restored.type === "embed") {
+      // A save may have arrived while the persisted queue was being read.
+      const key = jobKey(restored);
+      if (queuedJobs.has(key) || activeJobs.has(key)) continue;
+      recoveryJobs.set(restored, "metadata");
+    }
+    enqueueJob(restored);
   }
   sortQueue();
 }
@@ -193,13 +228,23 @@ async function loadPersistedQueue(): Promise<void> {
 export function enqueueJob(job: BackgroundJob): void {
   const key = jobKey(job);
   const active = activeJobs.get(key);
-  if (active && !cancelledJobs.has(active) && job.content && active.content === job.content) { countEmbeddingMetric('duplicateIndexEventsAvoided'); return; }
+  if (active && !parkedSnapshots.has(active) && !cancelledJobs.has(active) && job.content && active.content === job.content) {
+    countEmbeddingMetric('duplicateIndexEventsAvoided');
+    return;
+  }
   if (active && job.type === "embed") {
+    // The last recovery slot may already be in flight. Its replacement
+    // must still park on outage even when there is no queued slot to update.
+    if (!cancelledJobs.has(active) && recoveryJobs.has(active) && !recoveryJobs.has(job)) {
+      recoveryJobs.set(job, "save");
+    }
     cancelledJobs.add(active);
     invalidateEmbeddingPath(job.path);
   }
   const existing = queuedJobs.get(key);
   if (existing) {
+    if (recoveryJobs.has(existing)) recoveryJobs.set(existing, recoveryJobs.get(job) ?? "save");
+    parkedSnapshots.delete(existing);
     existing.content = job.content;
     existing.modifiedAt = job.modifiedAt;
     existing.size = job.size;
@@ -290,6 +335,17 @@ export async function resumeProcessing(api?: any): Promise<void> {
 
 async function processBatch(api: any, runGeneration: number): Promise<boolean> {
   if (runGeneration !== queueGeneration) return false;
+  if (deferred && !isCurrent(deferred)) supersedeRecovery();
+  if (deferred && (deferred.phase !== "queued" || !areEmbeddingsAvailable()) &&
+      _queue.some(job => recoveryJobs.has(job))) {
+    // The scan can finish before the processor's IPC probe or typing delay.
+    // Park its already persisted jobs until a fresh inventory revalidates them.
+    markParkedSnapshots();
+    if (deferred.phase === "queued") deferred.phase = "waiting";
+    _isProcessing = false;
+    reportStatus("Local analysis fallback ready");
+    return false;
+  }
   if (!areEmbeddingsAvailable()) {
     _queue = [];
     queuedJobs.clear(); activeJobs.clear();
@@ -322,11 +378,18 @@ async function processBatch(api: any, runGeneration: number): Promise<boolean> {
       if (job.type === 'embed') {
         // Vault scans already supplied a stat result. Reuse it for startup;
         // watcher/save jobs without one still use the validated native IPC.
-        const metadata = job.modifiedAt !== undefined && job.size !== undefined
+        const metadata = !parkedSnapshots.has(job) && job.modifiedAt !== undefined && job.size !== undefined
           ? (countEmbeddingMetric('metadataReuse'), { modifiedAt: job.modifiedAt, size: job.size })
           : await timeEmbeddingOperation('metadataReadMs', () => requestFileMetadata(api, job.path, typeof window !== 'undefined' ? (window as any).__oo_vault_path : undefined));
         if (runGeneration !== queueGeneration || cancelledJobs.has(job)) return { job, cancelled: true };
         if (metadata === null) return { job, skipped: true };
+        // Only a snapshot that crossed an outage needs a source check.
+        if (parkedSnapshots.has(job)) {
+          content = await timeEmbeddingOperation('noteReadMs', () => api.readFile(job.path));
+          if (runGeneration !== queueGeneration || cancelledJobs.has(job)) return { job, cancelled: true };
+          if (typeof content !== 'string') return { job, error: new Error('Missing source') };
+          job.content = content;
+        }
         await embedNote(store, job.path, content, metadata.modifiedAt, metadata.size, job.priority === 0 ? 1 : 2);
       } else {
         await getAnnotation(job.path, content);
@@ -399,6 +462,7 @@ export async function startProcessing(api?: any): Promise<void> {
   }
 
   if (runGeneration !== queueGeneration) return;
+  if (deferred?.phase === "queued") deferred = null;
   recordEmbeddingMetric("indexProcessingMs", performance.now() - started);
   recordEmbeddingMetric("vaultIndexMs", performance.now() - (vaultIndexStarted ?? started));
   vaultIndexStarted = null;
@@ -421,6 +485,8 @@ export async function startProcessing(api?: any): Promise<void> {
 
 export function cancelProcessing(): void {
   queueGeneration++;
+  initialization = null;
+  deferred = null;
   failedJobs = 0;
   for (const job of activeJobs.values()) if (job.type === 'embed') invalidateEmbeddingPath(job.path);
   queuedJobs.clear(); activeJobs.clear();
@@ -434,10 +500,12 @@ export function cancelProcessing(): void {
 
 export function resetQueueState(): void {
   queueGeneration++;
+  initialization = null;
+  deferred = null;
   failedJobs = 0;
   for (const job of activeJobs.values()) if (job.type === 'embed') invalidateEmbeddingPath(job.path);
   queuedJobs.clear(); activeJobs.clear();
-  initialization = null; initializationKey = ""; vaultIndexStarted = null;
+  vaultIndexStarted = null;
   if (_reportTimeout) clearTimeout(_reportTimeout);
   _reportTimeout = null;
   _queue = [];
@@ -453,6 +521,16 @@ export function resetQueueState(): void {
 if (typeof window !== "undefined") window.addEventListener("openonyx:vault-changing", resetQueueState);
 
 if (typeof window !== 'undefined') {
+  // A reconnect can arrive before the processor's typing delay expires.
+  window.addEventListener('offline', markParkedSnapshots);
+  window.addEventListener('openonyx:embeddings-available', resumeDeferredScan);
+  window.addEventListener('focus', () => {
+    // The native watcher excludes the hidden model cache. Check on return,
+    // only when an offline vault still needs reconciliation.
+    if (!deferred || !isCurrent(deferred)) return;
+    if (areEmbeddingsAvailable()) void resumeDeferredScan();
+    else void updateAvailability();
+  });
   window.addEventListener('openonyx:embedding-model-state', ((event: CustomEvent<'loading' | 'downloading' | 'ready'>) => {
     if (!_isProcessing) return;
     if (event.detail === 'downloading') {
@@ -481,36 +559,112 @@ export interface VaultNoteMetadata {
   size: number;
 }
 
-/**
- * Scan all notes in the vault and enqueue embedding jobs for any that
- * are missing from the embedding store. Supports queue resumption from disk.
- */
-async function initializeVaultInternal(
-  allNotes: VaultNoteMetadata[],
-  activeNotePath?: string | null,
-  recentPaths: string[] = [],
-  api?: any,
-): Promise<{ enqueued: number; alreadyIndexed: number }> {
-  if (!areEmbeddingsAvailable()) {
-    _isProcessing = false;
-    _processedCount = 0;
-    _totalCount = allNotes.length;
-    reportStatus("Local analysis fallback ready");
-    return { enqueued: 0, alreadyIndexed: allNotes.length };
+export function collectAllMdMetadata(entries: FileEntry[]): VaultNoteMetadata[] {
+  const result: VaultNoteMetadata[] = [];
+  for (const entry of entries) {
+    if (entry.isDirectory && entry.children) {
+      result.push(...collectAllMdMetadata(entry.children));
+    } else if (!entry.isDirectory && entry.name.endsWith(".md")) {
+      result.push({ path: entry.path, modifiedAt: entry.modifiedAt, size: entry.size });
+    }
   }
+  return result;
+}
 
-  const runGeneration = queueGeneration;
-  // Load any persisted queue state first
-  await loadPersistedQueue();
-  if (runGeneration !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
-  if (!await checkMetadataInfrastructure(api, runGeneration)) {
-    if (runGeneration !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
+const selectedVault = (): string | undefined =>
+  typeof window !== "undefined" ? (window as any).__oo_vault_path : undefined;
+
+function isCurrent(scan: VaultScan): boolean {
+  return (initialization?.scan === scan || deferred === scan) &&
+    scan.generation === queueGeneration && scan.embeddingGeneration === getEmbeddingGeneration() &&
+    scan.vault === selectedVault();
+}
+
+function discardRecoveryJobs(missing?: Set<string>, validPaths?: Set<string>): boolean {
+  const oldLength = _queue.length;
+  _queue = _queue.filter(job => {
+    const owner = recoveryJobs.get(job);
+    if (!owner || (owner === "save" ? validPaths : missing)?.has(job.path)) return true;
+    queuedJobs.delete(jobKey(job));
+    return false;
+  });
+  if (_queue.length === oldLength) return false;
+  _totalCount = _processedCount + _queue.length + activeJobs.size;
+  return true;
+}
+
+function supersedeRecovery(replacement?: VaultNoteMetadata[]): void {
+  if (!deferred) return;
+  const current = isCurrent(deferred);
+  deferred = null;
+  const validPaths = current && replacement ? new Set(replacement.map(note => note.path)) : undefined;
+  if (discardRecoveryJobs(undefined, validPaths) && current) void persistQueue();
+}
+
+async function resumeDeferredScan(): Promise<void> {
+  const scan = deferred;
+  if (!scan || scan.phase !== "waiting" || !areEmbeddingsAvailable()) return;
+  if (!isCurrent(scan)) { supersedeRecovery(); return; }
+  scan.phase = "refreshing";
+  try {
+    // Renames and ordinary modifications may not have published a new tree.
+    const tree = await scan.api.getFileTree();
+    if (!isCurrent(scan) || !areEmbeddingsAvailable()) return;
+    await scheduleScan(collectAllMdMetadata(tree), scan);
+  } catch (error) {
+    console.warn("[Queue] Deferred vault indexing failed:", error);
+  } finally {
+    if (deferred === scan && deferred.phase !== "queued") deferred.phase = "waiting";
+  }
+}
+
+function canReconcile(scan: VaultScan, count: number): boolean {
+  if (!isCurrent(scan)) return false;
+  if (areEmbeddingsAvailable()) return true;
+
+  deferred = { ...scan, phase: "waiting" };
+  if (!_isProcessing) {
+    _processedCount = 0;
+    _totalCount = count;
+    reportStatus("Local analysis fallback ready");
+  }
+  // The module's first cache probe can precede selection of the desktop vault.
+  void updateAvailability();
+  return false;
+}
+
+// Check at publication time too: a live save may already be in the processor
+// when a delayed inventory finishes. Enqueueing metadata would cancel it.
+function protectLiveSave(path: string, recovering: boolean): boolean {
+  const key = `embed:${path}`;
+  const active = activeJobs.get(key);
+  if (active && !cancelledJobs.has(active) && (recovering || recoveryJobs.get(active) === "save")) return true;
+  const queued = queuedJobs.get(key);
+  if (!queued) return false;
+  if (recovering && !recoveryJobs.has(queued)) recoveryJobs.set(queued, "save");
+  return recoveryJobs.get(queued) === "save";
+}
+
+async function initializeVaultInternal(allNotes: VaultNoteMetadata[], scan: VaultScan): Promise<ScanResult> {
+  const { generation, activeNotePath, recentPaths, api } = scan;
+  const ready = () => canReconcile(scan, allNotes.length);
+  if (!ready()) return { enqueued: 0, alreadyIndexed: 0 };
+
+  await loadPersistedQueue(scan);
+  if (!ready()) return { enqueued: 0, alreadyIndexed: 0 };
+  const supported = await checkMetadataInfrastructure(api, generation);
+  if (!ready()) return { enqueued: 0, alreadyIndexed: 0 };
+  const recovering = deferred === scan;
+  if (!supported) {
     const recent = new Set(recentPaths);
-    for (const note of allNotes) enqueueJob({
-      id: `embed-${note.path}`, type: "embed", path: note.path, content: "",
-      priority: note.path === activeNotePath ? 0 : recent.has(note.path) ? 1 : 2,
-      enqueuedAt: Date.now(), modifiedAt: note.modifiedAt, size: note.size,
-    });
+    for (const note of allNotes) {
+      if (protectLiveSave(note.path, recovering)) continue;
+      enqueueJob({
+        id: `embed-${note.path}`, type: "embed", path: note.path, content: "",
+        priority: note.path === activeNotePath ? 0 : recent.has(note.path) ? 1 : 2,
+        enqueuedAt: Date.now(), modifiedAt: note.modifiedAt, size: note.size,
+      });
+    }
     await persistQueue();
     return { enqueued: allNotes.length, alreadyIndexed: 0 };
   }
@@ -519,13 +673,15 @@ async function initializeVaultInternal(
   // already have cached embeddings. Without this, the in-memory Map is
   // empty and every note looks "new", causing full re-analysis.
   const store = await loadStoreAsync();
-  if (runGeneration !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
+  if (!ready()) return { enqueued: 0, alreadyIndexed: 0 };
 
   // Prune any stored embeddings for notes that have been deleted from the vault
   const validNotePaths = new Set(allNotes.map((n) => n.path));
   pruneMissingEmbeddings(store, validNotePaths);
 
-  let enqueued = 0;
+  // Keep partial results private until the last asynchronous metadata check.
+  // An empty or newer inventory may supersede this one while reading a note.
+  const missing: VaultNoteMetadata[] = [];
   let alreadyIndexed = 0;
   const recentSet = new Set(recentPaths);
   const now = Date.now();
@@ -533,7 +689,6 @@ async function initializeVaultInternal(
   if (!_isProcessing) _processedCount = 0;
 
   for (const note of allNotes) {
-    if (runGeneration !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
     const existing = store.entries.get(note.path);
     const hasStoredSignal = existing?.vector?.some((value) => Math.abs(value) > 1e-8);
     const isUnchanged = existing &&
@@ -547,10 +702,12 @@ async function initializeVaultInternal(
       continue;
     }
 
-    if (existing && api?.readFile) {
+    // The parked owner will read this path once, after membership is known.
+    const owner = queuedJobs.get(`embed:${note.path}`);
+    if (existing && api?.readFile && !(owner && parkedSnapshots.has(owner))) {
       try {
         const content = await api.readFile(note.path);
-        if (runGeneration !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
+        if (!ready()) return { enqueued: 0, alreadyIndexed: 0 };
         if (
           typeof content === "string" &&
           refreshEmbeddingMetadataIfUnchanged(store, note.path, content, note.modifiedAt, note.size)
@@ -560,14 +717,23 @@ async function initializeVaultInternal(
         }
       } catch {
         // If content cannot be read here, let the queue processor handle/skip it.
+        if (!ready()) return { enqueued: 0, alreadyIndexed: 0 };
       }
     }
+    missing.push(note);
+  }
 
+  let changed = recovering && discardRecoveryJobs(new Set(missing.map(note => note.path)), validNotePaths);
+  for (const note of missing) {
+    if (protectLiveSave(note.path, recovering)) continue;
     let priority = 2;
     if (note.path === activeNotePath) priority = 0;
     else if (recentSet.has(note.path)) priority = 1;
 
-    enqueueJob({
+    const queued = queuedJobs.get(`embed:${note.path}`);
+    if (recovering && queued && queued.modifiedAt === note.modifiedAt &&
+        queued.size === note.size && queued.priority <= priority) continue;
+    const job: BackgroundJob = {
       id: `embed-${note.path}`,
       type: "embed",
       path: note.path,
@@ -576,38 +742,66 @@ async function initializeVaultInternal(
       enqueuedAt: now,
       modifiedAt: note.modifiedAt,
       size: note.size,
-    });
-    enqueued++;
+    };
+    if (recovering) recoveryJobs.set(job, "metadata");
+    enqueueJob(job);
+    changed = true;
   }
 
   _totalCount = _processedCount + _queue.length + activeJobs.size;
-
-  if (_queue.length > 0) {
-    // Persist queue before starting
-    await persistQueue();
-    if (runGeneration === queueGeneration) void startProcessing(api);
+  if (changed || (!recovering && _queue.length)) await persistQueue();
+  if (_queue.length && ready()) {
+    if (deferred === scan && _queue.some(job => recoveryJobs.has(job))) deferred.phase = "queued";
+    void startProcessing(api).catch(error => {
+      if (deferred === scan && isCurrent(scan)) deferred.phase = "waiting";
+      console.warn("[Queue] Failed to start vault indexing:", error);
+    });
   }
 
-  return { enqueued, alreadyIndexed };
+  return { enqueued: missing.length, alreadyIndexed };
 }
 
 /** Coalesce duplicate scans; delay startup inference until the editor can paint. */
 export function initializeVault(
   allNotes: VaultNoteMetadata[], activeNotePath?: string | null, recentPaths: string[] = [], api?: any,
-): Promise<{ enqueued: number; alreadyIndexed: number }> {
+): Promise<ScanResult> {
+  return scheduleScan(allNotes, {
+    generation: queueGeneration, embeddingGeneration: getEmbeddingGeneration(), vault: selectedVault(),
+    activeNotePath, recentPaths, api,
+  });
+}
+
+function scheduleScan(allNotes: VaultNoteMetadata[], scan: VaultScan): Promise<ScanResult> {
+  if (allNotes.length === 0) {
+    supersedeRecovery();
+    initialization = null;
+    return Promise.resolve({ enqueued: 0, alreadyIndexed: 0 });
+  }
   const key = JSON.stringify(allNotes);
-  if (initialization && initializationKey === key) return initialization;
-  const generation = queueGeneration;
+  // A recovery must not join the offline attempt that just deferred it.
+  if (deferred !== scan) {
+    if (initialization && initialization.key === key && isCurrent(initialization.scan)) {
+      return initialization.promise;
+    }
+    supersedeRecovery(allNotes);
+  }
   if (vaultIndexStarted === null) vaultIndexStarted = performance.now();
-  const prior = initialization;
-  initializationKey = key;
+  const prior = initialization?.promise;
   const promise = (async () => {
-    if (prior) await prior;
+    if (prior) {
+      // Serialize scans without propagating an older failure to its successor.
+      // The original promise still rejects for the caller that owns it.
+      await prior.catch(() => {});
+      if (!isCurrent(scan)) return { enqueued: 0, alreadyIndexed: 0 };
+    }
     await new Promise((resolve) => setTimeout(resolve, isTauriDesktop() ? 1500 : 300));
-    if (generation !== queueGeneration) return { enqueued: 0, alreadyIndexed: 0 };
-    return initializeVaultInternal(allNotes, activeNotePath, recentPaths, api);
+    if (!isCurrent(scan)) return { enqueued: 0, alreadyIndexed: 0 };
+    const result = await initializeVaultInternal(allNotes, scan);
+    // A published recovery still owns its jobs until the processor drains them.
+    if (deferred === scan && deferred.phase === "refreshing") deferred = null;
+    return result;
   })();
-  initialization = promise;
-  void promise.finally(() => { if (initialization === promise) initialization = null; }).catch(() => {});
+  initialization = { scan, key, promise };
+  void promise.finally(() => { if (initialization?.scan === scan) initialization = null; }).catch(() => {});
   return promise;
 }

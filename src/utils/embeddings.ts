@@ -121,7 +121,12 @@ export function isSemanticEmbeddingAvailable(): boolean {
   return _modelReady;
 }
 
-let _embeddingsAvailable = typeof navigator !== "undefined" ? navigator.onLine : true;
+// Online access and a resident model work across vaults. A cache hit only
+// establishes availability for the selection in which it was checked.
+type Availability = boolean | { generation: number; vault: string | undefined };
+let availability: Availability = typeof navigator === "undefined" || navigator.onLine;
+const currentVault = (): string | undefined =>
+  typeof window !== "undefined" ? (window as any).__oo_vault_path : undefined;
 
 export async function isModelCached(): Promise<boolean> {
   if (typeof window === "undefined") return false;
@@ -146,41 +151,56 @@ export async function isModelCached(): Promise<boolean> {
   return false;
 }
 
-export async function updateAvailability(): Promise<void> {
-  const online = typeof navigator !== "undefined" ? navigator.onLine : true;
-  const generation = getEmbeddingGeneration();
-  if (!online) {
-    const cached = await isModelCached();
-    if (generation === getEmbeddingGeneration()) _embeddingsAvailable = _modelReady || cached;
-  } else {
-    _embeddingsAvailable = true;
+let availabilityRevision = 0;
+
+function publishAvailability(next: Availability): void {
+  const wasAvailable = areEmbeddingsAvailable();
+  availability = next;
+  if (!wasAvailable && areEmbeddingsAvailable() && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("openonyx:embeddings-available"));
   }
 }
 
+export async function updateAvailability(): Promise<void> {
+  const revision = ++availabilityRevision;
+  if (_modelReady || typeof navigator === "undefined" || navigator.onLine) {
+    publishAvailability(true);
+    return;
+  }
+  // Do not admit new work on a stale online/ready signal during an offline probe.
+  if (availability === true) availability = false;
+  const generation = getEmbeddingGeneration();
+  const vault = currentVault();
+  const cached = await isModelCached();
+  // An online event, a newer probe or a new vault selection supersedes this read.
+  if (revision !== availabilityRevision || generation !== getEmbeddingGeneration()) return;
+  if (vault !== currentVault()) return;
+  publishAvailability(cached ? { generation, vault } : false);
+}
+
 if (typeof window !== "undefined") {
-  updateAvailability();
-
-  window.addEventListener("online", () => {
-    _embeddingsAvailable = true;
-  });
-
-  window.addEventListener("offline", async () => {
-    await updateAvailability();
-  });
+  void updateAvailability();
+  window.addEventListener("online", updateAvailability);
+  window.addEventListener("offline", updateAvailability);
 }
 
 export function areEmbeddingsAvailable(): boolean {
-  return _embeddingsAvailable;
+  return typeof availability === "boolean" ? availability :
+    availability.generation === getEmbeddingGeneration() && availability.vault === currentVault();
 }
 
 embeddingWorkerClient.onState = (state) => {
   _modelReady = state === "ready";
   if (state === 'unloaded') {
+    void updateAvailability();
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('openonyx:embedding-model-state', { detail: state }));
     return;
   }
   _loadProgress = _modelReady ? 100 : state === 'downloading' ? 20 : 10;
-  if (_modelReady) _disabledReason = null;
+  if (_modelReady) {
+    _disabledReason = null;
+    void updateAvailability();
+  }
   const status = _modelReady ? 'Model ready' : state === 'downloading' ? 'Downloading local analysis model...' : 'Loading analysis engine...';
   _onProgress?.(_loadProgress, status);
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('openonyx:embedding-model-state', { detail: state }));
