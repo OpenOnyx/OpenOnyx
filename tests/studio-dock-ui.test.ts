@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Ribbon } from '../src/components/layout/Ribbon';
 import { readStudioPreference } from '../src/utils/studioTools';
 import { installGlobalTooltips } from '../src/lib/tooltips';
+import { noteDockMargins } from '../src/utils/noteDockMargins';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -175,9 +176,12 @@ it('centers in the available column and restores overflow without changing pins'
     expect(buttons()).toHaveLength(6);
     setColumn(800, 233, 576);
     expect(dock.style.left).toBe('404.5px');
+    const depth = () => ['--dock-center', '--dock-width'].map(key => workspace.style.getPropertyValue(key));
+    expect(depth()).toEqual(['171.5px', '302px']);
     expect(buttons()).toHaveLength(6);
     setColumn(800, 280, 500);
     expect(buttons()).toEqual(['Library', 'Search', 'More tools']);
+    expect(depth()).toEqual(['110px', '158px']);
     setColumn(1440, 302, 1140);
     expect(dock.style.left).toBe('720px');
     expect(buttons()).toHaveLength(6);
@@ -193,14 +197,40 @@ it('centers in the available column and restores overflow without changing pins'
     Object.defineProperty(app, 'clientWidth', { value: 1744, configurable: true });
     setColumn(1918, 302, 1744);
     expect(dock.style.left).toBe('872px');
+    expect(depth()).toEqual(['570px', '302px']);
     Object.defineProperty(app, 'clientWidth', { value: 727, configurable: true });
     setColumn(800, 269, 727);
     expect(dock.style.left).toBe('498px');
     expect(readStudioPreference('dock', [])).toEqual(['library', 'search', 'graph', 'canvas', 'ai']);
     act(() => root.render(null));
     expect(disconnect).toHaveBeenCalled();
+    expect(depth()).toEqual(['', '']);
   } finally {
     Object.defineProperty(window, 'innerWidth', { value: original, configurable: true });
     vi.unstubAllGlobals();
   }
+});
+
+it('tracks caret clearance through zoom, compact layout, dock removal and source mode', () => {
+  const parent = document.createElement('div');
+  const dom = document.createElement('div');
+  const scrollDOM = document.createElement('div');
+  parent.dataset.studioNote = 'edit';
+  parent.append(dom);
+  dom.append(scrollDOM);
+  container.append(parent);
+  const view = { dom, scrollDOM, scaleY: 1 };
+  expect(noteDockMargins(view)).toBeNull();
+  scrollDOM.style.setProperty('--note-dock-clearance', '92px');
+  scrollDOM.style.scrollPaddingBottom = '92px';
+  expect(noteDockMargins(view)).toEqual({ bottom: 92 });
+  view.scaleY = 1.25;
+  scrollDOM.style.setProperty('--note-dock-clearance', '120px');
+  scrollDOM.style.scrollPaddingBottom = '120px';
+  expect(noteDockMargins(view)).toEqual({ bottom: 150 });
+  delete parent.dataset.studioNote;
+  expect(noteDockMargins(view)).toBeNull();
+  parent.dataset.studioNote = 'edit';
+  scrollDOM.style.removeProperty('--note-dock-clearance');
+  expect(noteDockMargins(view)).toBeNull();
 });

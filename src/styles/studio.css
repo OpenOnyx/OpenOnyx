@@ -1155,28 +1155,56 @@ html[data-theme-mode="light"] .studio-app.has-wallpaper .onyx-statusbar {
 .studio-app .onyx-statusbar > div:last-child {
   pointer-events: auto;
 }
+/* Keep the scrollport full height. Only an unsplit note gets a veil,
+   clipped by the editor column below panels, status and the real dock. */
 .studio-bottom-veil {
-  position: fixed;
+  display: none;
+  position: absolute;
   inset: auto 0 0;
-  height: clamp(88px, 12vh, 112px);
-  z-index: 3000;
+  height: calc(var(--note-dock-clearance) + 12px);
+  z-index: 1;
   pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    color-mix(in srgb, var(--bg-primary) 75%, transparent) 55%,
-    color-mix(in srgb, var(--bg-primary) 96%, transparent)
-  );
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 48%);
-  mask-image: linear-gradient(to bottom, transparent, #000 48%);
+  background: linear-gradient(to bottom, transparent,
+    color-mix(in srgb, var(--bg-primary) 15%, transparent) 24%,
+    color-mix(in srgb, var(--bg-primary) 68%, transparent) 62%,
+    var(--dock-fade-end, color-mix(in srgb, var(--bg-primary) 96%, transparent)));
 }
-/* A full-width backdrop blur is expensive in WebKit and softens note text
-   near the dock. Keep the gradient without filtering the document behind it. */
+body:has(> .studio-dock) .editor-column:has([data-studio-note]):not(:has(.editor-container > .resizer)) > .studio-bottom-veil {
+  display: block;
+}
+/* Never filter a full-width surface in WebKit. Only the small feathered
+   area behind the controls samples the scrolling document. */
 html.tauri-desktop .studio-bottom-veil {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+.studio-bottom-veil::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--dock-center);
+  transform: translateX(-50%);
+  width: min(calc(var(--dock-width) + 208px), 700px, 100%);
+  height: 130px;
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  --dock-feather: radial-gradient(ellipse closest-side, #000 45%, #000b 65%, transparent);
+  -webkit-mask-image: var(--dock-feather);
+  mask-image: var(--dock-feather);
+}
+.studio-dock {
+  border-radius: 18px;
+  --dock-cast: rgb(0 0 0 / 46%);
+  --dock-contact: rgb(0 0 0 / 34%);
+  box-shadow: 0 5px 30px 5px var(--dock-cast), 0 3px 9px -1px var(--dock-contact);
+}
+html[data-theme-mode="light"] .studio-dock {
+  --dock-cast: rgb(0 0 0 / 8%);
+  --dock-contact: rgb(0 0 0 / 9%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .studio-bottom-veil::before { content: none; }
+  .studio-dock { box-shadow: none; }
 }
 
 /* Disable expensive framebuffer backdrop-filter readbacks across desktop UI
@@ -1853,14 +1881,34 @@ html.tauri-desktop .graph-mode-switch {
     --library-default-width: 286px;
   }
 }
-/* The dock is portaled next to the app. Give the scrollport a real lower
-   edge only while that toolbar is present. Stacked status needs more room. */
-body:has(> .studio-dock) .studio-app .editor-container :is([data-studio-note="edit"] > .cm-editor > .cm-scroller, [data-studio-note="read"]) {
-  max-height: calc(100% - var(--note-dock-clearance, 80px));
+/* Clear the dock when navigating to a caret or link. Stacked status
+   lifts the toolbar above the status row. */
+body:has(> .studio-dock) .studio-app { --dock-bottom: 8px; }
+body:has(> .studio-dock[data-stacked]) .studio-app {
+  --dock-bottom: 50px;
+  --dock-fade-end: var(--bg-primary) calc(100% - var(--dock-bottom));
 }
-body:has(> .studio-dock[data-stacked]) .studio-app { --note-dock-clearance: 122px; }
 @media (max-width: 1050px) {
-  .studio-app { --note-dock-clearance: 111px; }
+  body:has(> .studio-dock) .studio-app {
+    --dock-bottom: 36px;
+    --dock-fade-end: var(--bg-primary) calc(100% - var(--dock-bottom));
+  }
+}
+body:has(> .studio-dock) .editor-column:has(> .studio-bottom-veil):not(:has(.editor-container > .resizer)) {
+  --note-dock-clearance: calc(var(--dock-bottom) + 62px + 22px);
+}
+/* Finish fading before the status labels under a raised dock. Wallpaper
+   uses translucent paper, so fade the ink itself there. */
+.studio-app.has-wallpaper .editor-container :is([data-studio-note="edit"] > .cm-editor > .cm-scroller, [data-studio-note="read"]) {
+  --dock-ink-mask: linear-gradient(to bottom, #000 calc(100% - var(--note-dock-clearance) + 50px), transparent calc(100% - var(--dock-bottom)));
+  -webkit-mask-image: var(--dock-ink-mask);
+  mask-image: var(--dock-ink-mask);
+}
+/* A divider or auxiliary surface can intersect the dock. Keep the
+   original protected scrollports there instead of painting across panes. */
+body:has(> .studio-dock) .editor-column:is(:not(:has(> .studio-bottom-veil)), :has(.editor-container > .resizer))
+  .editor-container :is([data-studio-note="edit"] > .cm-editor > .cm-scroller, [data-studio-note="read"]) {
+  max-height: calc(100% - var(--dock-bottom) - 62px - 10px);
 }
 /* The pane paints the paper, including the gutters. Only the text measure
    narrows when the user changes readable width. */
@@ -1927,7 +1975,7 @@ body:has(> .studio-dock[data-stacked]) .studio-app { --note-dock-clearance: 122p
 }
 .studio-app [data-studio-note="read"],
 .studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller {
-  scroll-padding-bottom: 24px;
+  scroll-padding-bottom: var(--note-dock-clearance, 24px);
 }
 .studio-app [data-studio-note="read"] > .markdown-preview,
 .studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller > .cm-content {
@@ -2042,7 +2090,6 @@ body:has(> .studio-dock[data-stacked]) .studio-app { --note-dock-clearance: 122p
 .studio-app [data-studio-note] :is(.cm-live-task-checkbox, .task-checkbox):checked::after {
   border-color: var(--bg-primary) !important;
 }
-.studio-app:has([data-studio-note]) .studio-bottom-veil { display: none; }
 
 /* Built-in controls only. Panel contents and plugin views keep their own type. */
 .studio-app .studio-panel.is-floating > .studio-panel-header > span,

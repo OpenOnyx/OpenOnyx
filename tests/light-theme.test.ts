@@ -24,7 +24,7 @@ it("keeps light theme text and accents readable on their surfaces", () => {
 it("uses the active theme shadow for the dock and keeps its surrounding fade", () => {
   const css = readFileSync("src/styles/studio.css", "utf8");
   expect(css).toMatch(/\.studio-dock-items\s*\{[^}]*box-shadow:\s*var\(--shadow-md\)/s);
-  expect(css).toMatch(/\.studio-bottom-veil\s*\{[^}]*backdrop-filter:\s*blur\(/s);
+  expect(css).toMatch(/\.studio-bottom-veil\s*\{[^}]*linear-gradient\([^}]*color-mix\(in srgb, var\(--bg-primary\)/s);
 });
 
 it("provides distinct dock surface colors for light, grey, and dark themes", () => {

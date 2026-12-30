@@ -76,6 +76,7 @@ import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { Marked, marked } from "marked";
 import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
 import { observeEditorGutterAlignment } from "../../utils/editorGutterAlignment";
+import { noteDockMargins } from "../../utils/noteDockMargins";
 import { SearchReplace } from "./SearchReplace";
 import { getDisplayDomain } from "../../utils/urlHelper";
 import {
@@ -6226,6 +6227,7 @@ export const Editor = React.memo(function Editor({
           },
         }),
         EditorView.editable.of(!readOnly),
+        EditorView.scrollMargins.of(noteDockMargins),
         EditorView.theme({
           "&": {
             height: "100%",

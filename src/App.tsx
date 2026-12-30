@@ -5643,7 +5643,6 @@ export default function App() {
               isFullScreen={isNativeFullScreen}
             />
         <div className="relative z-[1] flex flex-row flex-1 min-h-0 overflow-hidden">
-        {vaultPath && !isFTUXZeroState && <div className="studio-bottom-veil" aria-hidden="true" />}
         {vaultPath && !isFTUXZeroState && (
           <Ribbon
             workspaceRef={editorColumnRef}
@@ -5844,6 +5843,9 @@ export default function App() {
 
             <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
               <div ref={editorColumnRef} className={`editor-column relative flex flex-col flex-1 min-w-0 overflow-hidden ${settings.backgroundImage ? '' : 'bg-[var(--bg-primary)]'}`}>
+                {paneTree.type === "leaf" && !hasAuxPane && (
+                  <div className="studio-bottom-veil" aria-hidden="true" />
+                )}
                 {vaultPath && !isFTUXZeroState && activeTab?.path && activeTab.path !== "__new_tab__" && !activeTab.path.startsWith("__") && (
                   <FormattingToolbar pinnable />
                 )}

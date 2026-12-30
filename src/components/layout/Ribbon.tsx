@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Search,
@@ -236,6 +236,18 @@ function RibbonComponent(props: RibbonProps) {
     ? bounds.left + available / 2
     : Math.max(bounds.left + 12 + halfWidth,
         Math.min(bounds.width / 2, right - 12 - halfWidth));
+  // Keep the optical effect inside the clipped workspace, below floating
+  // panels. Reuse the portaled toolbar's geometry in column coordinates.
+  useLayoutEffect(() => {
+    const column = props.workspaceRef?.current;
+    if (!column) return;
+    column.style.setProperty("--dock-center", `${center - bounds.left}px`);
+    column.style.setProperty("--dock-width", `${halfWidth * 2}px`);
+    return () => {
+      column.style.removeProperty("--dock-center");
+      column.style.removeProperty("--dock-width");
+    };
+  }, [props.workspaceRef, center, bounds.left, halfWidth]);
   const visibleIds = new Set(visible.map(tool => tool.id));
   const listedTools = tools.filter(tool => customizing || !visibleIds.has(tool.id));
   const togglePin = (id: string) =>
