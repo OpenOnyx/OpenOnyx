@@ -3604,9 +3604,7 @@ export default function App() {
   // ── Inline suggestions (appear inside editor) ──────────────────────────
   const {
     inlineSuggestions,
-    setInlineSuggestions,
     nextStepSuggestions,
-    setNextStepSuggestions,
     inlineSuggestionsByPath,
     setInlineSuggestionsByPath,
     nextStepSuggestionsByPath,
@@ -3624,6 +3622,8 @@ export default function App() {
     handleGenerateInsight,
   } = useInlineSuggestions({
     vaultPath,
+    vaultGeneration: selection.generation,
+    nativeVaultGeneration: selection.nativeGeneration,
     tabs,
     activeTabId,
     paneTree,

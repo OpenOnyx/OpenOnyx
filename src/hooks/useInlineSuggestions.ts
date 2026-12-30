@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { Tab, PaneNode } from "../types";
 import { type LinkType } from "../components/ai/SuggestionBanner";
 import { type EnrichedSuggestion } from "../utils/suggestion-enrichment";
+import { matchesSelection, nativeGeneration } from "../utils/vault-transition";
 import { getAPI } from "../utils/api";
 import {
   loadStore,
+  loadStoreAsync,
   getEmbeddingGeneration,
   findSimilar,
   applyHistoryWeighting,
@@ -32,6 +34,8 @@ import { createSuggestionRefresh, SuggestionContentCache } from "../utils/sugges
 import { countEmbeddingMetric, recordEmbeddingMetric } from "../utils/embedding-performance";
 
 const api = getAPI();
+const EMPTY_SUGGESTIONS: EnrichedSuggestion[] = [];
+const EMPTY_RESULTS: Record<string, EnrichedSuggestion[]> = {};
 const GRAPH_TAB_PATH = "__graph__.view";
 const SPACES_TAB_PATH = "__spaces__.view";
 const isCanvasFile = (path: string) => path.toLowerCase().endsWith(".canvas");
@@ -45,6 +49,8 @@ const isHostEditableMarkdownPath = (path: string | null | undefined): path is st
 
 interface InlineSuggestionsOptions {
   vaultPath: string | null;
+  vaultGeneration?: number;
+  nativeVaultGeneration?: number;
   tabs: Tab[];
   activeTabId: string | null;
   paneTree: PaneNode;
@@ -56,6 +62,8 @@ interface InlineSuggestionsOptions {
 
 export function useInlineSuggestions({
   vaultPath,
+  vaultGeneration,
+  nativeVaultGeneration,
   tabs,
   activeTabId,
   paneTree,
@@ -64,45 +72,89 @@ export function useInlineSuggestions({
   currentContentRef,
   collectAllActiveTabPaths,
 }: InlineSuggestionsOptions) {
-  const [inlineSuggestions, setInlineSuggestions] = useState<EnrichedSuggestion[]>([]);
-  const [nextStepSuggestions, setNextStepSuggestions] = useState<EnrichedSuggestion[]>([]);
-  const [inlineSuggestionsByPath, setInlineSuggestionsByPath] = useState<Record<string, EnrichedSuggestion[]>>({});
-  const [nextStepSuggestionsByPath, setNextStepSuggestionsByPath] = useState<Record<string, EnrichedSuggestion[]>>({});
+  const [confirmation, setConfirmation] = useState(0);
+  const selection = useMemo(() => ({
+    vaultPath, vaultGeneration, native: nativeVaultGeneration ?? nativeGeneration(api), confirmation,
+  }), [vaultPath, vaultGeneration, nativeVaultGeneration, confirmation]);
+  const active = tabs.find(tab => tab.id === activeTabId)?.path;
+  const paths = new Set(collectAllActiveTabPaths(paneTree).filter(isHostEditableMarkdownPath));
+  // A populated pane tree is authoritative even if the focused tab ID lags.
+  if (!paths.size && !("tabs" in paneTree) && !("children" in paneTree) && isHostEditableMarkdownPath(active)) {
+    paths.add(active);
+  }
+  const activePath = active && paths.has(active) ? active : null;
+  const visibleKey = JSON.stringify([...paths]);
+  const visible = useRef(new Set<string>());
+  const owner = useRef<typeof selection | null>(null);
+  const storeGeneration = getEmbeddingGeneration();
+  const generation = useRef(storeGeneration);
+  const emptyStore = useRef(false);
+  const contentCache = useRef(new SuggestionContentCache());
+  // Each request owns its input set. Replacing the set prevents an older
+  // completion from matching a new request, even after returning to a path.
+  const requests = useRef(new Map<string, Set<string>>());
+  const previousPath = useRef<string | null>(null);
+  const [inlineResults, setInlineSuggestionsByPath] = useState<Record<string, EnrichedSuggestion[]>>({});
+  const [nextResults, setNextStepSuggestionsByPath] = useState<Record<string, EnrichedSuggestion[]>>({});
+  // A new selection can render before the layout cleanup removes old maps.
+  const valid = selection === owner.current && generation.current === storeGeneration;
+  const inlineSuggestionsByPath = valid ? inlineResults : EMPTY_RESULTS;
+  const nextStepSuggestionsByPath = valid ? nextResults : EMPTY_RESULTS;
+  const inlineSuggestions = (activePath && inlineSuggestionsByPath[activePath]) || EMPTY_SUGGESTIONS;
+  const nextStepSuggestions = (activePath && nextStepSuggestionsByPath[activePath]) || EMPTY_SUGGESTIONS;
   const [inlineAnnotationByPath, setInlineAnnotationByPath] = useState<Record<string, string | null>>({});
   const [generatingInsightPaths, setGeneratingInsightPaths] = useState<Set<string>>(new Set());
   const [showInlineInsightByTab, setShowInlineInsightByTab] = useState<Record<string, boolean>>({});
 
-  const refreshVersions = useRef(new Map<string, number>());
-  const contentCache = useRef(new SuggestionContentCache());
-  const activePathRef = useRef<string | undefined>(undefined);
-  activePathRef.current = tabs.find((tab) => tab.id === activeTabId)?.path;
-  useEffect(() => {
-    refreshVersions.current.clear(); contentCache.current.clear();
-    setInlineSuggestionsByPath({}); setNextStepSuggestionsByPath({});
-    return () => { refreshVersions.current.clear(); contentCache.current.clear(); };
-  }, [vaultPath]);
-  const readSuggestionContent = async (path: string, generation: number): Promise<string> => {
-    const cached = contentCache.current.get(path);
-    if (cached !== undefined) return cached;
-    const text = (await api.readFile(path)) || "";
-    if (generation === getEmbeddingGeneration()) contentCache.current.set(path, text);
-    return text;
-  };
+  const ownsSelection = useCallback(() => owner.current === selection &&
+    matchesSelection(api, selection.vaultPath, selection.native), [selection]);
+
+  const discard = useCallback((paths?: Set<string>) => {
+    if (paths) {
+      for (const path of paths) requests.current.delete(path);
+    } else {
+      requests.current.clear();
+      contentCache.current.clear();
+      previousPath.current = null;
+      emptyStore.current = false;
+    }
+    const remove = (prev: Record<string, EnrichedSuggestion[]>) => {
+      if (!Object.keys(prev).some(path => !paths || paths.has(path))) return prev;
+      return paths ? Object.fromEntries(Object.entries(prev).filter(([path]) => !paths.has(path))) : {};
+    };
+    setInlineSuggestionsByPath(remove);
+    setNextStepSuggestionsByPath(remove);
+  }, []);
+
+  const syncGeneration = useCallback(() => {
+    const next = getEmbeddingGeneration();
+    if (generation.current !== next) {
+      generation.current = next;
+      discard();
+    }
+  }, [discard]);
 
   const refreshInlineSuggestions = useCallback(async (notePath: string) => {
-    const generation = getEmbeddingGeneration();
-    const version = (refreshVersions.current.get(notePath) || 0) + 1;
-    refreshVersions.current.set(notePath, version);
-    const current = () => generation === getEmbeddingGeneration() && refreshVersions.current.get(notePath) === version;
+    if (!ownsSelection() || !visible.current.has(notePath)) return;
+    syncGeneration();
+    const inputs = new Set([notePath]);
+    const current = () => ownsSelection() && generation.current === getEmbeddingGeneration() &&
+      visible.current.has(notePath) && requests.current.get(notePath) === inputs;
     countEmbeddingMetric("suggestionRefreshes");
     const refreshStart = performance.now();
     try {
-      const store = loadStore();
-      if (store.entries.size === 0) {
-        setInlineSuggestions([]);
-        setNextStepSuggestions([]);
-        return;
+      // Entering an empty store expires all results. A second visible pane
+      // waiting on the same hydration must not cancel the first one's retry.
+      if (!loadStore().entries.size && !emptyStore.current) {
+        discard();
+        emptyStore.current = true;
       }
+      requests.current.set(notePath, inputs);
+      // Disk restoration fills the map incrementally. Even a visible source
+      // can precede its candidates, with no update event when loading ends.
+      const store = await loadStoreAsync();
+      if (!current() || !store.entries.size) return;
+      emptyStore.current = false;
       // Generation stage: filter out low-similarity candidates
       const raw = findSimilar(store, notePath, 0.35, 30);
       const weighted = applyHistoryWeighting(notePath, raw);
@@ -111,20 +163,28 @@ export function useInlineSuggestions({
         title: s.path.split("/").pop()?.replace(/\.md$/, "") || s.path,
       }));
 
-      // Load target note contents for enrichment
-      let sourceContent = "";
-      try { sourceContent = await readSuggestionContent(notePath, generation); } catch { /* empty */ }
-
-      const noteContents = new Map<string, string>();
-      for (const s of basic) {
+      for (const item of basic) inputs.add(item.path);
+      const read = async (path: string) => {
+        if (!current()) return;
+        const cached = contentCache.current.get(path);
+        if (cached !== undefined) return cached;
         try {
-          const content = await readSuggestionContent(s.path, generation);
+          const text = (await api.readFile(path)) || "";
           if (!current()) return;
-          noteContents.set(s.path, content);
-        } catch { /* skip */ }
+          contentCache.current.set(path, text);
+          return text;
+        } catch { /* Missing notes are omitted from enrichment. */ }
+      };
+
+      const sourceContent = await read(notePath) ?? "";
+      if (!current()) return;
+      const noteContents = new Map<string, string>();
+      for (const item of basic) {
+        const content = await read(item.path);
+        if (!current()) return;
+        if (content !== undefined) noteContents.set(item.path, content);
       }
 
-      if (!current()) return;
       const history = loadSuggestionHistory();
       const accepted = history
         .filter(
@@ -277,82 +337,103 @@ export function useInlineSuggestions({
         .slice(0, 4);
 
       if (!current()) return;
-      if (activePathRef.current === notePath) {
-        setInlineSuggestions(enriched);
-        setNextStepSuggestions(nextSteps);
-      }
       setInlineSuggestionsByPath((prev) => Object.fromEntries([...Object.entries(prev).filter(([path]) => path !== notePath).slice(-47), [notePath, enriched]]));
       setNextStepSuggestionsByPath((prev) => Object.fromEntries([...Object.entries(prev).filter(([path]) => path !== notePath).slice(-47), [notePath, nextSteps]]));
     } catch { /* silent */ } finally { recordEmbeddingMetric("suggestionRefreshMs", performance.now() - refreshStart); }
-  }, [collectAllActiveTabPaths]);
+  }, [ownsSelection, syncGeneration, discard]);
 
   const refreshInlineAnnotation = useCallback((notePath: string) => {
     const cached = getCachedAnnotation(notePath);
     setInlineAnnotationByPath(prev => ({ ...prev, [notePath]: cached }));
   }, []);
 
-  // Track previous note for decay recording
-  const prevActiveTabRef = useRef<string | null>(null);
-
-  // Refresh suggestions when active tab changes
-  useEffect(() => {
-    const tab = tabs.find((t) => t.id === activeTabId);
-    const currentPath = tab?.path.endsWith(".md") ? tab.path : null;
-
-    // Record ignored suggestions for the note we're leaving
-    if (prevActiveTabRef.current && prevActiveTabRef.current !== currentPath) {
-      const prevPath = prevActiveTabRef.current;
-      if (inlineSuggestions.length > 0) {
-        recordIgnoredSuggestions(prevPath, inlineSuggestions.map((s) => s.path));
-      }
-    }
-    prevActiveTabRef.current = currentPath;
-
-    if (currentPath) {
-      refreshInlineSuggestions(currentPath);
-      refreshInlineAnnotation(currentPath);
-    } else {
-      setInlineSuggestions([]);
-      setNextStepSuggestions([]);
-    }
-  }, [activeTabId, tabs, refreshInlineSuggestions, refreshInlineAnnotation]);
-
-  // Pre-load suggestions for all active tabs in all split panes
-  useEffect(() => {
-    const activePaths = collectAllActiveTabPaths(paneTree);
-    for (const path of activePaths) {
-      if (path && !inlineSuggestionsByPath[path]) {
-        refreshInlineSuggestions(path);
-      }
-    }
-  }, [paneTree, tabs, refreshInlineSuggestions, inlineSuggestionsByPath, collectAllActiveTabPaths]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const matches = () => !!selection.vaultPath && matchesSelection(api, selection.vaultPath, selection.native);
+    owner.current = matches() ? selection : null;
+    discard();
+    const scheduled = new Set<string>();
     const refresh = createSuggestionRefresh(() => {
-      const paths = new Set(collectAllActiveTabPaths(paneTree).filter(isHostEditableMarkdownPath));
-      if (activePathRef.current && isHostEditableMarkdownPath(activePathRef.current)) paths.add(activePathRef.current);
-      for (const path of paths) void refreshInlineSuggestions(path);
+      for (const path of scheduled) void refreshInlineSuggestions(path);
+      scheduled.clear();
     });
-    const onEmbeddingUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ path?: string; paths?: string[] }>).detail;
-      for (const path of detail?.paths || (detail?.path ? [detail.path] : [])) contentCache.current.delete(path);
-      refresh.schedule();
-    };
-    const onContentChanged = (event: Event) => {
-      const detail = (event as CustomEvent<{ path?: string; content?: string }>).detail;
-      if (detail?.path) {
-        if (typeof detail.content === "string") contentCache.current.set(detail.path, detail.content);
-        else contentCache.current.delete(detail.path);
-      }
-    };
-    window.addEventListener("openonyx:embedding-updated", onEmbeddingUpdated);
-    window.addEventListener("openonyx:file-written", onContentChanged);
-    return () => {
+    const suspend = () => {
+      owner.current = null;
       refresh.cancel();
-      window.removeEventListener("openonyx:embedding-updated", onEmbeddingUpdated);
-      window.removeEventListener("openonyx:file-written", onContentChanged);
+      scheduled.clear();
+      discard();
     };
-  }, [activeTabId, paneTree, refreshInlineSuggestions, tabs, collectAllActiveTabPaths]);
+    const confirm = () => {
+      if (matches()) setConfirmation(value => value + 1);
+    };
+    const invalidate = (event: Event) => {
+      if (!ownsSelection()) return;
+      syncGeneration();
+      const detail = (event as CustomEvent<{ path?: string; paths?: string[] }>).detail;
+      const changed = detail?.paths ?? (detail?.path ? [detail.path] : []);
+      // File events have no originating selection. Never import their text
+      // into a different lifetime. Read the current committed bytes on retry.
+      for (const path of changed) contentCache.current.delete(path);
+      const affected = new Set<string>();
+      for (const path of visible.current) {
+        const inputs = requests.current.get(path);
+        if (changed.some(input => input === path || inputs?.has(input))) affected.add(path);
+        if (event.type === "openonyx:embedding-updated" || affected.has(path)) scheduled.add(path);
+      }
+      if (affected.size) discard(affected);
+      if (scheduled.size) refresh.schedule();
+    };
+    window.addEventListener("openonyx:vault-changing", suspend);
+    window.addEventListener("openonyx:vault-confirmed", confirm);
+    window.addEventListener("openonyx:embedding-updated", invalidate);
+    window.addEventListener("openonyx:file-written", invalidate);
+    return () => {
+      owner.current = null;
+      refresh.cancel();
+      requests.current.clear();
+      contentCache.current.clear();
+      previousPath.current = null;
+      window.removeEventListener("openonyx:vault-changing", suspend);
+      window.removeEventListener("openonyx:vault-confirmed", confirm);
+      window.removeEventListener("openonyx:embedding-updated", invalidate);
+      window.removeEventListener("openonyx:file-written", invalidate);
+    };
+  }, [selection, ownsSelection, discard, syncGeneration, refreshInlineSuggestions]);
+
+  useLayoutEffect(() => {
+    const next = new Set<string>(JSON.parse(visibleKey));
+    const removed = new Set([...visible.current].filter(path => !next.has(path)));
+    visible.current = next;
+    if (removed.size) discard(removed);
+  }, [visibleKey, discard]);
+
+  useEffect(() => {
+    if (!ownsSelection()) return;
+    // App resets the embedding store in an earlier passive effect.
+    syncGeneration();
+    const previous = previousPath.current;
+    if (previous && previous !== activePath) {
+      const shown = inlineSuggestionsByPath[previous];
+      if (shown?.length) recordIgnoredSuggestions(previous, shown.map(item => item.path));
+    }
+    for (const path of visible.current) {
+      if (!requests.current.has(path) || (path === activePath && path !== previous)) {
+        void refreshInlineSuggestions(path);
+      }
+    }
+    previousPath.current = activePath;
+  }, [activePath, visibleKey, storeGeneration, ownsSelection, syncGeneration, refreshInlineSuggestions]);
+
+  useEffect(() => {
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (tab?.path.endsWith(".md")) refreshInlineAnnotation(tab.path);
+  }, [activeTabId, tabs, refreshInlineAnnotation]);
+
+  const dismiss = useCallback((path: string, target: string) => {
+    if (!ownsSelection()) return;
+    setInlineSuggestionsByPath(prev => prev[path]
+      ? { ...prev, [path]: prev[path].filter(item => item.path !== target) }
+      : prev);
+  }, [ownsSelection]);
 
   const handleInlineAccept = useCallback(
     async (targetPath: string, linkType: LinkType) => {
@@ -388,7 +469,7 @@ export function useInlineSuggestions({
           timestamp: Date.now(),
         });
 
-        setInlineSuggestions((prev) => prev.filter((s) => s.path !== targetPath));
+        dismiss(tab.path, targetPath);
         // Reload editor content
         const updated = (await api.readFile(tab.path)) || "";
         setCurrentContent(updated);
@@ -396,7 +477,7 @@ export function useInlineSuggestions({
         console.error("Failed to create link:", err);
       }
     },
-    [activeTabId, inlineSuggestions, tabs, setCurrentContent],
+    [activeTabId, inlineSuggestions, tabs, setCurrentContent, dismiss],
   );
 
   const handleInlineReject = useCallback(
@@ -410,9 +491,9 @@ export function useInlineSuggestions({
         timestamp: Date.now(),
       });
 
-      setInlineSuggestions((prev) => prev.filter((s) => s.path !== targetPath));
+      dismiss(tab.path, targetPath);
     },
-    [activeTabId, tabs],
+    [activeTabId, tabs, dismiss],
   );
 
   const handleGenerateInsight = useCallback(async (path: string, tabId: string) => {
@@ -452,9 +533,7 @@ export function useInlineSuggestions({
 
   return {
     inlineSuggestions,
-    setInlineSuggestions,
     nextStepSuggestions,
-    setNextStepSuggestions,
     inlineSuggestionsByPath,
     setInlineSuggestionsByPath,
     nextStepSuggestionsByPath,
