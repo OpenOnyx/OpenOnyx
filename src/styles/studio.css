@@ -1573,6 +1573,33 @@ html.tauri-desktop .graph-mode-switch {
 
 
 /* Shared studio surfaces. Other palettes inherit their own theme tokens. */
+/* Keep optional tokens below the root so body mirroring cannot retain
+   Onyx values when the next palette omits the corresponding token. */
+:root[data-theme="onyx"] :is(.studio-app, .studio-dock-items) {
+  --bg-tree-selected: var(--bg-active);
+  --blockquote-background: var(--bg-tertiary);
+  --code-color: var(--code-normal);
+  --studio-secondary: var(--text-secondary);
+  --studio-panel-surface: var(--bg-tree);
+  --studio-paper: var(--bg-primary);
+  --studio-strip: var(--titlebar-background);
+  --studio-lift: var(--shadow-md);
+  --studio-panel-shadow: var(--shadow-md);
+}
+:root[data-theme="onyx"] :is(.left-sidebar-shell.is-open[data-core-panel], .studio-dock-items) {
+  --studio-edge: var(--border-medium);
+  --studio-rail: #374139;
+}
+:root[data-theme="onyx"] .left-sidebar-shell .onyx-quick-search {
+  --studio-strip: var(--bg-input);
+}
+:root[data-theme="onyx"] .studio-app [data-studio-note] :is(.cm-live-link, .markdown-preview a[href]) {
+  color: var(--note-accent);
+  text-decoration-color: currentColor;
+}
+:root[data-theme="onyx"] body:not([data-studio-accent]) {
+  --studio-selection: var(--bg-active);
+}
 :root[data-theme="openonyx"] {
   --studio-panel-surface: #191b1b;
   --studio-strip: #131515;
@@ -1697,7 +1724,7 @@ html.tauri-desktop .graph-mode-switch {
 .studio-library-actions button svg { width: 17px; height: 17px; stroke-width: 1.7; }
 .studio-library-actions button:hover,
 .studio-dock-button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--studio-accent) 10%, transparent);
+  background: var(--studio-selection, color-mix(in srgb, var(--studio-accent) 10%, transparent));
   color: var(--studio-accent);
 }
 /* Clip the panel body inside the 18px shell. The edge handles are siblings. */
@@ -1727,7 +1754,7 @@ html.tauri-desktop .graph-mode-switch {
   border-radius: 9px;
 }
 .left-sidebar-shell .nn-note-card.active {
-  background: color-mix(in srgb, var(--studio-accent) 9%, transparent) !important;
+  background: var(--studio-selection, color-mix(in srgb, var(--studio-accent) 9%, transparent)) !important;
   border-radius: 9px;
 }
 .nn-card-heading {

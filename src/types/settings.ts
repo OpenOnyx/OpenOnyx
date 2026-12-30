@@ -1,5 +1,6 @@
 export type ThemeSetting =
   | "dark"
+  | "onyx"
   | "openonyx"
   | "light"
   | "oceanic"
@@ -173,7 +174,7 @@ export function normalizeFontFamily(value: unknown): string {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: "openonyx",
+  theme: "onyx",
   accentColor: "#2563eb",
   fontFamily: INTER_FONT.value,
   customBgPrimary: "#151515",

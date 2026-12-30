@@ -1,7 +1,8 @@
 import React from "react";
 import { ArrowRight } from "lucide-react";
 import type { AppSettings } from "../SettingsPage";
-import { SliderControl, SegmentedControl } from "./PreferenceCard";
+import { THEME_PRESETS } from "../../../styles/themePresets";
+import { SliderControl } from "./PreferenceCard";
 
 interface SettingsHomeProps {
   settings: AppSettings;
@@ -41,16 +42,19 @@ export function SettingsHome({ settings, onUpdateSetting, onNavigate }: Settings
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">Theme</span>
               <span className="text-xs font-mono text-[var(--text-muted)]">{settings.theme}</span>
             </div>
-            <SegmentedControl
-              value={settings.theme}
-              onChange={(v) => onUpdateSetting("theme", v as AppSettings["theme"])}
-              options={[
-                { value: "openonyx", label: "Dark" },
-                { value: "dark", label: "Grey" },
-                { value: "dark-plus", label: "Dark+" },
-                { value: "light", label: "Light" },
-              ]}
-            />
+            <div role="group" aria-label="Theme" className="flex flex-wrap gap-1 rounded-lg bg-[var(--bg-tertiary)] p-1">
+              {THEME_PRESETS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={settings.theme === id}
+                  onClick={() => onUpdateSetting("theme", id)}
+                  className="flex-[1_0_48px] rounded-md px-1 py-2 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] aria-pressed:bg-[var(--bg-elevated)] aria-pressed:text-[var(--text-primary)] aria-pressed:shadow-xs"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Font Size Scale */}

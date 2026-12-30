@@ -32,9 +32,9 @@ button, button *, [role="button"], [role="button"] *, .cm-live-table-controls, .
   padding: 5px 10px !important;
   border: none !important;
   border-radius: var(--radius-sm, 4px);
-  background: #000 !important;
-  color: #fff !important;
-  box-shadow: none !important;
+  background: var(--tooltip-surface, #000) !important;
+  color: var(--tooltip-ink, #fff) !important;
+  box-shadow: var(--tooltip-shadow, none) !important;
   font-family: var(--font-sans, sans-serif);
   font-size: 12.5px !important;
   font-weight: 500 !important;
@@ -65,7 +65,7 @@ button, button *, [role="button"], [role="button"] *, .cm-live-table-controls, .
   left: 50%;
   transform: translateX(-50%);
   border-width: 0 4px 4px 4px;
-  border-color: transparent transparent #000 transparent;
+  border-color: transparent transparent var(--tooltip-surface, #000) transparent;
 }
 
 .app-tooltip[data-placement="top"]::after {
@@ -73,7 +73,7 @@ button, button *, [role="button"], [role="button"] *, .cm-live-table-controls, .
   left: 50%;
   transform: translateX(-50%);
   border-width: 4px 4px 0 4px;
-  border-color: #000 transparent transparent transparent;
+  border-color: var(--tooltip-surface, #000) transparent transparent transparent;
 }
 
 .app-tooltip[data-placement="right"]::after {
@@ -81,7 +81,7 @@ button, button *, [role="button"], [role="button"] *, .cm-live-table-controls, .
   top: 50%;
   transform: translateY(-50%);
   border-width: 4px 4px 4px 0;
-  border-color: transparent #000 transparent transparent;
+  border-color: transparent var(--tooltip-surface, #000) transparent transparent;
 }
 
 .app-tooltip[data-placement="left"]::after {
@@ -89,7 +89,13 @@ button, button *, [role="button"], [role="button"] *, .cm-live-table-controls, .
   top: 50%;
   transform: translateY(-50%);
   border-width: 4px 0 4px 4px;
-  border-color: transparent transparent transparent #000;
+  border-color: transparent transparent transparent var(--tooltip-surface, #000);
+}
+
+html[data-theme="onyx"] .app-tooltip {
+  --tooltip-surface: var(--bg-elevated);
+  --tooltip-ink: var(--text-primary);
+  --tooltip-shadow: 0 0 0 1px var(--border-medium), var(--shadow-md);
 }
 
 .titlebar-tooltip {

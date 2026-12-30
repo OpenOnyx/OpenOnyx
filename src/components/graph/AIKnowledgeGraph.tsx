@@ -544,6 +544,7 @@ export function AIKnowledgeGraph({
 
   const isDark =
     theme === "dark" ||
+    theme === "onyx" ||
     theme === "openonyx" ||
     (theme === "custom" && document.documentElement.dataset.themeMode === "dark") ||
     theme === "oceanic" ||

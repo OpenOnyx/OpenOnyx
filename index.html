@@ -8,9 +8,20 @@
   <meta http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' 'unsafe-inline' blob: https://cdn.jsdelivr.net https://platform.twitter.com https://cdn.syndication.twitter.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https: vault: http://vault.localhost; font-src 'self' data: blob: https:; connect-src * ipc: http://ipc.localhost data: blob:; frame-src *; child-src https: blob:; worker-src 'self' blob: https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self';" />
   <title>OpenOnyx</title>
+  <script src="/theme-startup.js"></script>
   <style>
     html, body, #root { width: 100%; height: 100%; margin: 0; }
+    /* Match the native window until the local theme is known. */
     html, body { background: #0a0a0a; color: #a0a0a0; }
+    html[data-theme="onyx"] { --opening-surface: #1a1c1b; }
+    html[data-theme="openonyx"] { --opening-surface: #0d0d0d; }
+    html[data-theme="dark"] { --opening-surface: #171717; }
+    html[data-theme="dark-plus"] { --opening-surface: #070707; }
+    html[data-theme="light"] { --opening-surface: #ffffff; --opening-ink: #525252; }
+    html[data-theme]:has(.startup-surface), body:has(.startup-surface) {
+      background: var(--bg-primary, var(--opening-surface));
+      color: var(--text-primary, var(--opening-ink, #a6afa9));
+    }
     .startup-surface { display: grid; height: 100%; place-items: center; font: 500 13px system-ui, sans-serif; }
   </style>
 </head>

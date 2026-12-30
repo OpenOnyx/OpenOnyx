@@ -1,4 +1,5 @@
 import React, { useRef, useCallback } from "react";
+import { THEME_PRESETS } from "../../../styles/themePresets";
 import type { AppSettings } from "../SettingsPage";
 import { PreferenceCard, SliderControl, CustomToggle, SegmentedControl } from "./PreferenceCard";
 
@@ -9,13 +10,6 @@ interface LiveThemeStudioProps {
     value?: AppSettings[K],
   ) => void;
 }
-
-const THEME_PRESETS = [
-  { id: "openonyx", label: "Dark", bg: "#0d0d0d", text: "#e8e8e5" },
-  { id: "dark", label: "Grey", bg: "#121212", text: "#d8d8e4" },
-  { id: "dark-plus", label: "Dark+", bg: "#070707", text: "#eeeeee" },
-  { id: "light", label: "Light", bg: "#ffffff", text: "#111827" },
-];
 
 const MAX_WALLPAPER_WIDTH = 1920;
 const MAX_WALLPAPER_HEIGHT = 1080;
@@ -136,13 +130,18 @@ export function LiveThemeStudio({ settings, onUpdateSetting }: LiveThemeStudioPr
             className="w-44 border-r p-3 text-xs transition-colors"
             style={{
               borderColor: `${currentText}15`,
-              backgroundColor: `${currentText}04`,
+              backgroundColor: activePreset.accent ? currentBg : `${currentText}04`,
             }}
           >
             <div className="mb-2 font-bold opacity-60 uppercase text-[9px] tracking-wider">Vault Notes</div>
             <div
               className="mb-1.5 rounded px-2 py-1 font-semibold"
-              style={{ backgroundColor: `${currentText}15`, color: currentText }}
+              style={activePreset.accent
+                ? {
+                    backgroundColor: "var(--studio-selection, color-mix(in srgb, var(--studio-user-accent) 10%, transparent))",
+                    color: "var(--studio-user-accent, var(--accent-primary))",
+                  }
+                : { backgroundColor: `${currentText}15`, color: currentText }}
             >
               Quantum Physics.md
             </div>
@@ -191,7 +190,7 @@ export function LiveThemeStudio({ settings, onUpdateSetting }: LiveThemeStudioPr
         <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
           Color Presets
         </h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 108px), 1fr))" }}>
           {THEME_PRESETS.map((preset) => {
             const isSelected = settings.theme === preset.id;
             const dotBg = preset.id === "custom" ? settings.customBgPrimary : preset.bg;
@@ -200,8 +199,9 @@ export function LiveThemeStudio({ settings, onUpdateSetting }: LiveThemeStudioPr
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => onUpdateSetting("theme", preset.id as AppSettings["theme"])}
-                className={`relative flex items-center justify-between rounded-xl border p-3.5 text-left transition-all duration-150 ${
+                aria-pressed={isSelected}
+                onClick={() => onUpdateSetting("theme", preset.id)}
+                className={`relative flex items-center justify-between gap-1 rounded-xl border px-2 py-3 text-left transition-all duration-150 ${
                   isSelected
                     ? "border-[var(--text-primary)] bg-[var(--bg-elevated)] font-bold shadow-xs"
                     : "border-[var(--border-subtle)] bg-[var(--bg-secondary)] hover:border-[var(--border-medium)] hover:bg-[var(--bg-elevated)]"
@@ -216,7 +216,7 @@ export function LiveThemeStudio({ settings, onUpdateSetting }: LiveThemeStudioPr
                   />
                   <span
                     className="h-3.5 w-3.5 rounded-full border border-[var(--border-medium)] shadow-xs"
-                    style={{ backgroundColor: dotText }}
+                    style={{ backgroundColor: preset.accent ?? dotText }}
                     title="Text / Accent Color"
                   />
                 </div>

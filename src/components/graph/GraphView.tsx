@@ -170,6 +170,13 @@ export const getDefaultSettings = (theme: Theme): GraphSettings => {
       textColor = resolveThemeHexColor("--text-primary", "#e5e5e5");
       nodeSize = 6;
       break;
+    case "onyx":
+      backgroundColor = "#1a1c1b";
+      nodeColor = "#ecefec";
+      connectedColor = "#7bd9b1";
+      edgeColor = "#374139";
+      textColor = "#ecefec";
+      break;
     case "openonyx":
       backgroundColor = "#0d0d0d";
       nodeColor = "#e8e8e5";
@@ -426,6 +433,7 @@ export function GraphView({
 
   const isDark =
     theme === "dark" ||
+    theme === "onyx" ||
     theme === "openonyx" ||
     (theme === "custom" && document.documentElement.dataset.themeMode === "dark") ||
     theme === "oceanic" ||

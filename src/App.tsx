@@ -9,6 +9,7 @@
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   useMemo,
@@ -41,6 +42,7 @@ import { OutgoingLinksPanel } from "./components/panels/OutgoingLinksPanel";
 import { PropertiesPanel } from "./components/panels/PropertiesPanel";
 import { UnlinkedMentionsPanel } from "./components/panels/UnlinkedMentionsPanel";
 import type { AppSettings } from "./types/settings";
+import { resolveThemeSetting } from "./styles/themePresets";
 import { DEFAULT_SETTINGS, normalizeFontFamily } from "./types/settings";
 
 const GraphView = React.lazy(() => import("./components/graph/GraphView").then((m) => ({ default: m.GraphView })));
@@ -371,13 +373,6 @@ const CUSTOM_THEME_VARIABLES = [
   "--link-color-hover",
 ] as const;
 
-const APP_THEME_VALUES = new Set<AppSettings["theme"]>([
-  "dark",
-  "openonyx",
-  "light",
-  "dark-plus",
-]);
-
 const isCanvasFile = (path: string) => path.toLowerCase().endsWith(".canvas");
 const isExcalidrawFile = (path: string) => {
   const normalized = path.toLowerCase();
@@ -680,15 +675,9 @@ export default function App() {
       const saved = localStorage.getItem("openonyx-settings");
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.theme === "peach-white") parsed.theme = "light";
-        if (parsed.theme === "parchment") parsed.theme = "light";
-        // Retire the former experimental palettes while keeping existing
-        // settings valid. The new OpenOnyx palette is the default dark theme.
-        if (["system", "oceanic", "blue-night", "ember-night", "aurora-grove", "paper-sage", "rose-quartz", "custom"].includes(parsed.theme)) {
-          parsed.theme = "openonyx";
-        }
-        if (!APP_THEME_VALUES.has(parsed.theme)) parsed.theme = DEFAULT_SETTINGS.theme;
-        if (parsed.accentColor === "#8b5cf6") parsed.accentColor = DEFAULT_SETTINGS.accentColor;
+        parsed.theme = resolveThemeSetting(parsed.theme);
+        // Only older palettes ever shipped the retired violet default.
+        if (parsed.theme !== "onyx" && parsed.accentColor === "#8b5cf6") parsed.accentColor = DEFAULT_SETTINGS.accentColor;
         parsed.fontFamily = normalizeFontFamily(parsed.fontFamily);
         return { ...DEFAULT_SETTINGS, ...parsed };
       }
@@ -1649,7 +1638,7 @@ export default function App() {
       : settings.theme;
 
   // Apply settings (theme, colors, fonts, etc.)
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Apply theme
     document.documentElement.setAttribute("data-theme", theme);
     
@@ -1815,18 +1804,20 @@ export default function App() {
     (window as any).__oo_sync_theme_variables_to_body?.();
     // The dock is portaled to body. Share only the explicit studio preference
     // with it, leaving the rest of the selected palette untouched.
-    document.body.style.setProperty("--studio-user-accent",
-      settings.accentColor !== DEFAULT_SETTINGS.accentColor ? settings.accentColor : "");
+    const userAccent = settings.accentColor !== DEFAULT_SETTINGS.accentColor ? settings.accentColor : "";
+    document.body.style.setProperty("--studio-user-accent", userAccent);
+    document.body.toggleAttribute("data-studio-accent", Boolean(userAccent));
 
     window.dispatchEvent(
       new CustomEvent("oo:theme-settings-changed", {
         detail: { theme },
       }),
     );
-
-    // Save settings to localStorage
-    localStorage.setItem("openonyx-settings", JSON.stringify(settings));
   }, [settings, theme]);
+
+  useEffect(() => {
+    localStorage.setItem("openonyx-settings", JSON.stringify(settings));
+  }, [settings]);
 
   useEffect(() => {
     if (settings.vimMode) {
