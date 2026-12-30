@@ -5270,6 +5270,9 @@ export default function App() {
 
     // Regular markdown note
     const currentPath = leafActiveTab?.path || "";
+    // The pane keeps its original tab object across a rename. Look up the
+    // current display path by this leaf's ID without changing editor ownership.
+    const locationPath = tabs.find(tab => tab.id === leafActiveTab.id)?.path ?? currentPath;
     const activeTab = tabs.find((t) => t.id === activeTabId);
     const activeTabIdPath = activeTab?.path || "";
 
@@ -5283,6 +5286,8 @@ export default function App() {
 
     return (
       <LeafPaneEditor
+        locationPath={locationPath}
+        vaultName={vaultPath?.split(/[/\\]/).filter(Boolean).pop()}
         vaultGeneration={selection.generation}
         key={vaultPath ?? ""}
         leaf={leaf}

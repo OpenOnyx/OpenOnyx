@@ -254,6 +254,7 @@ function RibbonComponent(props: RibbonProps) {
     <div
       ref={root}
       className="studio-dock"
+      data-stacked={stackStatus || undefined}
       aria-label="Workspace tools"
       style={{ left: center, bottom: stackStatus ? 50 : undefined }}
     >

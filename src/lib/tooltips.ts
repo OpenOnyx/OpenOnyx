@@ -223,6 +223,7 @@ function queueTooltip(target: Element) {
   showTimer = setTimeout(() => {
     if (activeTarget !== target || !target.isConnected) return;
     const tooltip = ensureTooltip();
+    tooltip.classList.toggle("studio-dock-tooltip", Boolean(target.closest(".studio-dock-button")));
     tooltip.textContent = text;
     tooltip.classList.add("is-visible");
     positionTooltip(target, tooltip);

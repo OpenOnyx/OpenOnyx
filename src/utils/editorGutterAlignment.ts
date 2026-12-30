@@ -26,6 +26,8 @@ export function observeEditorGutterAlignment(view: EditorView, host: HTMLElement
       if (disposed || alignment === null || view.dom.parentElement !== host) return;
       if (Math.abs(alignment.previous - alignment.padding) <= 0.5) return;
       scroller.style.paddingInlineEnd = `${alignment.padding}px`;
+      // Match the location line to the same gutter, including line numbers.
+      scroller.style.setProperty("--studio-gutter", `${alignment.padding}px`);
       // Padding can change wrapping; let CodeMirror update its position map.
       view.requestMeasure();
     },

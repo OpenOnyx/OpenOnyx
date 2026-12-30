@@ -62,7 +62,7 @@ export function useFloatingPanel(
     const fallback = {
       x: side === "left" ? 20 : window.innerWidth - 434,
       y: window.innerHeight - (side === "left" ? 430 : 510),
-      width: side === "left" ? 340 : 410,
+      width: id === "library" ? 312 : side === "left" ? 340 : 410,
       height: side === "left" ? 370 : 420,
     };
     return clampPanelGeometry(

@@ -187,6 +187,21 @@ it("restores the latest headings and reading position when the outline fits agai
   }
 });
 
+it.each([["library", 312], ["fixture", 340]] as const)("uses and persists the default width for a new %s panel", (id, width) => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const preference = "openonyx.studio.panel." + id;
+  localStorage.removeItem(preference);
+  try {
+    act(() => root.render(React.createElement(DraggableFixture, { id })));
+    expect(container.querySelector<HTMLElement>(".is-floating")!.style.width).toBe(width + "px");
+    expect(JSON.parse(localStorage.getItem(preference) || "null").width).toBe(width);
+  } finally {
+    act(() => root.unmount());
+    localStorage.removeItem(preference);
+  }
+});
+
 it("keeps a restored floating Library above the dock across compact and wide layouts", () => {
   const original = window.innerWidth;
   const container = document.createElement("div");
@@ -197,6 +212,7 @@ it("keeps a restored floating Library above the dock across compact and wide lay
     Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
     act(() => root.render(React.createElement(DraggableFixture, { id: "library" })));
     const panel = container.querySelector<HTMLElement>(".is-floating")!;
+    expect(panel.style.width).toBe("340px");
     const bottom = () => parseFloat(panel.style.top) + parseFloat(panel.style.height);
     expect(bottom()).toBe(window.innerHeight - 78);
     Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });

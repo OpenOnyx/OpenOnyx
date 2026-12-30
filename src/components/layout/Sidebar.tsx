@@ -627,7 +627,7 @@ function SidebarComponent({
     return sortEntries(filtered, sortMode);
   }, [foldersNeeded, fileTree, filterQuery, sortMode, showAllFileTypes]);
 
-  const counts = useMemo(() => folderCounts(processedTree), [processedTree]);
+  const { counts, total } = useMemo(() => folderCounts(processedTree), [processedTree]);
   const effectiveExpanded = useMemo(() => {
     if (!filterQuery) return expandedDirs;
     return new Set([...counts.keys()].filter(path => !filterCollapsed.has(path)));
@@ -1249,6 +1249,8 @@ function SidebarComponent({
   const [headingHost, setHeadingHost] = useState<HTMLSpanElement | null>(null);
   useLayoutEffect(() => { setHeadingHost(headingRef?.current ?? null); }, [headingRef]);
   const activeParent = parentFolder(activeFilePath ?? "");
+  const noteCount = inNotesView ? notesList.length : total;
+  const countLabel = filterQuery ? (noteCount === 1 ? "match" : "matches") : (noteCount === 1 ? "note" : "notes");
   const destination = selectedFolder && (treeView || selectedFolder !== "starred") ? selectedFolder : "";
   // A filtered-out folder is still a valid target. Recheck the underlying
   // tree on refresh, without walking it on each keystroke or while hidden.
@@ -1438,6 +1440,11 @@ function SidebarComponent({
                 </div>
               )}
               
+              {explorerOpen && (
+                <span className="studio-library-count" title={`${noteCount} ${countLabel}`}>
+                  {noteCount} <span>{countLabel}</span>
+                </span>
+              )}
               <div className={sidebarActionsClass}>
                 <button
                   type="button"

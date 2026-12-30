@@ -32,6 +32,8 @@ const api = getAPI();
 
 
 interface LeafPaneEditorProps {
+  vaultName?: string;
+  locationPath?: string;
   vaultGeneration?: number;
   leaf: PaneLeaf;
   activeTab: Tab;
@@ -89,6 +91,8 @@ export const LeafPaneEditor = React.memo(function LeafPaneEditor(props: LeafPane
 
 const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   vaultGeneration,
+  vaultName,
+  locationPath,
   leaf,
   activeTab,
   theme,
@@ -1516,6 +1520,8 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
             tabs={leaf.tabs}
             activeTabId={activeTab.id}
             documentPath={activeTab.path}
+            vaultName={vaultName}
+            locationPath={locationPath}
             content={editorContent}
             sourceCache={!waitingForContent && !useCRDT && !collaborationEngine.activeSpaceId &&
               !activeTab.isModified && !drafts.get(activeTab.id) &&

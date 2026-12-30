@@ -562,11 +562,13 @@
   flex-direction: column;
   background: var(--bg-tree);
   border: 1px solid var(--border-medium);
-  border-radius: var(--studio-radius);
+  border-radius: 16px;
   padding: 16px;
-  box-shadow: var(--studio-panel-shadow);
+  box-shadow: var(--studio-lift, var(--shadow-md));
 }
 .studio-tools-menu h2 {
+  letter-spacing: -0.035em;
+  line-height: 1.35;
   margin: 0 0 8px;
   color: var(--text-primary);
   font-size: 17px;
@@ -595,16 +597,17 @@
   margin-top: 8px;
 }
 .studio-tools-list h3 {
-  font-size: 10px;
-  letter-spacing: 0.12em;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: var(--text-secondary);
   text-transform: uppercase;
-  font-weight: 400;
-  margin: 16px 0 8px;
+  font-weight: 600;
+  margin: 16px 6px 6px;
 }
 .studio-tool-row {
   display: flex;
   align-items: center;
-  border-radius: 5px;
+  border-radius: 8px;
 }
 .studio-tool-row:hover {
   background: var(--bg-hover);
@@ -631,9 +634,11 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 10px;
   text-align: left;
   font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   padding: 9px 6px;
 }
 .studio-tool-action span:last-child {
@@ -1612,8 +1617,8 @@ html.tauri-desktop .graph-mode-switch {
   opacity: 0;
 }
 .left-sidebar-shell:has(.studio-library-heading) .studio-panel-header {
-  padding: 10px 12px 4px 19px;
-  min-height: 44px;
+  padding: 0 10px 0 18px;
+  min-height: 49px;
   border: 0;
 }
 .studio-library-heading {
@@ -1637,40 +1642,68 @@ html.tauri-desktop .graph-mode-switch {
 .left-sidebar-shell:has(.studio-library-heading) .studio-panel-header > span {
   min-width: 0;
   font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.65px;
   color: var(--text-primary);
 }
 .left-sidebar-shell:has(.studio-library-heading) .studio-panel-header button { color: var(--studio-detail); }
 .left-sidebar-shell .sidebar.onyx-tree .onyx-quick-search {
-  margin: 5px 14px 3px;
+  margin: 0 14px;
+  height: 34px;
   min-height: 34px;
   padding: 0 4px 0 10px;
   background: var(--studio-strip, var(--bg-input));
   border-radius: 9px;
-  border-color: var(--studio-edge);
+  border: 1px solid var(--studio-edge);
 }
+.left-sidebar-shell .onyx-quick-search input { font-size: 12px; }
+.left-sidebar-shell .studio-library-heading .library-view-switch {
+  width: 32px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--text-primary);
+}
+.left-sidebar-shell .studio-library-heading .library-view-switch svg { width: 17px; height: 17px; }
 .left-sidebar-shell .sidebar.onyx-tree .onyx-quick-search:focus-within {
   border-color: var(--studio-accent);
 }
 .studio-library-toolbar {
   min-height: 46px;
-  padding: 4px 11px 6px 12px;
+  padding: 0 10px 0 11px;
 }
 .studio-library-toolbar .vault-selector-icon { color: var(--studio-detail); }
 .studio-library-toolbar .vault-selector-icon + span {
   font-size: 13px;
   color: var(--text-primary);
-  font-weight: 550;
-  letter-spacing: -0.012em;
+  font-weight: 600;
+  letter-spacing: -0.15px;
 }
-.studio-library-actions { gap: 3px; }
-.studio-library-actions button { width: 32px; height: 32px; border-radius: 7px; }
+.studio-library-actions { gap: 1px; }
+.studio-library-actions button { width: 28px; height: 30px; border-radius: 7px; color: var(--studio-detail); }
+.studio-library-count {
+  flex: none;
+  margin-right: 6px;
+  font: 400 11px/1.4 var(--font-sans, Inter, sans-serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--studio-detail);
+}
+@container (max-width: 266px) {
+  .studio-library-count > span { display: none; }
+}
+@container (max-width: 230px) {
+  .studio-library-count { display: none; }
+  .studio-library-actions button { width: 25px; }
+}
 .studio-library-actions button svg { width: 17px; height: 17px; stroke-width: 1.7; }
 .studio-library-actions button:hover,
 .studio-dock-button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--studio-accent) 10%, transparent);
   color: var(--studio-accent);
+}
+/* Clip the panel body inside the 18px shell. The edge handles are siblings. */
+.left-sidebar-shell.is-floating[data-core-panel] > .studio-panel-content {
+  border-bottom-left-radius: 17px;
+  border-bottom-right-radius: 17px;
 }
 .left-sidebar-shell .studio-panel-content:has(.studio-library-toolbar) {
   container-type: size;
@@ -1729,28 +1762,37 @@ html.tauri-desktop .graph-mode-switch {
   white-space: nowrap;
 }
 .nn-note-card:is(:hover, :focus-within) .nn-card-date { visibility: hidden; width: 24px; overflow: hidden; }
-.studio-app .leaf-editor-host :is(.cm-live-wikilink, .cm-live-wikilink span, .markdown-preview a.wiki-link) {
+.studio-app [data-studio-note] :is(.cm-live-wikilink, .cm-live-wikilink span, .markdown-preview a.wiki-link) {
   color: var(--studio-user-accent, var(--studio-leaf, var(--link-color))) !important;
-  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  text-decoration-line: underline !important;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
   text-underline-offset: 0.18em;
 }
-@media (min-width: 1100px) {
+@media (min-width: 901px) {
   .studio-app:has(.left-sidebar-shell[data-core-panel]) {
     --library-default-width: 286px;
   }
 }
-@media (max-width: 1050px) {
-  /* Keep both scrolling viewports above the elevated dock and status bar. */
-  .studio-app .editor-container :is(.cm-editor[data-note-path] > .cm-scroller, .editor-preview-scroller) {
-    max-height: calc(100% - 111px);
-    scroll-padding-bottom: 28px;
-  }
-  .studio-app .editor-container :is(.cm-editor[data-note-path]:not(.cm-focused) > .cm-scroller, .editor-preview-scroller) {
-    mask-image: linear-gradient(black calc(100% - 26px), transparent);
-  }
-
+/* The dock is portaled next to the app. Give the scrollport a real lower
+   edge only while that toolbar is present. Stacked status needs more room. */
+body:has(> .studio-dock) .studio-app .editor-container :is([data-studio-note="edit"] > .cm-editor > .cm-scroller, [data-studio-note="read"]) {
+  max-height: calc(100% - var(--note-dock-clearance, 80px));
 }
-@media (max-width: 980px) {
+body:has(> .studio-dock[data-stacked]) .studio-app { --note-dock-clearance: 122px; }
+@media (max-width: 1050px) {
+  .studio-app { --note-dock-clearance: 111px; }
+}
+/* The pane paints the paper, including the gutters. Only the text measure
+   narrows when the user changes readable width. */
+.studio-app .leaf-editor-host:has([data-studio-note]) {
+  background-color: var(--bg-primary);
+}
+.studio-app.has-wallpaper .leaf-editor-host:has([data-studio-note]),
+.studio-app .leaf-editor-host:has([data-studio-note]) :is(.editor-container, .cm-editor[data-note-path], .cm-scroller, .cm-content, .cm-gutters, .editor-preview-scroller, .markdown-preview) {
+  background-color: transparent !important;
+}
+@media (max-width: 900px) {
   .studio-app .left-sidebar-shell.is-pinned.is-open[data-core-panel] {
     --library-inset: 9px;
     border-radius: 13px;
@@ -1765,7 +1807,191 @@ html.tauri-desktop .graph-mode-switch {
     margin: 4px 12px 2px;
   }
   .studio-library-toolbar { min-height: 39px; padding: 3px 9px 4px 10px; }
-  .studio-library-actions { gap: 1px; }
   .left-sidebar-shell .nn-section-header { height: 26px; }
   .left-sidebar-shell .nn-note-card { padding-block: 10px; }
 }
+
+/* Rendered notes only. Each leaf owns its scrollport, font zoom and location. */
+.studio-app [data-studio-note] {
+  --note-top: calc(16px + clamp(25px, 6vh, 72px));
+  --note-inset: 33px;
+  --note-fold: 18px;
+  --note-size: var(--preview-font-size, 17px);
+  --note-h1: 2.824em;
+  --note-h2: 1.471em;
+  --note-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+  --studio-paragraph-gap: calc(var(--note-size) * 0.9412);
+}
+.studio-app [data-studio-note="edit"] { --note-size: var(--editor-pane-font-size, 17px); }
+@container (max-width: 580px) {
+  .studio-app [data-studio-note] {
+    --note-top: 27px;
+    --note-inset: 12px;
+    --note-h1: 2.1875em;
+    --note-h2: 1.375em;
+  }
+  .studio-app [data-studio-note][data-default-size] { --note-size: 16px; }
+}
+@container (max-width: 420px) {
+  .studio-app [data-studio-note] { --note-inset: 4px; --note-h1: 1.875em; }
+}
+.studio-app .editor-container .editor-preview-scroller[data-studio-note="read"] {
+  padding: var(--note-top) calc(var(--note-inset) + var(--note-fold)) 0;
+}
+.studio-app [data-studio-note="edit"] > .cm-editor {
+  font-size: var(--note-size) !important;
+}
+.studio-app .editor-container [data-studio-note="edit"] > .cm-editor > .cm-scroller {
+  padding-block: 0;
+  padding-inline-start: var(--note-inset);
+  /* observeEditorGutterAlignment balances the other edge, including line numbers. */
+}
+.studio-app [data-studio-note="read"],
+.studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller {
+  scroll-padding-bottom: 24px;
+}
+.studio-app [data-studio-note="read"] > .markdown-preview,
+.studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller > .cm-content {
+  max-width: var(--reading-view-width, 720px) !important;
+  padding-inline: 0 !important;
+  padding-top: 0 !important;
+  font-size: var(--note-size);
+  line-height: var(--editor-line-height, 1.63) !important;
+}
+.studio-note-location {
+  max-width: var(--reading-view-width, 720px);
+  margin: 0 auto 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px/21px var(--font-family);
+  letter-spacing: -0.1px;
+  color: var(--text-secondary);
+  user-select: none;
+}
+/* Reserve the location line in CodeMirror's measured top padding. Its
+   non-editable sibling scrolls away without introducing a document offset. */
+.studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller > .cm-content {
+  padding-top: calc(var(--note-top) + 21px + 16px) !important;
+}
+.cm-scroller > .studio-note-location {
+  position: absolute;
+  top: var(--note-top);
+  inset-inline: var(--studio-gutter, calc(var(--note-inset) + var(--note-fold)));
+}
+.studio-app [data-studio-note] :is(.cm-heading-1, .markdown-preview > h1) {
+  font-size: var(--note-h1) !important;
+  line-height: 1.16 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.055em;
+}
+.studio-app [data-studio-note] .markdown-preview > h1 { margin-bottom: 12px !important; }
+.studio-app [data-studio-note] .cm-heading-1 { padding-block-end: 12px !important; }
+.studio-app [data-studio-note] :is(.cm-heading-2, .markdown-preview h2:not(.embed-content h2)) {
+  font-size: var(--note-h2) !important;
+  line-height: var(--editor-line-height, 1.63) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.035em;
+}
+.studio-app [data-studio-note] .markdown-preview h2:not(.embed-content h2) {
+  margin: 30px 0 var(--studio-paragraph-gap) !important;
+}
+.studio-app [data-studio-note] .cm-heading-2 {
+  padding-block: 30px var(--studio-paragraph-gap) !important;
+}
+/* Preserve real blank lines and account for the gap already provided by
+   adjacent blocks. No margins outside the editable line boxes. */
+.studio-app [data-studio-note] .cm-heading-2.cm-live-after-p,
+.studio-app [data-studio-note] .cm-live-blank-line + .cm-heading-2 {
+  padding-block-start: max(0px, calc(30px - var(--studio-paragraph-gap))) !important;
+}
+.studio-app [data-studio-note] :is(.cm-heading-1, .cm-heading-2):has(+ .cm-live-blank-line) {
+  padding-block-end: 0 !important;
+}
+.studio-app [data-studio-note] .cm-heading-1 + .cm-live-blank-line:not(.cm-live-blank-active) {
+  line-height: 12px !important;
+}
+.studio-app [data-studio-note] .cm-live-paragraph-end { padding-bottom: var(--studio-paragraph-gap); }
+.studio-app [data-studio-note] :is(.cm-live-paragraph-line, .markdown-preview p:not(.embed-content p), .cm-live-task-line, .task-list-item) {
+  letter-spacing: -0.1px;
+  line-height: var(--editor-line-height, 1.63) !important;
+}
+.studio-app [data-studio-note] :is(.cm-live-task-line, .task-list-item) {
+  color: var(--text-primary) !important;
+  opacity: 1;
+  text-decoration: none;
+}
+.studio-app [data-studio-note] .markdown-preview ul:has(> .task-list-item):not(:has(> li:not(.task-list-item))) {
+  padding-inline-start: 0 !important;
+  list-style: none !important;
+}
+.studio-app [data-studio-note] .task-list-item { margin-block: 0 6px !important; }
+.studio-app [data-studio-note] .cm-live-task-line {
+  padding-block: 0 6px !important;
+}
+.studio-app [data-studio-note] .cm-live-task-line.cm-live-indent-0 { padding-left: 24px !important; }
+.studio-app [data-studio-note] :is(.cm-live-task-checkbox, .task-checkbox) {
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 3px !important;
+  margin-right: 8px !important;
+  cursor: pointer;
+}
+.studio-app [data-studio-note] .cm-live-task-line .cm-live-task-checkbox { margin-left: -24px !important; }
+.studio-app [data-studio-note] :is(.cm-live-task-checkbox, .task-checkbox):checked {
+  background-color: var(--note-accent) !important;
+  border-color: var(--note-accent) !important;
+}
+.studio-app [data-studio-note] :is(.cm-live-task-checkbox, .task-checkbox):checked::after {
+  border-color: var(--bg-primary) !important;
+}
+.studio-app:has([data-studio-note]) .studio-bottom-veil { display: none; }
+
+/* Built-in controls only. Panel contents and plugin views keep their own type. */
+.studio-app .studio-panel.is-floating > .studio-panel-header > span,
+.studio-app .left-sidebar-shell[data-core-panel] > .studio-panel-header > span {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  color: var(--text-primary);
+}
+.studio-app .studio-panel.is-floating > .studio-panel-header > button {
+  border-radius: 8px;
+}
+.studio-app .studio-panel.is-floating > .studio-panel-header > button:focus-visible,
+.studio-tools-menu button:focus-visible,
+.studio-library-toolbar :is(.sort-menu, .vault-menu) button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+.studio-library-toolbar :is(.sort-menu, .vault-menu) {
+  border-radius: 12px;
+  padding: 5px;
+}
+.studio-library-toolbar :is(.sort-menu, .vault-menu) button {
+  border-radius: 7px;
+  padding-inline: 9px;
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+.studio-library-toolbar .sort-menu [aria-checked="true"] {
+  color: var(--studio-accent);
+  font-weight: 600;
+}
+#openonyx-tooltip.studio-dock-tooltip {
+  padding: 6px 10px !important;
+  border: 1px solid var(--border-medium) !important;
+  border-radius: 8px;
+  background: var(--bg-elevated) !important;
+  color: var(--text-primary) !important;
+  box-shadow: var(--shadow-md) !important;
+  font-size: 12px !important;
+  letter-spacing: -0.01em;
+}
+.oo-modal .motion-dialog input:focus-visible {
+  outline: 2px solid var(--accent-primary) !important;
+  outline-offset: 2px;
+}
+.oo-modal .motion-dialog button:hover { filter: brightness(1.08); }

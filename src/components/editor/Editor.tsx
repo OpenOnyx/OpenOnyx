@@ -299,7 +299,20 @@ function releaseMarkdownEditor(view: MarkdownEditorBinding | null, editor: Obsid
   if (view?._editor === editor) view.editor = null;
 }
 
+// Note paths are vault-relative. Never display an absolute path or the filename.
+function noteLocation(vaultName: string | undefined, path: string | undefined) {
+  if (!vaultName || !path || !/\.md$/i.test(path) || /\.excalidraw\.md$/i.test(path)) return null;
+  const vault = vaultName.split(/[/\\]/).filter(Boolean).pop();
+  if (!vault) return null;
+  const parts = path.split(/[/\\]/);
+  parts.pop();
+  if (/^(?:[/\\]|[a-z]+:)/i.test(path) || parts.includes("..")) return vault;
+  return [vault, ...parts.filter(part => part && part !== ".")].join(" / ");
+}
+
 interface EditorProps {
+  vaultName?: string;
+  locationPath?: string;
   vaultGeneration?: number;
   tabs: Tab[];
   availableNotes?: { name: string; path: string }[];
@@ -4252,6 +4265,8 @@ export const Editor = React.memo(function Editor({
   tabs,
   activeTabId,
   documentPath,
+  vaultName,
+  locationPath,
   sourceCache,
   content,
   viewMode,
@@ -4809,13 +4824,15 @@ export const Editor = React.memo(function Editor({
 
       const selectedInPreview = Boolean(previewRef.current?.contains(range.commonAncestorContainer));
       if (selectedInPreview && previewRef.current) {
+        // Measure rendered text only. The scrolling location is not Markdown.
+        const article = previewRef.current.querySelector(":scope > .markdown-preview") ?? previewRef.current;
         const before = range.cloneRange();
-        before.selectNodeContents(previewRef.current);
+        before.selectNodeContents(article);
         before.setEnd(range.startContainer, range.startOffset);
         const preferredFrom = estimatePreviewSourceOffset(
           content,
           before.toString().length,
-          previewRef.current.textContent?.length || 0,
+          article.textContent?.length || 0,
         );
         const resolved = resolveInlineAISelection(content, sel.toString(), preferredFrom);
         from = resolved?.from ?? 0;
@@ -5890,6 +5907,14 @@ export const Editor = React.memo(function Editor({
   }, [content]);
 
   const needsEditorView = !isSpecialTab && viewMode !== "preview";
+  const location = useMemo(
+    () => isSpecialTab ? null : noteLocation(vaultName, locationPath ?? activePath),
+    [isSpecialTab, vaultName, locationPath, activePath],
+  );
+  const liveNote = Boolean(location) && settings?.defaultEditingMode !== "source";
+  const breadcrumb = location && (
+    <div className="studio-note-location" title={location} contentEditable={false}>{location}</div>
+  );
 
   // Initialize CodeMirror only while the editing surface is visible. Reading
   // mode owns its image DOM; a hidden editor would decode the same media twice.
@@ -8486,8 +8511,14 @@ export const Editor = React.memo(function Editor({
               />
             )}
 
+            {/* The scroll host is outside CodeMirror's editable document. The
+                existing mount tick also updates this portal for cached tabs. */}
+            {needsEditorView && liveNote && viewRef.current && viewRef.current.dom.dataset.notePath === activePath &&
+              createPortal(breadcrumb, viewRef.current.scrollDOM)}
             <div
               ref={editorRef}
+              data-studio-note={liveNote ? "edit" : undefined}
+              data-default-size={(settings?.editorFontSize ?? settings?.fontSize ?? 17) === 17 || undefined}
               onContextMenu={handleContextMenu}
               style={{
                 flex: viewMode === "split" ? `0 0 ${editorWidth}%` : 1,
@@ -8509,6 +8540,8 @@ export const Editor = React.memo(function Editor({
             {(viewMode === "preview" || viewMode === "split") && (
               <div
                 className="editor-preview-scroller"
+                data-studio-note={location ? "read" : undefined}
+                data-default-size={(settings?.previewFontSize ?? settings?.fontSize ?? 17) === 17 || undefined}
                 ref={(el) => {
                   (previewRef as any).current = el;
                   if (previewEl !== el) {
@@ -8529,6 +8562,7 @@ export const Editor = React.memo(function Editor({
                 }}
               >
 
+                {breadcrumb}
                 <PreviewErrorBoundary documentKey={activePath || activeTabId} onEdit={() => onViewModeChange("editor")}>
                 <MarkdownPreview
                   content={viewMode === "split" ? deferredContent : content}

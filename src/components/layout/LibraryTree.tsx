@@ -25,8 +25,8 @@ export function folderCounts(entries: FileEntry[]) {
     }
     return total;
   }
-  visit(entries);
-  return counts;
+  const total = visit(entries);
+  return { counts, total };
 }
 
 interface LibraryTreeProps {
