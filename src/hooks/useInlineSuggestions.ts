@@ -47,6 +47,16 @@ const isHostEditableMarkdownPath = (path: string | null | undefined): path is st
   return path.toLowerCase().endsWith(".md");
 };
 
+interface SuggestionRequest {
+  inputs: Set<string>;
+  pending?: Promise<void>;
+  published?: boolean;
+  timerJoined?: boolean;
+  failed?: boolean;
+  // Earliest input expiry. A changed ranking or failed read ends sharing.
+  shareUntil: number;
+}
+
 interface InlineSuggestionsOptions {
   vaultPath: string | null;
   vaultGeneration?: number;
@@ -90,9 +100,8 @@ export function useInlineSuggestions({
   const generation = useRef(storeGeneration);
   const emptyStore = useRef(false);
   const contentCache = useRef(new SuggestionContentCache());
-  // Each request owns its input set. Replacing the set prevents an older
-  // completion from matching a new request, even after returning to a path.
-  const requests = useRef(new Map<string, Set<string>>());
+  // Keep input dependencies after settlement, but share only pending work.
+  const requests = useRef(new Map<string, SuggestionRequest>());
   const previousPath = useRef<string | null>(null);
   const [inlineResults, setInlineSuggestionsByPath] = useState<Record<string, EnrichedSuggestion[]>>({});
   const [nextResults, setNextStepSuggestionsByPath] = useState<Record<string, EnrichedSuggestion[]>>({});
@@ -111,7 +120,10 @@ export function useInlineSuggestions({
 
   const discard = useCallback((paths?: Set<string>) => {
     if (paths) {
-      for (const path of paths) requests.current.delete(path);
+      for (const path of paths) {
+        requests.current.delete(path);
+        contentCache.current.release(path);
+      }
     } else {
       requests.current.clear();
       contentCache.current.clear();
@@ -134,22 +146,16 @@ export function useInlineSuggestions({
     }
   }, [discard]);
 
-  const refreshInlineSuggestions = useCallback(async (notePath: string) => {
-    if (!ownsSelection() || !visible.current.has(notePath)) return;
-    syncGeneration();
-    const inputs = new Set([notePath]);
-    const current = () => ownsSelection() && generation.current === getEmbeddingGeneration() &&
-      visible.current.has(notePath) && requests.current.get(notePath) === inputs;
+  const ownsRequest = useCallback((notePath: string, request: SuggestionRequest) =>
+    ownsSelection() && generation.current === getEmbeddingGeneration() &&
+    visible.current.has(notePath) && requests.current.get(notePath) === request, [ownsSelection]);
+
+  const computeSuggestions = useCallback(async (notePath: string, request: SuggestionRequest) => {
+    const { inputs } = request;
+    const current = () => ownsRequest(notePath, request);
     countEmbeddingMetric("suggestionRefreshes");
     const refreshStart = performance.now();
     try {
-      // Entering an empty store expires all results. A second visible pane
-      // waiting on the same hydration must not cancel the first one's retry.
-      if (!loadStore().entries.size && !emptyStore.current) {
-        discard();
-        emptyStore.current = true;
-      }
-      requests.current.set(notePath, inputs);
       // Disk restoration fills the map incrementally. Even a visible source
       // can precede its candidates, with no update event when loading ends.
       const store = await loadStoreAsync();
@@ -164,16 +170,20 @@ export function useInlineSuggestions({
       }));
 
       for (const item of basic) inputs.add(item.path);
+      // Missing notes are omitted. Each consumer checks its own ownership
+      // after settlement, including when another pane initiated the read.
       const read = async (path: string) => {
-        if (!current()) return;
-        const cached = contentCache.current.get(path);
-        if (cached !== undefined) return cached;
-        try {
-          const text = (await api.readFile(path)) || "";
-          if (!current()) return;
-          contentCache.current.set(path, text);
-          return text;
-        } catch { /* Missing notes are omitted from enrichment. */ }
+        const input = await contentCache.current
+          .read(path, notePath, current, () => api.readFile(path))
+          .catch(error => {
+            // A joined timer still owns one attempt. Don't publish a partial
+            // result first. An ordinary attempt keeps the missing-file fallback.
+            if (request.timerJoined) throw error;
+            return undefined;
+          });
+        // Joining must not extend an input's original expiry or suppress a retry.
+        request.shareUntil = Math.min(request.shareUntil, input?.expiresAt ?? -Infinity);
+        return input?.text;
       };
 
       const sourceContent = await read(notePath) ?? "";
@@ -337,10 +347,47 @@ export function useInlineSuggestions({
         .slice(0, 4);
 
       if (!current()) return;
+      request.published = true;
       setInlineSuggestionsByPath((prev) => Object.fromEntries([...Object.entries(prev).filter(([path]) => path !== notePath).slice(-47), [notePath, enriched]]));
       setNextStepSuggestionsByPath((prev) => Object.fromEntries([...Object.entries(prev).filter(([path]) => path !== notePath).slice(-47), [notePath, nextSteps]]));
-    } catch { /* silent */ } finally { recordEmbeddingMetric("suggestionRefreshMs", performance.now() - refreshStart); }
-  }, [ownsSelection, syncGeneration, discard]);
+    } catch {
+      request.failed = true;
+    } finally {
+      recordEmbeddingMetric("suggestionRefreshMs", performance.now() - refreshStart);
+    }
+  }, [ownsRequest]);
+
+  const refreshInlineSuggestions = useCallback(async (notePath: string, fromTimer = false) => {
+    if (!ownsSelection() || !visible.current.has(notePath)) return;
+    syncGeneration();
+    // Even a repeated demand must notice a store that just became empty.
+    try {
+      if (!loadStore().entries.size && !emptyStore.current) {
+        discard();
+        emptyStore.current = true;
+      }
+    } catch { return; }
+    const previous = requests.current.get(notePath);
+    if (previous && Date.now() <= previous.shareUntil) {
+      if (previous.pending) {
+        if (fromTimer) previous.timerJoined = true;
+        return previous.pending;
+      }
+      // A focus change can satisfy a queued invalidation before its timer.
+      // Explicit demand after settlement must still be allowed to rescan.
+      if (fromTimer && previous.published) return;
+    }
+
+    const request: SuggestionRequest = { inputs: new Set([notePath]), shareUntil: Infinity };
+    requests.current.set(notePath, request);
+    request.pending = computeSuggestions(notePath, request);
+    try {
+      await request.pending;
+    } finally {
+      request.pending = undefined;
+      if (requests.current.get(notePath) === request) contentCache.current.release(notePath);
+    }
+  }, [ownsSelection, syncGeneration, discard, computeSuggestions]);
 
   const refreshInlineAnnotation = useCallback((notePath: string) => {
     const cached = getCachedAnnotation(notePath);
@@ -352,8 +399,17 @@ export function useInlineSuggestions({
     owner.current = matches() ? selection : null;
     discard();
     const scheduled = new Set<string>();
+    const flush = async (path: string) => {
+      const previous = requests.current.get(path);
+      await refreshInlineSuggestions(path, true);
+      // Retry only a failed join. A newer queued invalidation keeps its own
+      // deadline, and a fresh attempt cannot recursively trigger this flush.
+      if (previous?.timerJoined && previous.failed && !scheduled.has(path) && ownsRequest(path, previous)) {
+        await refreshInlineSuggestions(path);
+      }
+    };
     const refresh = createSuggestionRefresh(() => {
-      for (const path of scheduled) void refreshInlineSuggestions(path);
+      for (const path of scheduled) void flush(path);
       scheduled.clear();
     });
     const suspend = () => {
@@ -375,8 +431,10 @@ export function useInlineSuggestions({
       for (const path of changed) contentCache.current.delete(path);
       const affected = new Set<string>();
       for (const path of visible.current) {
-        const inputs = requests.current.get(path);
-        if (changed.some(input => input === path || inputs?.has(input))) affected.add(path);
+        const request = requests.current.get(path);
+        // An embedding outside the previous inputs can now enter the ranking.
+        if (request && event.type === "openonyx:embedding-updated") request.shareUntil = -Infinity;
+        if (changed.some(input => input === path || request?.inputs.has(input))) affected.add(path);
         if (event.type === "openonyx:embedding-updated" || affected.has(path)) scheduled.add(path);
       }
       if (affected.size) discard(affected);
@@ -397,7 +455,7 @@ export function useInlineSuggestions({
       window.removeEventListener("openonyx:embedding-updated", invalidate);
       window.removeEventListener("openonyx:file-written", invalidate);
     };
-  }, [selection, ownsSelection, discard, syncGeneration, refreshInlineSuggestions]);
+  }, [selection, ownsSelection, ownsRequest, discard, syncGeneration, refreshInlineSuggestions]);
 
   useLayoutEffect(() => {
     const next = new Set<string>(JSON.parse(visibleKey));
@@ -413,7 +471,11 @@ export function useInlineSuggestions({
     const previous = previousPath.current;
     if (previous && previous !== activePath) {
       const shown = inlineSuggestionsByPath[previous];
-      if (shown?.length) recordIgnoredSuggestions(previous, shown.map(item => item.path));
+      if (shown?.length) {
+        recordIgnoredSuggestions(previous, shown.map(item => item.path));
+        const request = requests.current.get(previous);
+        if (request) request.shareUntil = -Infinity;
+      }
     }
     for (const path of visible.current) {
       if (!requests.current.has(path) || (path === activePath && path !== previous)) {
@@ -430,6 +492,8 @@ export function useInlineSuggestions({
 
   const dismiss = useCallback((path: string, target: string) => {
     if (!ownsSelection()) return;
+    const request = requests.current.get(path);
+    if (request) request.shareUntil = -Infinity;
     setInlineSuggestionsByPath(prev => prev[path]
       ? { ...prev, [path]: prev[path].filter(item => item.path !== target) }
       : prev);

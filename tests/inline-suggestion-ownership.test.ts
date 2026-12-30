@@ -579,3 +579,622 @@ it("keeps both hydration retries when focus changes after the first unrelated en
   expect(f.similar.mock.calls.map(([, path]) => path).sort()).toEqual([first, second]);
   expect(f.enrich).toHaveBeenCalledTimes(2);
 });
+
+// Concurrent demand uses the same hook, bridge, panes and clock as the
+// ownership cases above. Count actual file calls separately from scans.
+const readCount = (path: string) => f.read.mock.calls.filter(([p]) => p === path).length;
+async function measureDemand() {
+  const { createHash } = await import("node:crypto");
+  const weight = vi.spyOn(await import("../src/utils/embeddings"), "applyHistoryWeighting");
+  return (scenario: string) => {
+    // Sort only the pane keys. Preserve all suggestion fields and ordering.
+    const results = JSON.stringify([
+      state.inlineSuggestions, state.nextStepSuggestions,
+      Object.entries(state.inlineSuggestionsByPath).sort(([a], [b]) => a.localeCompare(b)),
+      Object.entries(state.nextStepSuggestionsByPath).sort(([a], [b]) => a.localeCompare(b)),
+    ]);
+    const row = {
+      scenario, loads: f.load.mock.calls.length, hydrations: f.hydrate.mock.calls.length,
+      scans: f.similar.mock.calls.length, weights: weight.mock.calls.length,
+      alpha: readCount(first), bravo: readCount(second), target: readCount(target), later: readCount(tail),
+      reads: f.read.mock.calls.length, enrichments: f.enrich.mock.calls.length,
+      resultSha256: createHash("sha256").update(results).digest("hex"),
+    };
+    console.log("inline-demand", JSON.stringify(row));
+    return row;
+  };
+}
+
+it("joins repeated pending demand before similarity and weighting, then allows a new scan", async () => {
+  const measure = await measureDemand();
+  const source = hold(first);
+  await render();
+  let completed = 0;
+  for (let i = 0; i < 3; i++) {
+    await act(async () => { void state.refreshInlineSuggestions(first).then(() => completed++); });
+  }
+  expect(completed).toBe(0);
+  await act(async () => source.resolve("alpha"));
+  const row = measure("repeated source");
+  expect(completed).toBe(3);
+  expect(reason(first)).toBe("alpha|old:Target.md");
+  expect(state.nextStepSuggestions.map(item => item.path)).toEqual([target, tail]);
+  expect.soft(row).toMatchObject({ scans: 1, weights: 1, alpha: 1, hydrations: 1, enrichments: 1 });
+  await refresh();
+  expect(f.similar.mock.calls.length).toBe(row.scans + 1);
+});
+
+it("shares both concurrent candidates across panes and ignores unrelated pane updates", async () => {
+  const measure = await measureDemand();
+  const candidate = hold(target);
+  await render(first, [first, second]);
+  const initial = measure("split pending");
+  await render(first, [second, first]);
+  await save("Unrelated.md", "not an input");
+  await tick(1000);
+  expect(f.similar.mock.calls.length).toBe(initial.scans);
+  await act(async () => candidate.resolve("shared"));
+  const row = measure("split complete");
+  expect(reason(first)).toBe("old:Alpha.md|shared");
+  expect(reason(second)).toBe("old:Bravo.md|shared");
+  for (const path of [first, second]) {
+    expect(state.nextStepSuggestionsByPath[path].map(item => item.path)).toEqual([target, tail]);
+  }
+  expect(row).toMatchObject({ scans: 2, weights: 2, alpha: 1, bravo: 1, target: 1, later: 1, enrichments: 2 });
+});
+
+it("keeps a split request when its pane gains focus during a candidate read", async () => {
+  const measure = await measureDemand();
+  const candidate = hold(target);
+  await render(first, [first, second]);
+  await render(second, [first, second]);
+  await act(async () => candidate.resolve("shared"));
+  const row = measure("split focus pending");
+  expect(state.inlineSuggestions[0].reason).toBe("old:Bravo.md|shared");
+  expect(reason(first)).toBe("old:Alpha.md|shared");
+  expect(row).toMatchObject({ scans: 2, weights: 2, target: 1, later: 1 });
+});
+
+it.each([first, second])("leaves one valid reader when %s closes during a shared read", async removed => {
+  const measure = await measureDemand();
+  const candidate = hold(target);
+  const kept = removed === first ? second : first;
+  await render(first, [first, second]);
+  await render(kept);
+  await act(async () => candidate.resolve("kept"));
+  const row = measure("close " + removed);
+  expect(reason(removed)).toBeUndefined();
+  expect(reason(kept)).toBe("old:" + kept + "|kept");
+  expect(f.enrich).toHaveBeenCalledOnce();
+  expect(f.enrich.mock.calls[0][0]).toBe("old:" + kept);
+  await refresh(kept);
+  expect(readCount(target)).toBe(row.target);
+  expect(row).toMatchObject({ scans: 2, target: 1, later: 1 });
+});
+
+it("shares a candidate that is the other pane's source", async () => {
+  const measure = await measureDemand();
+  const source = hold(second);
+  f.similar.mockImplementation((_, path) => [{ path: path === first ? second : target, similarity: 0.88 }]);
+  await render(first, [first, second]);
+  await act(async () => source.resolve("bravo"));
+  const row = measure("source also candidate");
+  expect(reason(first)).toBe("old:Alpha.md|bravo");
+  expect(reason(second)).toBe("bravo|old:Target.md");
+  expect(row).toMatchObject({ bravo: 1, scans: 2, weights: 2 });
+});
+
+it("retries a failed shared read and never treats a rejection as cached content", async () => {
+  const measure = await measureDemand();
+  const failed = hold(target);
+  await render(first, [first, second]);
+  await act(async () => failed.reject(new Error("temporarily missing")));
+  const initial = measure("shared rejection");
+  for (const [, , contents] of f.enrich.mock.calls) expect(contents.has(target)).toBe(false);
+  const retry = hold(target);
+  await act(async () => {
+    void state.refreshInlineSuggestions(first);
+    void state.refreshInlineSuggestions(second);
+  });
+  await act(async () => retry.resolve("recovered"));
+  const row = measure("shared retry");
+  expect(reason(first)).toBe("old:Alpha.md|recovered");
+  expect(reason(second)).toBe("old:Bravo.md|recovered");
+  expect.soft(initial.target).toBe(1);
+  expect(row.target - initial.target).toBe(1);
+});
+
+it("keeps the shared candidate alive when only one source is saved", async () => {
+  const measure = await measureDemand();
+  const read = hold(target);
+  await render(first, [first, second]);
+  await save(first, "saved source");
+  await tick(300);
+  await act(async () => read.resolve("shared"));
+  const row = measure("save one source");
+  expect(reason(first)).toBe("saved source|shared");
+  expect(reason(second)).toBe("old:Bravo.md|shared");
+  expect(row).toMatchObject({ alpha: 2, bravo: 1, target: 1, scans: 3, enrichments: 2 });
+});
+
+it.each(["resolve", "reject"])("an old %s cannot unlink a pending saved revision or its refresh", async outcome => {
+  const measure = await measureDemand();
+  const obsolete = hold(target);
+  await render();
+  await save(target, "saved");
+  const replacement = hold(target);
+  await tick(300);
+  expect(readCount(target)).toBe(2);
+  await act(async () => {
+    if (outcome === "resolve") obsolete.resolve("stale");
+    else obsolete.reject(new Error("obsolete"));
+  });
+  expect(f.enrich).not.toHaveBeenCalled();
+  await render(second, [first, second]);
+  await render(first, [first, second]);
+  await act(async () => replacement.resolve("saved"));
+  const row = measure("late " + outcome);
+  expect(reason(first)).toBe("old:Alpha.md|saved");
+  expect(reason(second)).toBe("old:Bravo.md|saved");
+  expect(row).toMatchObject({ scans: 3, target: 2, enrichments: 2 });
+});
+
+it("releases an abandoned read when its last pane closes and the path is reopened", async () => {
+  const measure = await measureDemand();
+  const old = hold(target);
+  await render();
+  await render(null, []);
+  const current = hold(target);
+  await render();
+  expect(readCount(target)).toBe(2);
+  await act(async () => old.resolve("orphan"));
+  expect(f.enrich).not.toHaveBeenCalled();
+  await render(first, [first, second]);
+  await act(async () => current.resolve("reopened"));
+  const row = measure("last pane reopened");
+  expect(reason(first)).toBe("old:Alpha.md|reopened");
+  expect(reason(second)).toBe("old:Bravo.md|reopened");
+  expect(row.target).toBe(2);
+});
+
+it.each(["same root", "A-B-A"])("isolates pending shared reads and completions across %s", async mode => {
+  const measure = await measureDemand();
+  const old = hold(target);
+  await render(first, [first, second]);
+  for (const path of mode === "same root" ? ["/A"] : ["/B", "/A"]) {
+    await act(async () => { await getAPI().setVaultPath(path); });
+    vault = path;
+    generation++;
+    revision = path + generation + ":";
+    if (path === "/B") {
+      f.read.mockImplementation(async p => revision + p);
+      await render();
+      expect(reason(first)).toBe(revision + first + "|" + revision + target);
+    }
+  }
+  const current = hold(target);
+  await render();
+  await act(async () => old.resolve("old vault"));
+  expect(reason(first)).toBeUndefined();
+  await render(first, [first, second]);
+  await act(async () => current.resolve("current vault"));
+  const row = measure(mode);
+  for (const path of [first, second]) expect(reason(path)).toBe(revision + path + "|current vault");
+  expect(row.target).toBe(mode === "same root" ? 2 : 3);
+});
+
+it.each(["empty", "partial"])("joins repeated %s hydration demand before ranking", async mode => {
+  const measure = await measureDemand();
+  const finish = partialStore(false);
+  if (mode === "empty") f.entries.clear();
+  await render(first, [first, second]);
+  f.entries.set("Unrelated.md", 0);
+  await render(second, [first, second]);
+  await act(async () => { void state.refreshInlineSuggestions(second); });
+  expect(f.similar).not.toHaveBeenCalled();
+  await finish();
+  const row = measure(mode + " hydration");
+  expect(reason(first)).toBe("old:Alpha.md|old:Target.md");
+  expect(reason(second)).toBe("old:Bravo.md|old:Target.md");
+  expect(row).toMatchObject({ hydrations: 2, scans: 2, weights: 2, target: 1 });
+});
+
+it("releases pending refresh demand on hydration failure", async () => {
+  const measure = await measureDemand();
+  const disk = pending<{ entries: Map<string, number> }>();
+  f.hydrate.mockReturnValue(disk.promise);
+  await render();
+  await act(async () => { void state.refreshInlineSuggestions(first); });
+  await act(async () => disk.reject(new Error("load failed")));
+  expect(f.similar).not.toHaveBeenCalled();
+  f.hydrate.mockResolvedValue({ entries: f.entries });
+  await refresh();
+  const row = measure("hydration retry");
+  expect(reason(first)).toBe("old:Alpha.md|old:Target.md");
+  expect(row).toMatchObject({ hydrations: 2, scans: 1 });
+});
+
+it("rescans after an embedding outside the old candidate list becomes eligible", async () => {
+  const measure = await measureDemand();
+  const source = hold(first);
+  await render();
+  f.similar.mockReturnValue([{ path: second, similarity: 0.9 }]);
+  await update(second);
+  await tick(299);
+  expect(f.similar).toHaveBeenCalledOnce();
+  await tick(1);
+  await act(async () => source.resolve("alpha"));
+  const row = measure("new eligible candidate");
+  expect(reason(first)).toBe("alpha|old:Bravo.md");
+  expect(f.enrich).toHaveBeenCalledOnce();
+  expect(row).toMatchObject({ scans: 2, weights: 2, alpha: 1, target: 0, bravo: 1 });
+});
+
+it("expires a candidate revision even while a replacement ranking is still hydrating", async () => {
+  const measure = await measureDemand();
+  const previous = hold(target);
+  await render();
+  const disk = pending<{ entries: Map<string, number> }>();
+  f.hydrate.mockReturnValueOnce(disk.promise);
+  await update("Newly indexed.md");
+  await tick(300);
+  // The new request has no candidate list yet. A save still ends the
+  // revision of the read already issued by the superseded ranking.
+  await save(target, "committed");
+  await act(async () => disk.resolve({ entries: f.entries }));
+  expect.soft(reason(first)).toBe("old:Alpha.md|committed");
+  await act(async () => previous.resolve("superseded"));
+  const row = measure("save during replacement hydration");
+  expect.soft(row.target).toBe(2);
+  expect.soft(reason(first)).toBe("old:Alpha.md|committed");
+  await refresh();
+  expect(reason(first)).toBe("old:Alpha.md|committed");
+});
+
+it("reweights after ignored history changes without rereading an unchanged pending source", async () => {
+  const measure = await measureDemand();
+  const weight = vi.mocked((await import("../src/utils/embeddings")).applyHistoryWeighting);
+  weight.mockImplementation((path, hits) =>
+    f.ignored.mock.calls.some(([source]) => source === path) ? hits.slice(1) : hits);
+  await render(first, [first, second]);
+  await tick(5001);
+  const source = hold(first);
+  await act(async () => { void state.refreshInlineSuggestions(first); });
+  await render(second, [first, second]);
+  await render(first, [first, second]);
+  await act(async () => source.resolve("alpha"));
+  const row = measure("history changed");
+  expect(state.inlineSuggestions.map(item => item.path)).toEqual([tail]);
+  expect(reason(first)).toBe("alpha|old:Later.md");
+  expect(f.similar.mock.calls.filter(([, path]) => path === first)).toHaveLength(3);
+  expect(row.alpha).toBe(2);
+});
+
+it("detaches shared readers on embedding generation reset without changing paths", async () => {
+  const measure = await measureDemand();
+  const previous = hold(target);
+  await render(first, [first, second]);
+  f.generation++;
+  revision = "next:";
+  const current = hold(target);
+  await render(first, [first, second]);
+  await act(async () => previous.resolve("expired"));
+  expect(f.enrich).not.toHaveBeenCalled();
+  await act(async () => current.resolve("new store"));
+  const row = measure("generation changed");
+  expect(reason(first)).toBe("next:Alpha.md|new store");
+  expect(reason(second)).toBe("next:Bravo.md|new store");
+  expect(row).toMatchObject({ scans: 4, target: 2, enrichments: 2 });
+});
+
+it("shares pending oversized content without retaining it after settlement", async () => {
+  const measure = await measureDemand();
+  const read = hold(target);
+  await render(first, [first, second]);
+  const oversized = "x".repeat(256001);
+  await act(async () => read.resolve(oversized));
+  const row = measure("oversized pending");
+  for (const [, , contents] of f.enrich.mock.calls) expect(contents.get(target)?.length).toBe(256001);
+  f.read.mockImplementation(async p => "fresh:" + p);
+  await refresh();
+  expect(reason(first)).toBe("old:Alpha.md|fresh:Target.md");
+  expect(readCount(target)).toBe(row.target + 1);
+  expect(row.target).toBe(1);
+});
+
+it("does not keep a settled shared read alive past the five-second cache window", async () => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  const reads = f.read.mock.calls.length;
+  await tick(5000);
+  await refresh();
+  expect(f.read).toHaveBeenCalledTimes(reads);
+  await tick(1);
+  revision = "after:";
+  await act(async () => {
+    void state.refreshInlineSuggestions(first);
+    void state.refreshInlineSuggestions(second);
+  });
+  const row = measure("expired cache");
+  expect(reason(first)).toBe("after:Alpha.md|after:Target.md");
+  expect(reason(second)).toBe("after:Bravo.md|after:Target.md");
+  expect(row).toMatchObject({ scans: 5, alpha: 2, bravo: 2, target: 2, later: 2 });
+});
+
+it("does not extend the lifetime of an already cached input by joining a later read", async () => {
+  const measure = await measureDemand();
+  await render();
+  await tick(4500);
+  const slow = hold(target);
+  await update(target);
+  await tick(300);
+  expect(readCount(first)).toBe(1);
+  // The source came from cache at 4800 ms. Its deadline remains 5000,
+  // even though the candidate read is only 201 ms old.
+  await tick(201);
+  revision = "fresh:";
+  await act(async () => { void state.refreshInlineSuggestions(first); });
+  await act(async () => slow.resolve("shared"));
+  const row = measure("input expired during pending read");
+  expect(reason(first)).toBe("fresh:Alpha.md|shared");
+  expect(row).toMatchObject({ scans: 3, alpha: 2, target: 2 });
+});
+
+it("allows retry of a failed input while the next candidate is still pending", async () => {
+  const measure = await measureDemand();
+  const slow = hold(tail);
+  f.read.mockImplementationOnce(async () => "source").mockRejectedValueOnce(new Error("missing"));
+  await render();
+  expect(readCount(tail)).toBe(1);
+  await act(async () => { void state.refreshInlineSuggestions(first); });
+  await act(async () => slow.resolve("shared"));
+  const row = measure("retry during pending read");
+  expect(reason(first)).toBe("source|old:Target.md");
+  expect(row).toMatchObject({ scans: 2, target: 2, later: 1, enrichments: 1 });
+});
+
+it("keeps a synchronous store failure local to its demand and permits retry", async () => {
+  await render();
+  f.load.mockImplementationOnce(() => { throw new Error("unavailable"); });
+  await expect(state.refreshInlineSuggestions(first)).resolves.toBeUndefined();
+  await refresh();
+  expect(f.enrich).toHaveBeenCalledTimes(2);
+});
+
+it("cancels both consumers of an unmounted shared read", async () => {
+  const measure = await measureDemand();
+  const read = hold(target);
+  await render(first, [first, second]);
+  await act(async () => root.unmount());
+  mounted = false;
+  await act(async () => read.resolve("after unmount"));
+  const row = measure("split unmount");
+  expect(row).toMatchObject({ scans: 2, target: 1, later: 0, enrichments: 0 });
+});
+
+it("does not repeat a scheduled save refresh already satisfied on focus", async () => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await save(second, "saved");
+  vi.clearAllMocks();
+  await render(second, [first, second]);
+  expect(reason(second)).toBe("saved|old:Target.md");
+  await tick(300);
+  const row = measure("focus before scheduled refresh");
+  expect(state.inlineSuggestions[0].reason).toBe("saved|old:Target.md");
+  expect(row).toMatchObject({ scans: 1, weights: 1, enrichments: 1 });
+});
+
+it("keeps the scheduled retry when the intervening focus refresh fails", async () => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await save(second, "saved");
+  vi.clearAllMocks();
+  f.hydrate.mockRejectedValueOnce(new Error("temporary hydration error"));
+  await render(second, [first, second]);
+  await tick(299);
+  expect(reason(second)).toBeUndefined();
+  await tick(1);
+  const row = measure("scheduled retry");
+  expect(reason(second)).toBe("saved|old:Target.md");
+  expect(row).toMatchObject({ hydrations: 2, scans: 1, enrichments: 1 });
+});
+
+it("still refreshes on the timer if a focus input has expired", async () => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await tick(4800);
+  await save(second, "saved");
+  vi.clearAllMocks();
+  await render(second, [first, second]);
+  expect(reason(second)).toBe("saved|old:Target.md");
+  revision = "new:";
+  await tick(300);
+  const row = measure("expiry before timer");
+  expect(reason(second)).toBe("saved|new:Target.md");
+  expect(row).toMatchObject({ scans: 2, weights: 2 });
+});
+
+it("reweights a new demand after explicit rejection while sharing the pending text", async () => {
+  const measure = await measureDemand();
+  const embeddings = await import("../src/utils/embeddings");
+  vi.mocked(embeddings.applyHistoryWeighting).mockImplementation((_, hits) =>
+    vi.mocked(embeddings.recordSuggestion).mock.calls.length ? hits.slice(1) : hits);
+  await render();
+  await tick(5001);
+  const source = hold(first);
+  await act(async () => { void state.refreshInlineSuggestions(first); });
+  await act(async () => state.handleInlineReject(target));
+  await act(async () => { void state.refreshInlineSuggestions(first); });
+  await act(async () => source.resolve("updated"));
+  const row = measure("rejection before demand");
+  expect(state.inlineSuggestions.map(item => item.path)).toEqual([tail]);
+  expect(row).toMatchObject({ scans: 3, alpha: 2, weights: 3 });
+});
+
+// The first fresh read belongs to focus. Its promise straddles the scheduled
+// refresh, while all subsequent reads see the committed bytes.
+async function focusAcrossDeadline(scenario: string, committed = "committed") {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await save(second, committed);
+  vi.clearAllMocks();
+  frames.length = 0;
+  const read = pending<string>();
+  f.read.mockImplementationOnce(() => read.promise);
+  if (scenario === "missing") f.read.mockRejectedValueOnce(new Error("still missing"));
+  const start = Date.now();
+  const trace = (phase: string) => console.log("inline-timer", JSON.stringify({
+    scenario, phase, ms: Date.now() - start, loads: f.load.mock.calls.length,
+    scans: f.similar.mock.calls.length, reads: readCount(second),
+    enrichmentSources: f.enrich.mock.calls.map(([text]) => text), result: reason(second) ?? null,
+  }));
+  await render(second, [first, second]);
+  trace("focused");
+  expect(f.read.mock.calls).toEqual([[second]]);
+  await tick(299);
+  trace("before timer");
+  expect(f.load).toHaveBeenCalledOnce();
+  await tick(1);
+  trace("timer fired");
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect.soft(readCount(second)).toBe(1);
+  expect.soft(reason(second)).toBeUndefined();
+  return { read, measure, trace };
+}
+
+it.each(["failure", "success", "empty"])("retains scheduled demand across a delayed source %s", async mode => {
+  const text = mode === "empty" ? "" : "committed";
+  const { read, measure, trace } = await focusAcrossDeadline(mode, text);
+  await act(async () => {
+    if (mode === "failure") read.reject(new Error("temporary source failure"));
+    else read.resolve(text);
+  });
+  trace("settled");
+  await tick(5000);
+  trace("idle");
+  const row = measure("timer source " + mode);
+  const attempts = mode === "failure" ? 2 : 1;
+  expect.soft(reason(second)).toBe(text + "|old:Target.md");
+  expect.soft(state.inlineSuggestions[0]?.reason).toBe(text + "|old:Target.md");
+  expect.soft(f.enrich.mock.calls.map(([source]) => source)).toEqual([text]);
+  expect.soft(frames.filter(frame => frame.active === second).flatMap(frame => frame.shown)
+    .every(value => value.startsWith(text + "|"))).toBe(true);
+  expect(row).toMatchObject({ scans: attempts, weights: attempts, bravo: attempts, enrichments: 1 });
+});
+
+it.each(["removal", "vault", "save", "generation", "unmount", "rerank"])("does not retry a joined timer after %s", async change => {
+  const { read, measure, trace } = await focusAcrossDeadline(change);
+  if (change === "removal") {
+    await render(first);
+  } else if (change === "vault") {
+    await act(async () => { await getAPI().setVaultPath("/B"); });
+    generation++;
+    vault = "/B";
+    revision = "B:";
+    f.read.mockImplementation(async p => revision + p);
+    await render(second, [first, second]);
+  } else if (change === "generation") {
+    f.generation++;
+  } else if (change === "unmount") {
+    await act(async () => root.unmount());
+    mounted = false;
+  } else if (change === "rerank") {
+    await update("New.md");
+  } else {
+    await save(second, "newer");
+  }
+  vi.clearAllMocks();
+  await act(async () => read.reject(new Error("obsolete focus read")));
+  trace("obsolete settled");
+  await tick(299);
+  expect(f.load).not.toHaveBeenCalled();
+  expect(f.read).not.toHaveBeenCalled();
+  expect(f.enrich).not.toHaveBeenCalled();
+  await tick(1);
+  await tick(5000);
+  trace("idle");
+  const row = measure("timer cancelled by " + change);
+  const attempts = change === "save" ? 1 : change === "rerank" ? 2 : 0;
+  expect(row).toMatchObject({ scans: attempts, bravo: attempts ? 1 : 0, enrichments: attempts });
+  if (change === "rerank") expect(reason(second)).toBe("committed|old:Target.md");
+  if (change === "save") expect(reason(second)).toBe("newer|old:Target.md");
+  if (change === "vault") expect(reason(second)).toBe("B:Bravo.md|B:Target.md");
+  if (change === "removal") expect(reason(second)).toBeUndefined();
+});
+
+it("consumes a joined timer only once when the file is still missing", async () => {
+  const { read, measure, trace } = await focusAcrossDeadline("missing");
+  await act(async () => read.reject(new Error("missing")));
+  trace("settled");
+  await tick(60000);
+  trace("idle");
+  const row = measure("timer persistent missing");
+  expect(reason(second)).toBe("|old:Target.md");
+  expect(row).toMatchObject({ scans: 2, bravo: 2, enrichments: 1 });
+});
+
+it("recovers once when hydration fails after the timer has joined", async () => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await save(second, "committed");
+  vi.clearAllMocks();
+  const disk = pending<{ entries: Map<string, number> }>();
+  f.hydrate.mockReturnValueOnce(disk.promise);
+  await render(second, [first, second]);
+  await tick(300);
+  expect.soft(f.hydrate).toHaveBeenCalledOnce();
+  await act(async () => disk.reject(new Error("temporary load failure")));
+  await tick(5000);
+  const row = measure("timer hydration failure");
+  expect.soft(reason(second)).toBe("committed|old:Target.md");
+  expect(row).toMatchObject({ hydrations: 2, scans: 1, bravo: 1, enrichments: 1 });
+});
+
+it.each(["removal", "vault", "save", "failure", "empty"])("bounds joined hydration recovery after %s", async change => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await save(second, "committed");
+  vi.clearAllMocks();
+  const disk = pending<{ entries: Map<string, number> }>();
+  f.hydrate.mockReturnValueOnce(disk.promise);
+  if (change === "failure") f.hydrate.mockRejectedValueOnce(new Error("still unavailable"));
+  if (change === "empty") f.entries.clear();
+  await render(second, [first, second]);
+  await tick(300);
+  expect.soft(f.hydrate).toHaveBeenCalledOnce();
+  if (change === "removal") await render(first);
+  if (change === "vault") await act(async () => { await getAPI().setVaultPath("/B"); });
+  if (change === "save") await save(second, "newer");
+  const before = f.hydrate.mock.calls.length;
+  await act(async () => {
+    if (change === "empty") disk.resolve({ entries: f.entries });
+    else disk.reject(new Error("initial load failed"));
+  });
+  await tick(299);
+  expect.soft(f.hydrate.mock.calls.length - before).toBe(change === "failure" ? 1 : 0);
+  await tick(60000);
+  const row = measure("timer hydration " + change + " control");
+  expect(row.hydrations - before).toBe(change === "failure" || change === "save" ? 1 : 0);
+  if (change === "save") expect(reason(second)).toBe("newer|old:Target.md");
+  else expect(reason(second)).toBeUndefined();
+});
+
+it.each(["temporary", "persistent"])("retries a joined candidate read once on %s failure", async mode => {
+  const measure = await measureDemand();
+  await render(first, [first, second]);
+  await tick(5001);
+  await save(second, "committed");
+  vi.clearAllMocks();
+  const candidate = pending<string>();
+  f.read.mockResolvedValueOnce("committed").mockReturnValueOnce(candidate.promise);
+  if (mode === "persistent") f.read.mockRejectedValueOnce(new Error("still missing"));
+  await render(second, [first, second]);
+  await tick(300);
+  expect.soft(readCount(target)).toBe(1);
+  await act(async () => candidate.reject(new Error("unavailable candidate")));
+  await tick(60000);
+  const row = measure("timer candidate " + mode);
+  expect.soft(f.enrich.mock.calls.at(-1)?.[2].has(target)).toBe(mode === "temporary");
+  expect(row).toMatchObject({ scans: 2, bravo: 1, target: 2, enrichments: 1 });
+});
