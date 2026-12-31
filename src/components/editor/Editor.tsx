@@ -83,6 +83,7 @@ import { tags as t } from "@lezer/highlight";
 import { Tab, ViewMode } from "../../types";
 import { ImageViewer, type ImageGallery } from "./ImageViewer";
 import { NoteLocation, noteLocation } from "./NoteLocation";
+import { ReadingGuide } from "./ReadingGuide";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { Marked, marked } from "marked";
@@ -4259,8 +4260,13 @@ export const Editor = React.memo(function Editor({
   }, [activePath]);
 
   const editorRef = useRef<HTMLDivElement>(null);
-  const previewRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
   const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
+  // Keep the preview attached through parent renders and pointer focus changes.
+  const attachPreview = useCallback((element: HTMLDivElement | null) => {
+    previewRef.current = element;
+    setPreviewEl(element);
+  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const viewRef = useRef<EditorView | null>(null);
@@ -8453,17 +8459,17 @@ export const Editor = React.memo(function Editor({
               <div className={resizerClass} onMouseDown={startDrag} />
             )}
 
+            {viewMode === "preview" && location && activePath && previewEl && (
+              <ReadingGuide key={activePath} scroller={previewEl} content={content}
+                positionKey={JSON.stringify([vaultGeneration,activePath])}
+                initial={getViewStateRef.current?.(activePath)?.scroll} focused={isFocused !== false} onLinkClick={onLinkClick}/>
+            )}
             {(viewMode === "preview" || viewMode === "split") && (
               <div
                 className="editor-preview-scroller"
                 data-studio-note={location ? "read" : undefined}
                 data-default-size={(settings?.previewFontSize ?? settings?.fontSize ?? 17) === 17 || undefined}
-                ref={(el) => {
-                  (previewRef as any).current = el;
-                  if (previewEl !== el) {
-                    setPreviewEl(el);
-                  }
-                }}
+                ref={attachPreview}
                 onContextMenu={handleContextMenu}
                 style={{
                   position: "relative",
