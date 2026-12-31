@@ -22,7 +22,7 @@ import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
 import { FormattingToolbar } from "../layout/FormattingToolbar";
 import React, { useEffect, useRef, useCallback, useState, useMemo, useDeferredValue } from "react";
 import { createPortal } from "react-dom";
-import { X, Lightbulb, BookOpen, Pen, RefreshCw, Sparkles, ZoomIn, ZoomOut, RotateCcw, MessageSquare } from "lucide-react";
+import { X, Lightbulb, BookOpen, Pen, RefreshCw, Sparkles, MessageSquare } from "lucide-react";
 import {
   commentExtension,
   setCommentsEffect,
@@ -77,6 +77,7 @@ import { codeLanguage, CodeToolsWidget, isCodeFolded } from "./codeTools";
 import { codeFolding, foldedRanges, syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { Tab, ViewMode } from "../../types";
+import { ImageViewer, type ImageGallery } from "./ImageViewer";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { Marked, marked } from "marked";
@@ -275,14 +276,6 @@ const editorAnnotationGenerateClass =
   "flex cursor-pointer items-center gap-1.5 rounded border-0 bg-[var(--accent-color,#3b82f6)] px-3 py-1.5 text-xs font-medium text-white";
 const editorContainerClass =
   "editor-container relative flex min-h-0 flex-1 flex-row overflow-hidden";
-const editorLightboxBackdropClass =
-  "motion-dialog-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-[color-mix(in_srgb,var(--bg-primary)_45%,transparent)] backdrop-blur-[3px]";
-const editorLightboxModalClass =
-  "motion-dialog relative flex max-h-[min(88vh,900px)] max-w-[min(92vw,1200px)] items-center justify-center rounded-[var(--radius-lg)] border border-[var(--border-medium)] bg-[var(--bg-elevated)] p-[var(--space-3)] shadow-none";
-const editorLightboxCloseClass =
-  "absolute right-2 top-2 h-7 w-7 cursor-pointer rounded-full border border-[var(--border-medium)] bg-[var(--bg-secondary)] text-xl leading-none text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]";
-const editorLightboxImageClass =
-  "h-auto max-h-[min(82vh,820px)] w-auto max-w-[min(88vw,1120px)] rounded-[var(--radius-md)] object-contain";
 
 interface CachedEditorState {
   state: EditorState;
@@ -1012,6 +1005,8 @@ class MarkdownImageWidget extends WidgetType {
     return 240;
   }
 
+  get imageAlt(): string { return this.image.alt || "Image"; }
+
   get imageSrc(): string {
     return this.image.src;
   }
@@ -1060,6 +1055,9 @@ class MarkdownImageWidget extends WidgetType {
 
     const img = document.createElement("img");
     img.className = "cm-image-widget-image";
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.setAttribute("aria-label", "View " + (this.image.alt || "image"));
     img.loading = "eager";
     const resolvedSrc = resolveVaultImageSrc(this.image.src);
     const warmedSize = getWarmedImageSize(resolvedSrc);
@@ -1177,6 +1175,7 @@ class MarkdownImageWidget extends WidgetType {
     // Leave Tab and native Fit activation to the buttons, not the editor keymap.
     root.addEventListener("keydown", (event) => {
       const button = event.target;
+      if (button === img && event.key === "Tab") event.stopPropagation();
       if (!(button instanceof HTMLButtonElement)) return;
       if (event.key === "Tab" || (button.dataset.action === "fit-image" && (event.key === "Enter" || event.key === " "))) {
         event.stopPropagation();
@@ -1258,7 +1257,24 @@ function warmEditorImages(view: EditorView): () => void {
   return warmNoteImages(sources);
 }
 
-export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => void) {
+export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gallery?: ImageGallery) => void) {
+  // Use existing state decorations so off-screen images participate without
+  // reparsing the note or fetching other images when the viewer opens.
+  const openImage = (view: EditorView, opener: HTMLImageElement, from: number) => {
+    const items: ImageGallery["items"] = [];
+    let index = -1;
+    const cursor = view.state.field(imageDecorationField).iter();
+    while (cursor.value) {
+      const widget = cursor.value.spec.widget;
+      if (widget instanceof MarkdownImageWidget) {
+        if (cursor.from === from) index = items.length;
+        items.push({ src: resolveVaultImageSrc(widget.imageSrc), alt: widget.imageAlt });
+      }
+      cursor.next();
+    }
+    if (items[index]) onOpenLightbox(items[index].src, items[index].alt, { items, index, opener });
+  };
+
   let activeDragCleanup: (() => void) | null = null;
 
   const getWidgetRange = (view: EditorView, widgetEl: HTMLElement): { from: number; to: number } | null => {
@@ -1434,7 +1450,8 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
 
             if (!moved) {
               if (isImageSurface && !resizeHandle) {
-                onOpenLightbox(parsed.src, parsed.alt || "Image");
+                const current = getWidgetRange(view, widget);
+                if (current) openImage(view, imageEl, current.from);
               }
               return;
             }
@@ -1479,6 +1496,15 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string) => 
         },
 
         keydown: (e: KeyboardEvent, view: EditorView) => {
+          if (e.target instanceof HTMLImageElement && e.target.matches(".cm-image-widget-image")) {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            e.stopPropagation();
+            const widget = e.target.closest<HTMLElement>(".cm-image-widget");
+            const range = widget && getWidgetRange(view, widget);
+            if (range && !e.repeat) openImage(view, e.target, range.from);
+            return true;
+          }
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
           const target = e.target as HTMLElement;
           const handle = target.closest(".cm-image-widget-resize");
@@ -4368,73 +4394,18 @@ export const Editor = React.memo(function Editor({
   const previousContextVectorRef = useRef<Map<string, number> | null>(null);
   const intentShiftUntilRef = useRef<number>(0);
 
-  const [imageLightbox, setImageLightbox] = useState<{
-    src: string;
-    alt: string;
-  } | null>(null);
-  const [zoomScale, setZoomScale] = useState<number>(1);
-  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [isPanning, setIsPanning] = useState<boolean>(false);
-  const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const lightboxRef = useRef<HTMLDivElement>(null);
+  const [imageLightbox, setImageLightbox] = useState<ImageGallery | null>(null);
+  useEffect(() => setImageLightbox(null), [activePath, activeTabId]);
 
+  // Comment images belong to the focused pane only.
   useEffect(() => {
-    if (isPanning) {
-      const onMouseMove = (e: MouseEvent) => {
-        setPanOffset({
-          x: e.clientX - panStartRef.current.x,
-          y: e.clientY - panStartRef.current.y,
-        });
-      };
-      const onMouseUp = () => {
-        setIsPanning(false);
-      };
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
-      return () => {
-        window.removeEventListener("mousemove", onMouseMove);
-        window.removeEventListener("mouseup", onMouseUp);
-      };
-    }
-  }, [isPanning]);
-
-  useEffect(() => {
-    const el = lightboxRef.current;
-    if (!el) return;
-
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const zoomFactor = 0.15;
-      const nextScale = e.deltaY < 0
-        ? Math.min(5, zoomScale + zoomFactor)
-        : Math.max(0.5, zoomScale - zoomFactor);
-      setZoomScale(nextScale);
+    const handleOpenLightbox = (event: Event) => {
+      if (!isFocusedRef.current) return;
+      const { src, alt } = (event as CustomEvent<{ src: string; alt?: string }>).detail ?? {};
+      if (src) setImageLightbox({ items: [{ src, alt: alt || "Image preview" }], index: 0 });
     };
-
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      el.removeEventListener("wheel", onWheel);
-    };
-  }, [imageLightbox, zoomScale]);
-
-  // Global listener to open image lightbox from comments or markdown preview
-  useEffect(() => {
-    const handleOpenLightbox = (e: Event) => {
-      const customEvent = e as CustomEvent<{ src: string; alt?: string }>;
-      if (customEvent.detail?.src) {
-        setImageLightbox({
-          src: customEvent.detail.src,
-          alt: customEvent.detail.alt || "Image preview",
-        });
-        setZoomScale(1);
-        setPanOffset({ x: 0, y: 0 });
-        setIsPanning(false);
-      }
-    };
-    window.addEventListener("openonyx:open-lightbox", handleOpenLightbox as EventListener);
-    return () => {
-      window.removeEventListener("openonyx:open-lightbox", handleOpenLightbox as EventListener);
-    };
+    window.addEventListener("openonyx:open-lightbox", handleOpenLightbox);
+    return () => window.removeEventListener("openonyx:open-lightbox", handleOpenLightbox);
   }, []);
 
   const isSpecialTab = !!specialContent;
@@ -5502,11 +5473,8 @@ export const Editor = React.memo(function Editor({
     const rafId = window.requestAnimationFrame(updateEndSuggestionProximity);
     return () => window.cancelAnimationFrame(rafId);
   }, [content, hasSuggestions, isSpecialTab, updateEndSuggestionProximity]);
-  const handleOpenImageLightbox = useCallback((src: string, alt: string) => {
-    setImageLightbox({ src, alt });
-    setZoomScale(1);
-    setPanOffset({ x: 0, y: 0 });
-    setIsPanning(false);
+  const handleOpenImageLightbox = useCallback((src: string, alt: string, gallery?: ImageGallery) => {
+    setImageLightbox(gallery ?? { items: [{ src, alt }], index: 0 });
   }, []);
 
   // Update available notes for autocomplete
@@ -8509,100 +8477,7 @@ export const Editor = React.memo(function Editor({
       </div>
 
       {imageLightbox && (
-        <div
-          className={editorLightboxBackdropClass}
-          onClick={() => {
-            setImageLightbox(null);
-            setZoomScale(1);
-            setPanOffset({ x: 0, y: 0 });
-            setIsPanning(false);
-          }}
-        >
-          <div
-            ref={lightboxRef}
-            className={editorLightboxModalClass}
-            onClick={(e) => e.stopPropagation()}
-            style={{ overflow: "hidden" }}
-          >
-            <button
-              type="button"
-              className={editorLightboxCloseClass}
-              style={{ zIndex: 20 }}
-              onClick={() => {
-                setImageLightbox(null);
-                setZoomScale(1);
-                setPanOffset({ x: 0, y: 0 });
-                setIsPanning(false);
-              }}
-              aria-label="Close image preview"
-            >
-              ×
-            </button>
-            <img
-              src={imageLightbox.src}
-              alt={imageLightbox.alt || "Image preview"}
-              className={editorLightboxImageClass}
-              style={{
-                transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomScale})`,
-                transition: isPanning ? "none" : "transform 0.15s ease-out",
-                cursor: zoomScale > 1 ? (isPanning ? "grabbing" : "grab") : "zoom-in",
-                userSelect: "none",
-                maxHeight: "100%",
-                maxWidth: "100%",
-              }}
-              onMouseDown={(e) => {
-                if (zoomScale <= 1) return;
-                e.preventDefault();
-                setIsPanning(true);
-                panStartRef.current = {
-                  x: e.clientX - panOffset.x,
-                  y: e.clientY - panOffset.y,
-                };
-              }}
-              draggable={false}
-            />
-            <div
-              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[color-mix(in_srgb,var(--bg-elevated)_75%,transparent)] px-3 py-1.5 backdrop-blur-[8px]"
-              style={{ boxShadow: "0 4px 12px rgba(0, 0, 0, 0.25)" }}
-            >
-              <button
-                type="button"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                onClick={() => {
-                  setZoomScale((s) => Math.max(0.5, s - 0.25));
-                }}
-                title="Zoom Out"
-              >
-                <ZoomOut size={14} />
-              </button>
-              <span className="text-[12px] font-semibold min-w-[36px] text-center text-[var(--text-primary)]">
-                {Math.round(zoomScale * 100)}%
-              </span>
-              <button
-                type="button"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                onClick={() => {
-                  setZoomScale((s) => Math.min(5, s + 0.25));
-                }}
-                title="Zoom In"
-              >
-                <ZoomIn size={14} />
-              </button>
-              <div className="h-4 w-px bg-[var(--border-subtle)] mx-0.5" />
-              <button
-                type="button"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                onClick={() => {
-                  setZoomScale(1);
-                  setPanOffset({ x: 0, y: 0 });
-                }}
-                title="Reset Zoom"
-              >
-                <RotateCcw size={14} />
-              </button>
-            </div>
-          </div>
-        </div>
+        <ImageViewer gallery={imageLightbox} onClose={() => setImageLightbox(null)} />
       )}
     </>
   );

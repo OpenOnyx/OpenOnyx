@@ -1,0 +1,77 @@
+dialog.note-image-viewer {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  overflow: hidden;
+  font: 500 13px/1.4 var(--font-interface, system-ui);
+  user-select: none;
+}
+.note-image-viewer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 16px;
+}
+.note-image-viewer > header span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-image-stage {
+  position: absolute;
+  inset: 60px 0 76px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.note-image-stage img {
+  flex: none;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 130ms ease-out;
+}
+.note-image-stage img[data-panning] { cursor: grabbing !important; transition: none; }
+.note-image-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-medium);
+  padding: 5px;
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+.note-image-controls span { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note-image-controls i { height: 18px; width: 1px; background: var(--border-medium); margin: 0 4px; }
+.note-image-viewer button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 11px;
+  background: transparent;
+  cursor: pointer;
+  border: 0;
+  color: var(--text-primary);
+  width: clamp(28px, 9vw, 36px);
+  height: 36px;
+}
+.note-image-viewer button:disabled { cursor: default; opacity: .35; }
+.note-image-viewer button:enabled:hover { background: var(--bg-hover); }
+.note-image-viewer button:focus-visible, .studio-app img[role="button"]:focus-visible { outline: 2px solid var(--accent-primary); }
+.note-image-viewer button svg { width: 17px; height: 17px; }
+@media (prefers-reduced-motion: reduce) {
+  .note-image-stage img { transition: none; }
+}

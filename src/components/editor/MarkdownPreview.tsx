@@ -36,6 +36,7 @@ import { defaultCalloutTitle, presentCallout } from "./calloutPresentation";
 import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
 import { separateTableParagraphs, splitTableRow } from "../../utils/markdown-table-boundaries";
 
+import type { ImageGallery } from "./ImageViewer";
 import { enhanceReadingBlocks } from "./readingBlocks";
 import { initializeInteractiveMermaid } from "../../utils/mermaid-layout-engine";
 
@@ -219,7 +220,7 @@ interface MarkdownPreviewProps {
   onCheckboxToggle?: (lineIndex: number, checked: boolean) => void;
   onEmbed?: (noteName: string) => string | null;
   onGetLinkPreview?: (noteName: string) => string | null;
-  onImageClick?: (src: string, alt: string) => void;
+  onImageClick?: (src: string, alt: string, gallery?: ImageGallery) => void;
   theme?: string;
   settings?: AppSettings;
   onContentChange?: (content: string) => void;
@@ -1290,12 +1291,16 @@ export function MarkdownPreview({
       }
 
       // Handle image click for fullscreen preview
-      if (target.tagName === "IMG" && !target.classList.contains("yt-poster-img") && onImageClick) {
+      if (target.matches("img[data-preview-image]") && onImageClick) {
         const image = target as HTMLImageElement;
         if (image.src) {
           e.preventDefault();
           e.stopPropagation();
-          onImageClick(image.src, image.alt || "Image");
+          const images = Array.from(container.querySelectorAll<HTMLImageElement>("img[data-preview-image]")).filter(node => node.src);
+          const index = images.indexOf(image);
+          if (index >= 0) onImageClick(image.src, image.alt || "Image", {
+            items: images.map(node => ({ src: node.src, alt: node.alt || "Image" })), index, opener: image,
+          });
           return;
         }
       }
@@ -1359,10 +1364,20 @@ export function MarkdownPreview({
       );
     };
 
+    const handleImageKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLImageElement && event.target.hasAttribute("data-preview-image")
+        && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) event.target.click();
+      }
+    };
+    container.addEventListener("keydown", handleImageKey);
     container.addEventListener("click", handleClick);
     container.addEventListener("mouseover", handleCommentHover);
     container.addEventListener("mouseout", handleCommentLeave);
     return () => {
+      container.removeEventListener("keydown", handleImageKey);
       container.removeEventListener("click", handleClick);
       container.removeEventListener("mouseover", handleCommentHover);
       container.removeEventListener("mouseout", handleCommentLeave);
@@ -1458,6 +1473,14 @@ export function MarkdownPreview({
       lastHtmlRef.current = renderedHtml;
       lastInlineSourcesRef.current = inlineImageSources;
       bindPreviewMediaFallbacks(previewRef.current);
+      if (onImageClick) previewRef.current.querySelectorAll<HTMLImageElement>("img").forEach(image => {
+        if (image.closest("a,button,.url-preview-card,.yt-poster-img,.url-preview-favicon")) return;
+        image.dataset.previewImage = "";
+        image.tabIndex = 0;
+        image.setAttribute("role", "button");
+        image.setAttribute("aria-label", "View " + (image.alt || "image"));
+        image.style.cursor = "zoom-in";
+      });
       previewRef.current.querySelectorAll<HTMLElement>(".docs-note.callout").forEach(block => presentCallout(block));
       if (!previewRef.current.closest(".cv")) enhanceReadingBlocks(previewRef.current);
     }
