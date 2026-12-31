@@ -111,18 +111,54 @@ body[data-writing-focus="tools"] .focus-session { inset-block-start: calc(var(--
   color: var(--text-primary);
   border-top: 1px solid var(--border-subtle);
 }
-.focus-field span { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; width: 130px; }
-.focus-field input {
+.focus-stepper {
+  display: inline-grid;
+  grid-template-columns: 32px 84px 32px;
+  align-items: center;
+  padding: 3px;
   border: 1px solid var(--border-medium);
-  border-radius: 9px;
-  width: 72px;
-  height: 35px;
-  font-variant-numeric: tabular-nums;
-  padding: 0 7px;
-  color: var(--text-primary);
+  border-radius: 12px;
   background: var(--bg-secondary);
 }
-.focus-field input:focus-visible { outline: 2px solid var(--pref-accent); }
+.focus-stepper > span {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.focus-stepper button {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.focus-stepper button:enabled:hover { background: var(--bg-hover); }
+.focus-stepper button:disabled { opacity: .35; cursor: default; }
+.focus-stepper button:focus-visible { outline: 2px solid var(--pref-accent); }
+.focus-stepper input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  width: 3.25ch;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: right;
+  color: var(--text-primary);
+  font: 600 15px/1.4 var(--font-interface, system-ui);
+  font-variant-numeric: tabular-nums;
+}
+.focus-stepper input::-webkit-inner-spin-button,
+.focus-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.focus-stepper:has(input:focus) { border-color: var(--pref-accent); box-shadow: 0 0 0 2px var(--pref-active); }
+.focus-stepper input:focus { outline: none; box-shadow: none; }
 .focus-growth { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin: 16px 0 21px; }
 .focus-growth > div { display: flex; gap: 6px; }
 .focus-growth p { margin: 0; flex: 1 1 200px; }

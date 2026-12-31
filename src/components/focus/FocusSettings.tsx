@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { AlarmClock, Check, CircleOff, Timer, TreeDeciduous, Watch } from "lucide-react";
+import { useId, useState } from "react";
+import { AlarmClock, Check, CircleOff, Minus, Plus, Timer, TreeDeciduous, Watch } from "lucide-react";
 import { focusPreferences, timerModes, type FocusPreferences } from "../../utils/focusTimer";
 import { FocusTree } from "./FocusTree";
 import "./focus.css";
@@ -16,19 +16,36 @@ function NumberSetting({ label, value, max, onChange }: {
   label: string; value: number; max: number; onChange: (next: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  return <label className="focus-field">
-    {label}
-    <span>
-      <input type="number" min={1} max={max} step={1} value={draft ?? value}
-        aria-label={label} onChange={event => setDraft(event.target.value)}
-        onBlur={event => {
-          if (Number.isFinite(event.target.valueAsNumber)) onChange(event.target.valueAsNumber);
-          setDraft(null);
-        }}
-        onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}/>
-      {max === 12 ? "rounds" : "min"}
-    </span>
-  </label>;
+  const id = useId();
+  const units = max === 12 ? "rounds" : "min";
+  const step = (increment: number) => {
+    const decrease = increment < 0;
+    const Icon = decrease ? Minus : Plus;
+    return <button type="button" aria-label={(decrease ? "Decrease " : "Increase ") + label.toLowerCase()}
+      disabled={decrease ? value <= 1 : value >= max}
+      onClick={() => onChange(value + increment)}>
+      <Icon size={16} aria-hidden />
+    </button>;
+  };
+  return <div className="focus-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="focus-stepper">
+      {step(-1)}
+      <span>
+        <input id={id} type="number" inputMode="numeric" min={1} max={max} step={1}
+          aria-label={label} aria-describedby={id + "-units"} value={draft ?? value}
+          onChange={event => setDraft(event.target.value)}
+          onBlur={event => {
+            const next = event.target.valueAsNumber;
+            if (Number.isFinite(next) && next !== value) onChange(next);
+            setDraft(null);
+          }}
+          onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}/>
+        <span id={id + "-units"}>{units}</span>
+      </span>
+      {step(1)}
+    </div>
+  </div>;
 }
 
 export function FocusSettings({ value, onChange }: {

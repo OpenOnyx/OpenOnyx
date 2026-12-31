@@ -99,3 +99,23 @@ it("offers all focus styles and persists independent Pomodoro durations", () => 
   act(() => { field.focus(); field.value = "9"; field.blur(); });
   expect(update).toHaveBeenLastCalledWith({ ...preferences, shortBreak: 9 });
 });
+
+it("steps timer settings within their limits and keeps the number editable", () => {
+  const update = vi.fn();
+  const render = (minutes: number) => act(() => root.render(React.createElement(FocusSettings, {
+    value: focusPreferences({ mode: "forest", minutes }), onChange: update,
+  })));
+  render(1);
+  click("Decrease session length");
+  expect(update).not.toHaveBeenCalled();
+  click("Increase session length");
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ minutes: 2 }));
+  render(180);
+  click("Increase session length");
+  expect(update).toHaveBeenCalledTimes(1);
+  click("Decrease session length");
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ minutes: 179 }));
+  const input = host.querySelector<HTMLInputElement>(".focus-stepper input")!;
+  act(() => { input.focus(); input.value = "45"; input.blur(); });
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ minutes: 45 }));
+});
