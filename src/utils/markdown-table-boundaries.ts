@@ -60,3 +60,13 @@ export function joinTableRow(line: string, cells: string[]): string {
   const edge = framed ? "|" : "";
   return (prefix || edge) + cells.join("|") + (suffix || edge);
 }
+
+// Keep the unchanged ends of the inline replacement anchored, including during header edits.
+export function tableLineChange(line: { from: number; text: string }, next: string) {
+  const old = line.text;
+  let left = 0, right = 0;
+  const common = Math.min(old.length, next.length);
+  while (left < common && old[left] === next[left]) left++;
+  while (right < common - left && old[old.length - right - 1] === next[next.length - right - 1]) right++;
+  return { from: line.from + left, to: line.from + old.length - right, insert: next.slice(left, next.length - right) };
+}

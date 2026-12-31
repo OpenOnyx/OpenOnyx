@@ -50,7 +50,8 @@ import { computeInlineAIDiff, getInlineAIReviewSegments } from "../../utils/inli
 import { cleanInlineAIResponse } from "../../utils/inline-ai-response";
 import { editTable, type TableCommand } from "../../editor/tableCommands";
 import { installTableTools, removeTableTools } from "./tableTools";
-import { replaceTableCell, splitTableRow } from "../../utils/markdown-table-boundaries";
+import { TableWorkspace } from "./TableWorkspace";
+import { replaceTableCell, splitTableRow, tableLineChange } from "../../utils/markdown-table-boundaries";
 import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection, type Range as CMRange, type Text } from "@codemirror/state";
 import {
   EditorView,
@@ -2003,7 +2004,12 @@ class MarkdownTableWidget extends WidgetType {
       }
     });
 
-    if (!view.state.readOnly) installTableTools(wrapper, table, apply);
+    if (!view.state.readOnly) installTableTools(wrapper, table, apply, () => {
+      const start = startLine();
+      if (start) table.dispatchEvent(new CustomEvent("studio:table-workspace", {
+        bubbles: true, detail: { line: start.number, opener: wrapper.querySelector(".table-more") },
+      }));
+    });
   }
 
   updateDOM(dom: HTMLElement, view: EditorView): boolean {
@@ -2081,16 +2087,6 @@ function htmlToMarkdown(html: string): string {
 
 function cellMarkdown(cell: HTMLTableCellElement): string {
   return htmlToMarkdown(cell.innerHTML).replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
-}
-
-// Keep the unchanged ends of the inline replacement anchored, including during header edits.
-function tableLineChange(line: { from: number; text: string }, next: string) {
-  const old = line.text;
-  let left = 0, right = 0;
-  const common = Math.min(old.length, next.length);
-  while (left < common && old[left] === next[left]) left++;
-  while (right < common - left && old[old.length - right - 1] === next[next.length - right - 1]) right++;
-  return { from: line.from + left, to: line.from + old.length - right, insert: next.slice(left, next.length - right) };
 }
 
 function focusTableCell(cell: HTMLTableCellElement, selectAll = false) {
@@ -5817,6 +5813,7 @@ export const Editor = React.memo(function Editor({
     const activateView = (record: CachedEditorView, reused = false) => {
       const { view, editor } = record;
       view.dom.dataset.notePath = activePath || "";
+      view.dom.dataset.vaultGeneration = String(vaultGeneration);
       if (view.dom.parentElement !== editorRef.current) editorRef.current?.append(view.dom);
       view.dom.style.display = "";
       viewRef.current = view;
@@ -8500,6 +8497,11 @@ export const Editor = React.memo(function Editor({
         )}
       </div>
 
+      {!isSpecialTab && activePath && (
+        <TableWorkspace key={activePath} host={containerRef} editor={viewRef} content={contentRef}
+          path={activePath} generation={vaultGeneration} readOnly={readOnly}
+          onChange={next => onContentChange(next, true, activePath)} />
+      )}
       {imageLightbox && (
         <ImageViewer gallery={imageLightbox} onClose={() => setImageLightbox(null)} />
       )}

@@ -21,9 +21,11 @@ function button(label: string, text: string, onClick: () => void) {
   return el;
 }
 
-export function installTableTools(root: HTMLElement, table: HTMLTableElement, act: Act) {
+export function installTableTools(root: HTMLElement, table: HTMLTableElement, act: Act, expand?: () => void) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  root.toggleAttribute("data-can-expand", !!expand);
+  if (expand) root.addEventListener("studio:expand-table", expand, { signal });
   let current = table.rows[0].cells[0];
   let menu: HTMLDivElement | undefined;
   let dismiss: AbortController | undefined;
@@ -146,6 +148,12 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
     fit.setAttribute("role", "menuitem");
     fit.disabled = !table.style.width;
     menu.append(fit);
+    if (expand) {
+      const full = button("Expand table", "Expand table", () => { close(); expand(); });
+      full.setAttribute("role", "menuitem");
+      full.setAttribute("aria-haspopup", "dialog");
+      menu.append(full);
+    }
     action(row ? "Delete row" : "Delete header and promote first row", "row-delete", !row && table.rows.length < 2);
     action("Delete column", "column-delete", table.rows[0].cells.length < 2);
     const rect = cell.getBoundingClientRect();

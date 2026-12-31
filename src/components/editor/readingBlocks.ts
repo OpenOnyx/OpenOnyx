@@ -1,3 +1,4 @@
+import { createElement, Maximize2 } from "lucide";
 import { getAPI } from "../../utils/api";
 import "./readingBlocks.css";
 import { codeTools, highlightSnippet } from "./codeTools";
@@ -56,6 +57,16 @@ export function enhanceReadingBlocks(root: HTMLElement) {
       tools.append(copy("Copy table", () => Array.from(table.rows, row =>
         Array.from(row.cells, cell => (cell.textContent ?? "").replace(/[\t\r\n]+/g, " ").trim()).join("\t")
       ).join("\n")));
+      if (root.closest(".editor-preview-scroller")) {
+        const expand = action("Expand table", opener => {
+          table.dispatchEvent(new CustomEvent("studio:table-workspace", { bubbles: true, detail: { opener } }));
+        });
+        expand.title = "Expand table";
+        expand.removeAttribute("data-label");
+        expand.setAttribute("aria-haspopup", "dialog");
+        expand.append(createElement(Maximize2, { width: 15, height: 15, "aria-hidden": "true" }));
+        tools.append(expand);
+      }
     }
     block.replaceWith(frame);
     content.append(block);
