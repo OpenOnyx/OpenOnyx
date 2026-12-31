@@ -88,7 +88,7 @@ function ToolBtn({ title, command, onClick, children, wide }: ToolBtnProps) {
   );
 }
 
-export function FormattingToolbar({ compact = false, pinnable = false, selectionHeading }: { compact?: boolean; pinnable?: boolean; selectionHeading?: number | null } = {}) {
+export function FormattingToolbar({ compact = false, pinnable = false, selectionHeading, multiline = false }: { multiline?: boolean; compact?: boolean; pinnable?: boolean; selectionHeading?: number | null } = {}) {
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem("openonyx.studio.formatting") === "true"; } catch { return false; } });
   const [expanded, setExpanded] = useState(false);
   const [overflowPosition, setOverflowPosition] = useState({ left: 8, top: 60, width: 236 });
@@ -280,25 +280,39 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
       <Type size={16} strokeWidth={1.7} /><span>{currentStyleLabel}</span><ChevronRight size={14} strokeWidth={1.7} />
     </button>
     <div className="studio-selection-format-grid">
-      <ToolBtn title="Text color" command="text-color"><span className="studio-selection-color-icon">A</span></ToolBtn>
       <ToolBtn title="Bold (Ctrl+B)" command="bold"><Bold size={16} /></ToolBtn>
       <ToolBtn title="Italic (Ctrl+I)" command="italic"><Italic size={16} /></ToolBtn>
-      <ToolBtn title="Underline" command="underline"><Underline size={16} /></ToolBtn>
-      <ToolBtn title="Clear formatting" command="clear-format"><RemoveFormatting size={16} /></ToolBtn>
-      <ToolBtn title="Link" command="link"><Link2 size={16} /></ToolBtn>
-      <ToolBtn title="Strikethrough" command="strikethrough"><Strikethrough size={16} /></ToolBtn>
-      <ToolBtn title="Inline code" command="code"><Code size={16} /></ToolBtn>
-      <ToolBtn title="Math" command="math"><Sigma size={16} /></ToolBtn>
+      {multiline ? <>
+        <ToolBtn title="Bullet list" command="bullet-list"><List size={16} /></ToolBtn>
+        <ToolBtn title="Blockquote" command="blockquote"><Quote size={16} /></ToolBtn>
+      </> : <>
+        <ToolBtn title="Link" command="link"><Link2 size={16} /></ToolBtn>
+        <ToolBtn title="Inline code" command="code"><Code size={16} /></ToolBtn>
+      </>}
       <button type="button" ref={overflowButtonRef} className={btnClass} title="Formatting options" aria-label="Formatting options" aria-expanded={expanded} aria-haspopup="dialog" onClick={event => { closeMenu(); positionOverflow(event.currentTarget); setExpanded(value => !value); }}><MoreHorizontal size={17} /></button>
     </div>
     {menu}
     {expanded && createPortal(<div ref={overflowRef} className="studio-format-overflow" role="dialog" aria-label="Additional formatting" data-selection-menu style={{ left: overflowPosition.left, top: overflowPosition.top, width: overflowPosition.width }} onMouseDown={event => event.preventDefault()} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setExpanded(false); overflowButtonRef.current?.focus(); } }}>
-      <div className="studio-format-overflow-label">Insert and format</div>
+      <div className="studio-format-overflow-label">Text</div>
       {[
         { label: "Highlight", command: "highlight", icon: Highlighter },
-        { label: "Bullet list", command: "bullet-list", icon: List },
+        { label: "Text color", command: "text-color", icon: Type },
+        { label: "Underline", command: "underline", icon: Underline },
+        { label: "Strikethrough", command: "strikethrough", icon: Strikethrough },
+        { label: "Math", command: "math", icon: Sigma },
+        { label: "Clear formatting", command: "clear-format", icon: RemoveFormatting },
+        ...(multiline ? [
+          { label: "Link", command: "link", icon: Link2 },
+          { label: "Inline code", command: "code", icon: Code },
+        ] : []),
+      ].map(({ label, command, icon: Icon }) => <button key={command} type="button" onClick={() => { dispatchFormat(command); setExpanded(false); }}><Icon size={15} strokeWidth={1.7} />{label}</button>)}
+      <div className="studio-format-overflow-label">Blocks</div>
+      {[
+        ...(!multiline ? [
+          { label: "Bullet list", command: "bullet-list", icon: List },
+          { label: "Blockquote", command: "blockquote", icon: Quote },
+        ] : []),
         { label: "Numbered list", command: "numbered-list", icon: ListOrdered },
-        { label: "Blockquote", command: "blockquote", icon: Quote },
         { label: "Code block", command: "code-block", icon: Code },
         { label: "Image", command: "image", icon: Image },
         { label: "Table", command: "table", icon: Table },

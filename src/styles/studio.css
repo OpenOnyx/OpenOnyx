@@ -1454,20 +1454,17 @@ html.tauri-desktop .graph-mode-switch {
 /* Selected text gets a compact menu with the familiar editing actions up front. */
 .studio-selection-toolbar {
   box-sizing: border-box;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   width: 236px !important;
-  gap: 0 !important;
-  padding: 6px !important;
-  border-radius: 11px;
+  gap: 4px !important;
+  padding: 5px !important;
+  border-radius: 14px;
+  background: var(--studio-panel-surface, var(--bg-elevated));
+  box-shadow: var(--studio-lift, var(--studio-panel-shadow));
 }
-.studio-selection-toolbar .studio-primary-formatting {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
-}
+.studio-selection-toolbar .studio-primary-formatting { display: contents; }
 .studio-selection-toolbar .studio-selection-text-style {
   display: flex;
   align-items: center;
@@ -1483,47 +1480,36 @@ html.tauri-desktop .graph-mode-switch {
   font-size: 12px;
   cursor: pointer;
 }
-.studio-selection-text-style span { flex: 1; }
+.studio-selection-text-style span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-selection-text-style:hover { background: var(--bg-hover); }
 .studio-selection-format-grid {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-top: 1px solid var(--border-subtle);
   gap: 2px;
-  padding: 2px 0 5px;
+  padding-top: 3px;
 }
 .studio-selection-toolbar .studio-selection-format-grid button {
   width: 100%;
   height: 32px;
   min-width: 0;
   padding: 0;
-  border-radius: 5px;
+  border-radius: 7px;
 }
-.studio-selection-color-icon {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1;
-  text-decoration: underline;
-  text-decoration-color: var(--text-muted);
-  text-underline-offset: 3px;
-}
-.studio-selection-toolbar .studio-ask-menu {
-  width: 100%;
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 4px;
-}
+.studio-selection-toolbar .studio-ask-menu { grid-row: 1; grid-column: 2; }
+.studio-selection-toolbar .studio-ask-menu:only-child { grid-column: 1 / -1; }
 .studio-selection-toolbar .studio-ask-menu summary {
   height: 32px;
   padding: 0 9px;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
+  border-radius: 7px;
+  color: var(--studio-user-accent, var(--studio-leaf, var(--text-primary)));
+  font: 500 12px/1.4 var(--font-ui, sans-serif);
 }
-.studio-selection-toolbar .studio-ask-menu summary::after {
-  content: '›';
-  margin-left: auto;
-  color: var(--text-muted);
-  font-size: 17px;
-}
+.studio-selection-toolbar :is(summary, button):focus-visible,
+.studio-format-overflow button:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -2px; }
+.studio-selection-toolbar button[aria-expanded="true"] { background: var(--bg-active); }
 .studio-selection-toolbar .studio-ask-menu[open] > div {
   width: 222px;
   max-height: min(270px, calc(100vh - 128px));
@@ -1542,6 +1528,8 @@ html.tauri-desktop .graph-mode-switch {
 .studio-selection-toolbar .inline-ai-prompt-input { min-width: 0; }
 .studio-format-overflow {
   max-height: min(370px, calc(100vh - 128px));
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 5px;
   border-radius: 9px;
 }

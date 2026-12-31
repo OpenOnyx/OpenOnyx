@@ -99,8 +99,8 @@ it('keeps the selection menu actions accessible and opens additional formatting'
   const bold = container.querySelector<HTMLButtonElement>('[aria-label="Bold (Ctrl+B)"]')!;
   expect(bold).not.toBeNull();
   expect(container.querySelector('[aria-label="Text style: Normal text"]')).not.toBeNull();
-  expect(container.querySelector('[aria-label="Underline"]')).not.toBeNull();
-  expect(container.querySelector('[aria-label="Math"]')).not.toBeNull();
+  expect(container.querySelectorAll('.studio-selection-format-grid button')).toHaveLength(5);
+  expect(container.querySelector('[aria-label="Link"]')).not.toBeNull();
   const listener = vi.fn();
   document.addEventListener('editor:format', listener);
   act(() => bold.click());
@@ -110,6 +110,8 @@ it('keeps the selection menu actions accessible and opens additional formatting'
   expect(overflow).not.toBeNull();
   expect(container.contains(overflow)).toBe(false);
   expect(overflow.textContent).toContain('Bullet list');
+  expect(overflow.textContent).toContain('Underline');
+  expect(overflow.textContent).toContain('Math');
   expect(overflow.textContent).toContain('Align center');
   expect(overflow.textContent).toContain('Extra large');
   act(() => overflow.querySelector<HTMLButtonElement>('button')!.click());
@@ -141,4 +143,18 @@ it('shows the selected heading level and opens its menu beside the card', () => 
   expect(menu.style.left).toBe('344px');
   expect(menu.style.top).toBe('200px');
   expect(menu.querySelector<HTMLButtonElement>('button:nth-child(2)')?.textContent).toBe('Heading 2');
+});
+
+it('promotes block actions only for multiline selections and keeps inline commands available', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(React.createElement(FormattingToolbar, { compact: true, multiline: true })));
+  expect(container.querySelector('[aria-label="Bullet list"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Blockquote"]')).not.toBeNull();
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Formatting options"]')!.click());
+  const menu = document.querySelector('[aria-label="Additional formatting"]')!;
+  expect(menu.textContent).toContain('Link');
+  expect(menu.textContent).toContain('Inline code');
+  expect(menu.textContent).not.toContain('Bullet list');
 });

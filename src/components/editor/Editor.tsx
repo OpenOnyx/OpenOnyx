@@ -8236,7 +8236,7 @@ export const Editor = React.memo(function Editor({
     const position = positionSelectionPopover(selectionRange.rect, {
       left: Math.max(0, pane?.left || 0), right: Math.min(window.innerWidth, pane?.right || window.innerWidth),
       top: Math.max(51, pane?.top || 51), bottom: Math.min(window.innerHeight - 60, pane?.bottom || window.innerHeight - 60),
-    }, 236, showPromptInput ? 215 : 162);
+    }, 236, readOnly ? 46 : 86);
     return { left: position.left + window.scrollX, top: position.top + window.scrollY };
   };
 
@@ -8342,7 +8342,7 @@ export const Editor = React.memo(function Editor({
             e.preventDefault();
           }}
         >
-          {!readOnly && <FormattingToolbar compact selectionHeading={selectionHeading} />}
+          {!readOnly && <FormattingToolbar compact selectionHeading={selectionHeading} multiline={selectionRange.text.includes("\n")} />}
           {!disableInlineAI && <details className="studio-ask-menu" onToggle={event => {
             if (!event.currentTarget.open) { setAskMenuPosition(null); return; }
             const card = event.currentTarget.closest<HTMLElement>(".studio-selection-toolbar");
