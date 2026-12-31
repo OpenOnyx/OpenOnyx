@@ -1,0 +1,132 @@
+/* Separate actions on the file from drawing tools and viewport controls. */
+.studio-app .cv {
+  container-type: size;
+  --cv-sel: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+}
+.studio-app .cv .cv-controls { display: contents; }
+.cv .cv-controls > :is(.cv-ctrl-group,.cv-draw-tools) {
+  position: absolute;
+  z-index: 75;
+  right: 14px;
+}
+.cv .cv-controls .cv-ctrl-group, .cv .cv-card-menu {
+  padding: 4px;
+  gap: 2px;
+  border-radius: 14px;
+  border: 1px solid var(--border-medium);
+  box-shadow: var(--shadow-sm);
+}
+.cv .cv-controls .cv-ctrl-group:not(.cv-draw-panel) { overflow: visible; }
+.cv .cv-controls .cv-ctrl-group .cv-ctrl, .cv .cv-card-menu .cv-card-btn {
+  width: 33px;
+  height: 33px;
+  border: none;
+  border-radius: 9px;
+}
+.cv .cv-controls .cv-ctrl.on {
+  color: var(--cv-sel);
+  background: color-mix(in srgb, var(--cv-sel) 12%, transparent);
+}
+.cv :is(.cv-ctrl,.cv-card-btn,.cv-close):focus-visible {
+  outline: 2px solid var(--cv-sel);
+  outline-offset: -2px;
+}
+.cv .cv-controls > .cv-canvas-actions { top: 12px; flex-direction: row; z-index: 78; }
+.cv .cv-controls > .cv-history-actions { top: 12px; right: 174px; flex-direction: row; }
+.cv .cv-controls > .cv-insert-actions { top: 70px; }
+.cv .cv-controls > .cv-draw-tools { top: 227px; }
+.cv .cv-controls > .cv-draw-tools + .cv-draw-tools { top: 348px; }
+.cv .cv-controls .cv-draw-tools .cv-draw-popout {
+  top: -106px;
+  right: calc(100% + 10px);
+  width: min(302px, 100cqw - 84px);
+  max-height: calc(100cqh - 222px);
+  overflow: auto;
+  padding: 14px;
+}
+.cv .cv-controls .cv-draw-tools .cv-custom-panel { top: -226px; }
+.cv .cv-controls > .cv-zoom-actions { bottom: 78px; right: auto; left: 14px; flex-direction: row; }
+.cv .cv-controls .cv-zoom-actions button:nth-child(2) { width: 54px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cv .cv-controls > .cv-view-actions { right: auto; left: 194px; bottom: 78px; flex-direction: row; }
+.cv .cv-minimap-wrap { bottom: 78px; right: 14px; border-radius: 14px; }
+.cv .cv-canvas-actions .cv-recent-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(280px, 84cqw);
+  max-height: 52cqh;
+  overflow-y: auto;
+  background: var(--bg-tree);
+  border: 1px solid var(--border-medium);
+  box-shadow: var(--shadow-md);
+  border-radius: 15px;
+  padding: 8px;
+}
+.cv .cv-recent-title { padding: 6px 10px; color: var(--text-secondary); font-size: 12px; }
+.cv .cv-recent-menu .cv-recent-item { display: block; width: 100%; padding: 8px 10px; text-align: left; border-radius: 8px; overflow-wrap: anywhere; }
+.cv .cv-recent-item:hover { background: var(--bg-hover); }
+.cv .cv-save-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  max-width: calc(100% - 322px);
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.cv-save-pill strong { color: var(--text-primary); font-size: 14px; font-weight: 600; text-overflow: ellipsis; overflow: hidden; }
+.cv .cv-selection-actions {
+  --menu-margin: 118px;
+  max-width: calc(100% - 72px);
+  width: max-content;
+  justify-content: center;
+  flex-wrap: wrap;
+  z-index: 68;
+}
+.cv .cv-selection-actions[data-multiple="true"] { --menu-margin: min(192px, 50% - 26px); }
+.cv .cv-card-menu .cv-card-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.cv .cv-card-menu .cv-card-btn-del:hover { color: var(--danger); }
+.cv .cv-node:not(.cv-node-group) { border-radius: 13px; }
+:root .cv .cv-node.sel {
+  border: 1px solid var(--cv-sel) !important;
+  outline: 3px solid color-mix(in srgb, var(--cv-sel) 18%, transparent);
+}
+.studio-app .cv .cv-text-md-preview .markdown-preview {
+  max-width: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+}
+.studio-app .cv .cv-text-md-preview .markdown-preview :is(h1,h2,h3,h4) {
+  margin: .8em 0 .45em !important;
+  font-size: 1.23em !important;
+  line-height: 1.3 !important;
+}
+.studio-app .cv .cv-text-md-preview .markdown-preview > :first-child { margin-top: 0 !important; }
+.studio-app .cv .cv-text-md-preview .markdown-preview p { margin: 0 0 .6em !important; }
+@container (max-width: 820px) {
+  .cv .cv-save-pill span { display: none; }
+  .cv .cv-controls > :is(.cv-view-actions,.cv-zoom-actions), .cv .cv-minimap-wrap { bottom: 106px; }
+}
+@container (max-width: 620px) {
+  .cv .cv-save-pill { left: 48px; max-width: calc(100% - 222px); }
+  .cv .cv-controls > .cv-history-actions { top: 62px; right: auto; left: 12px; }
+  .cv .cv-minimap-wrap { bottom: 158px; }
+}
+@container (max-height: 655px) {
+  .cv .cv-controls > .cv-insert-actions { flex-direction: row; }
+  .cv .cv-controls > .cv-draw-tools { top: 121px; }
+  .cv .cv-controls > .cv-draw-tools + .cv-draw-tools { top: 242px; }
+  .cv .cv-controls .cv-draw-tools .cv-draw-popout { top: 0; }
+  .cv .cv-controls .cv-draw-tools .cv-custom-panel { top: -120px; }
+}
+@container (max-height: 530px) {
+  .cv .cv-controls > .cv-draw-tools + .cv-draw-tools { top: 121px; right: 65px; }
+  .cv .cv-controls .cv-draw-tools .cv-custom-panel { top: -60px; }
+  .cv .cv-minimap-wrap { right: 74px; }
+}
+.studio-app .cv .cv-text-md-preview { padding: 16px 18px; }
+.studio-app .cv .cv-text-md-preview .markdown-preview > :last-child { margin-bottom: 0 !important; }

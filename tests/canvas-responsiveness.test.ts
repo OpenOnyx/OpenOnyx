@@ -285,6 +285,12 @@ it('drops cards into the shared document and undoes the drop without cloning exi
     canvasFilePath: 'drop.canvas', vaultPath: '/fixture', fileTree: [], theme: 'dark',
     isFullScreen: false, onClose: vi.fn(), onToggleFullScreen: vi.fn(),
   })));
+  expect(host.querySelectorAll('[aria-label="Insert into canvas"] button')).toHaveLength(4);
+  expect(host.querySelectorAll('[aria-label="Toggle minimap"]')).toHaveLength(1);
+  expect(host.querySelector('.cv-save-pill strong')?.textContent).toBe('drop');
+  expect(host.querySelector('[role="group"][aria-label="Canvas history"] button[aria-label="Undo"]')).toBeTruthy();
+  expect(host.querySelector('[role="group"][aria-label="Canvas zoom"] button[aria-label="Zoom to fit"]')).toBeTruthy();
+  expect(host.querySelector('[aria-label="Toggle minimap"]')?.hasAttribute('aria-pressed')).toBe(true);
   const serialize = vi.spyOn(first, 'toJSON');
   const drop = new MouseEvent('drop', { bubbles: true });
   Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'second.md' } });

@@ -43,7 +43,17 @@ import {
   Lock,
   Unlock,
   Map as MapIcon,
+  BringToFront,
+  SendToBack,
+  AlignStartVertical,
+  AlignStartHorizontal,
+  AlignCenterVertical,
+  AlignCenterHorizontal,
+  AlignHorizontalDistributeCenter,
+  AlignVerticalDistributeCenter,
+  MoveRight,
 } from "lucide-react";
+import "./canvasWorkspace.css";
 import {
   CanvasNode,
   CanvasEdge,
@@ -3714,6 +3724,10 @@ export function CanvasView({
     return (labelHeight + labelGap + 8) * renderVp.zoom;
   }, [firstSel, groupLabelZoomMult, renderVp.zoom]);
 
+  const movableCount = useMemo(() => selectedNodesArray.reduce(
+    (count, node) => node.locked ? count : count + 1, 0,
+  ), [selectedNodesArray]);
+  const allLocked = selectedNodesArray.length > 0 && movableCount === 0;
   const firstSelEdge =
     selEdges.size === 1 ? edges.find((ed) => selEdges.has(ed.id)) || null : null;
   const edgeLocked = !!firstSelEdge?.locked;
@@ -4102,6 +4116,7 @@ export function CanvasView({
       {/* Save state */}
       {canvasFilePath && (
         <div className={`cv-save-pill cv-save-${saveState}`}>
+          <strong>{canvasFilePath.split(/[\\/]/).pop()?.replace(/\.canvas$/i, "")}</strong>
           {saveState === "saving"
             ? "Saving..."
             : saveState === "unsaved"
@@ -4156,16 +4171,19 @@ export function CanvasView({
       {/* ══ Card-menu (above selected node) ══ */}
       {menuAnchor && !editingId && (
         <div
-          className="cv-card-menu"
+          className="cv-card-menu cv-selection-actions"
+          data-multiple={selNodes.size > 1}
+          role="group"
+          aria-label="Card actions"
           style={{
-            left: renderVp.x + menuAnchor.x * renderVp.zoom,
-            top: renderVp.y + menuAnchor.y * renderVp.zoom - 8 - groupMenuLiftPx,
+            left: `clamp(var(--menu-margin), ${renderVp.x + menuAnchor.x * renderVp.zoom}px, 100% - var(--menu-margin) - 48px)`,
+            top: `clamp(108px, ${renderVp.y + menuAnchor.y * renderVp.zoom - 10 - groupMenuLiftPx}px, 100% - 96px)`,
           }}
         >
           {firstSel && firstSel.type !== "link" && (
             <button
               className="cv-card-btn"
-              title="Color"
+              aria-label="Color" title="Color"
               onClick={() =>
                 setColorPickerFor(
                   colorPickerFor === firstSel.id ? null : firstSel.id,
@@ -4178,7 +4196,7 @@ export function CanvasView({
           {firstSel && (
             <button
               className="cv-card-btn"
-              title="Duplicate"
+              aria-label="Duplicate" title="Duplicate"
               onClick={() => duplicateNode(firstSel.id)}
             >
               <Copy size={14} />
@@ -4186,11 +4204,11 @@ export function CanvasView({
           )}
           <button
             className="cv-card-btn"
-            title="Lock or unlock"
+            title={allLocked ? "Unlock selection" : "Lock selection"}
+            aria-label={allLocked ? "Unlock selection" : "Lock selection"}
             onClick={toggleLockSelected}
           >
-            {selectedNodesArray.length > 0 &&
-            selectedNodesArray.every((n) => n.locked) ? (
+            {allLocked ? (
               <Unlock size={14} />
             ) : (
               <Lock size={14} />
@@ -4198,71 +4216,73 @@ export function CanvasView({
           </button>
           <button
             className="cv-card-btn"
-            title="Bring to front"
+            aria-label="Bring to front" title="Bring to front"
             onClick={bringToFront}
           >
-            <span className="cv-card-short">F</span>
+            <BringToFront size={16} />
           </button>
           <button
             className="cv-card-btn"
-            title="Send to back"
+            aria-label="Send to back" title="Send to back"
             onClick={sendToBack}
           >
-            <span className="cv-card-short">B</span>
+            <SendToBack size={16} />
           </button>
 
-          {selNodes.size > 1 && (
+          {movableCount > 1 && (
             <>
               <div className="cv-card-menu-div" />
               <button
                 className="cv-card-btn"
-                title="Align left"
+                aria-label="Align left" title="Align left"
                 onClick={() => alignSelected("left")}
               >
-                <span className="cv-card-short">L</span>
+                <AlignStartVertical size={16} />
               </button>
               <button
                 className="cv-card-btn"
-                title="Align top"
+                aria-label="Align top" title="Align top"
                 onClick={() => alignSelected("top")}
               >
-                <span className="cv-card-short">T</span>
+                <AlignStartHorizontal size={16} />
               </button>
               <button
                 className="cv-card-btn"
-                title="Center horizontally"
+                aria-label="Center horizontally" title="Center horizontally"
                 onClick={() => alignSelected("hcenter")}
               >
-                <span className="cv-card-short">CH</span>
+                <AlignCenterVertical size={16} />
               </button>
               <button
                 className="cv-card-btn"
-                title="Center vertically"
+                aria-label="Center vertically" title="Center vertically"
                 onClick={() => alignSelected("vcenter")}
               >
-                <span className="cv-card-short">CV</span>
+                <AlignCenterHorizontal size={16} />
               </button>
+              {movableCount > 2 && <>
               <button
                 className="cv-card-btn"
-                title="Distribute horizontal"
+                aria-label="Distribute horizontal" title="Distribute horizontal"
                 onClick={() => distributeSelected("x")}
               >
-                <span className="cv-card-short">DX</span>
+                <AlignHorizontalDistributeCenter size={16} />
               </button>
               <button
                 className="cv-card-btn"
-                title="Distribute vertical"
+                aria-label="Distribute vertical" title="Distribute vertical"
                 onClick={() => distributeSelected("y")}
               >
-                <span className="cv-card-short">DY</span>
+                <AlignVerticalDistributeCenter size={16} />
               </button>
+              </>}
             </>
           )}
 
           <div className="cv-card-menu-div" />
           <button
             className="cv-card-btn cv-card-btn-del"
-            title="Delete"
+            aria-label="Delete" title="Delete"
             onClick={deleteSelected}
           >
             <Trash2 size={14} />
@@ -4287,7 +4307,7 @@ export function CanvasView({
                   }}
                 />
               ))}
-              <label className="cv-color-custom" title="Custom color">
+              <label className="cv-color-custom" aria-label="Custom color" title="Custom color">
                 <InlineHexColorControl
                   value={resolveCanvasColor(firstSel.color) || "#64748b"}
                   onChange={(value) => updateNode(firstSel.id, { color: value })}
@@ -4357,7 +4377,7 @@ export function CanvasView({
           />
           <button
             className="cv-card-btn"
-            title="Edge color"
+            aria-label="Edge color" title="Edge color"
             disabled={edgeLocked}
             onClick={() =>
               setEdgeColorPickerFor(
@@ -4369,7 +4389,7 @@ export function CanvasView({
           </button>
           <button
             className={`cv-card-btn${edgeWidthPickerFor === firstSelEdge.id ? " on" : ""}`}
-            title="Edge width"
+            aria-label="Edge width" title="Edge width"
             disabled={edgeLocked}
             onClick={() =>
               setEdgeWidthPickerFor(
@@ -4381,7 +4401,7 @@ export function CanvasView({
           </button>
           <button
             className={`cv-card-btn${firstSelEdge.toEnd !== "none" ? " on" : ""}`}
-            title="Toggle arrowhead"
+            aria-label="Toggle arrowhead" title="Toggle arrowhead"
             disabled={edgeLocked}
             onClick={() =>
               updateEdge(firstSelEdge.id, {
@@ -4389,7 +4409,7 @@ export function CanvasView({
               })
             }
           >
-            <span className="cv-card-short">-&gt;</span>
+            <MoveRight size={16} />
           </button>
           <button
             className={`cv-card-btn${edgeLocked ? " on" : ""}`}
@@ -4404,7 +4424,7 @@ export function CanvasView({
           </button>
           <button
             className="cv-card-btn cv-card-btn-del"
-            title="Delete edge"
+            aria-label="Delete edge" title="Delete edge"
             disabled={edgeLocked}
             onClick={deleteSelected}
           >
@@ -4430,7 +4450,7 @@ export function CanvasView({
                   }}
                 />
               ))}
-              <label className="cv-color-custom" title="Custom color">
+              <label className="cv-color-custom" aria-label="Custom color" title="Custom color">
                 <InlineHexColorControl
                   value={resolveCanvasColor(firstSelEdge.color) || "#64748b"}
                   onChange={(value) => updateEdge(firstSelEdge.id, { color: value })}
@@ -4472,17 +4492,17 @@ export function CanvasView({
         </div>
       )}
 
-      {/* ══ Right-side controls (Obsidian-style) ══ */}
+      {/* Canvas file, drawing and viewport controls */}
       <div className="cv-controls">
         {(onNewCanvas ||
           onDuplicateCanvas ||
           onSaveCanvasAs ||
           (recentCanvasFiles && recentCanvasFiles.length > 0)) && (
-          <div className="cv-ctrl-group cv-canvas-actions" ref={recentMenuRef}>
+          <div className="cv-ctrl-group cv-canvas-actions" role="group" aria-label="Canvas files" ref={recentMenuRef}>
             {onNewCanvas && (
               <button
                 className="cv-ctrl"
-                title="New canvas file"
+                aria-label="New canvas file" title="New canvas file"
                 onClick={onNewCanvas}
               >
                 <Plus size={15} />
@@ -4491,7 +4511,7 @@ export function CanvasView({
             {onDuplicateCanvas && (
               <button
                 className="cv-ctrl"
-                title="Duplicate this canvas"
+                aria-label="Duplicate this canvas" title="Duplicate this canvas"
                 onClick={onDuplicateCanvas}
               >
                 <Copy size={15} />
@@ -4500,7 +4520,7 @@ export function CanvasView({
             {onSaveCanvasAs && (
               <button
                 className="cv-ctrl"
-                title="Save canvas as"
+                aria-label="Save canvas as" title="Save canvas as"
                 onClick={onSaveCanvasAs}
               >
                 <ArrowUpRight size={15} />
@@ -4509,7 +4529,7 @@ export function CanvasView({
             {onOpenRecentCanvas && (
               <button
                 className="cv-ctrl"
-                title="Open recent canvas"
+                aria-label="Open recent canvas" title="Open recent canvas"
                 onClick={() => setShowRecentCanvasMenu((v) => !v)}
                 disabled={!recentCanvasFiles?.length}
               >
@@ -4538,20 +4558,29 @@ export function CanvasView({
           </div>
         )}
 
-        <div className="cv-ctrl-group">
+        <div className="cv-ctrl-group cv-insert-actions" role="group" aria-label="Insert into canvas">
           <button
             className="cv-ctrl"
-            title="Add text card"
+            aria-label="Add text card" title="Add text card"
             onClick={() => addNode("text")}
           >
             <Type size={16} />
+          </button>
+          <button className="cv-ctrl" aria-label="Embed note" title="Embed note" onClick={() => setFileModal(true)}>
+            <FileText size={16} />
+          </button>
+          <button className="cv-ctrl" aria-label="Add web link" title="Add web link" onClick={() => setLinkModal(true)}>
+            <Globe size={16} />
+          </button>
+          <button className="cv-ctrl" aria-label="Add group" title="Add group" onClick={() => addNode("group")}>
+            <SquareDashed size={16} />
           </button>
         </div>
         <div className="cv-draw-tools">
           <div className="cv-ctrl-group">
             <button
               className={`cv-ctrl${tool === "draw" ? " on" : ""}`}
-              title="Draw scribble (D)"
+              aria-pressed={tool === "draw"} aria-label="Draw scribble (D)" title="Draw scribble (D)"
               onClick={() =>
                 setTool((prev) => (prev === "draw" ? "select" : "draw"))
               }
@@ -4560,7 +4589,7 @@ export function CanvasView({
             </button>
             <button
               className={`cv-ctrl${tool === "erase" ? " on" : ""}`}
-              title="Eraser (E)"
+              aria-pressed={tool === "erase"} aria-label="Eraser (E)" title="Eraser (E)"
               onClick={() =>
                 setTool((prev) => (prev === "erase" ? "select" : "erase"))
               }
@@ -4569,7 +4598,7 @@ export function CanvasView({
             </button>
             <button
               className={`cv-ctrl${tool === "lasso" ? " on" : ""}`}
-              title="Lasso select + move scribbles (L)"
+              aria-pressed={tool === "lasso"} aria-label="Lasso select + move scribbles (L)" title="Lasso select + move scribbles (L)"
               onClick={() =>
                 setTool((prev) => (prev === "lasso" ? "select" : "lasso"))
               }
@@ -4598,11 +4627,11 @@ export function CanvasView({
                   />
                 ))}
               </div>
-              <label className="cv-color-custom cv-draw-custom-color" title="Custom scribble color">
+              <label className="cv-color-custom cv-draw-custom-color" aria-label="Custom scribble color" title="Custom scribble color">
                 <InlineHexColorControl
                   value={scribbleColor || "#e8eeff"}
                   onChange={setScribbleColor}
-                  title="Custom scribble color"
+                  aria-label="Custom scribble color" title="Custom scribble color"
                 />
                 <span className="cv-color-custom-label">Custom stroke</span>
               </label>
@@ -4659,7 +4688,7 @@ export function CanvasView({
           <div className="cv-ctrl-group">
             <button
               className={`cv-ctrl${showCustomizationPanel ? " on" : ""}`}
-              title="Canvas customization"
+              aria-pressed={showCustomizationPanel} aria-label="Canvas customization" title="Canvas customization"
               onClick={() => setShowCustomizationPanel((prev) => !prev)}
             >
               <Palette size={15} />
@@ -4677,7 +4706,7 @@ export function CanvasView({
                 <InlineHexColorControl
                   value={canvasBackgroundColor || fallbackCanvasBgColor}
                   onChange={setCanvasBackgroundColor}
-                  title="Canvas background color"
+                  aria-label="Canvas background color" title="Canvas background color"
                 />
               </label>
               <button
@@ -4693,7 +4722,7 @@ export function CanvasView({
                 <InlineHexColorControl
                   value={canvasDotColor || fallbackCanvasDotColor}
                   onChange={setCanvasDotColor}
-                  title="Grid dot color"
+                  aria-label="Grid dot color" title="Grid dot color"
                 />
               </label>
               <label className="cv-draw-size">
@@ -4718,7 +4747,7 @@ export function CanvasView({
                 <InlineHexColorControl
                   value={defaultNodeColor || "#64748b"}
                   onChange={setDefaultNodeColor}
-                  title="Default node color"
+                  aria-label="Default node color" title="Default node color"
                 />
               </label>
               <button
@@ -4734,7 +4763,7 @@ export function CanvasView({
                 <InlineHexColorControl
                   value={defaultEdgeColor || "#94a3b8"}
                   onChange={setDefaultEdgeColor}
-                  title="Default edge color"
+                  aria-label="Default edge color" title="Default edge color"
                 />
               </label>
               <button
@@ -4758,48 +4787,48 @@ export function CanvasView({
             </div>
           ) : null}
         </div>
-        <div className="cv-ctrl-group">
-          <button className="cv-ctrl" title="Zoom in" onClick={() => zoomBy(1)}>
+        <div className="cv-ctrl-group cv-zoom-actions" role="group" aria-label="Canvas zoom">
+          <button className="cv-ctrl" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1)}>
             <Plus size={16} />
           </button>
           <button
             className="cv-ctrl cv-ctrl-label"
-            title="Reset zoom"
+            aria-label="Reset zoom" title="Reset zoom"
             onClick={() => setViewportImmediate((p) => ({ ...p, zoom: 1 }))}
           >
             {Math.round(vp.zoom * 100)}%
           </button>
           <button
             className="cv-ctrl"
-            title="Zoom out"
+            aria-label="Zoom out" title="Zoom out"
             onClick={() => zoomBy(-1)}
           >
             <Minus size={16} />
           </button>
-          <button className="cv-ctrl" title="Zoom to fit" onClick={zoomFit}>
+          <button className="cv-ctrl" aria-label="Zoom to fit" title="Zoom to fit" onClick={zoomFit}>
             <Maximize size={15} />
           </button>
         </div>
-        <div className="cv-ctrl-group">
+        <div className="cv-ctrl-group cv-view-actions" role="group" aria-label="Canvas display">
           <button
             className={`cv-ctrl${grid ? " on" : ""}`}
-            title="Toggle grid"
+            aria-pressed={grid} aria-label="Toggle grid" title="Toggle grid"
             onClick={() => setGrid(!grid)}
           >
             <Grid3X3 size={15} />
           </button>
           <button
             className={`cv-ctrl${showMinimap ? " on" : ""}`}
-            title="Toggle minimap"
+            aria-pressed={showMinimap} aria-label="Toggle minimap" title="Toggle minimap"
             onClick={() => setShowMinimap(!showMinimap)}
           >
             <MapIcon size={15} />
           </button>
         </div>
-        <div className="cv-ctrl-group">
+        <div className="cv-ctrl-group cv-history-actions" role="group" aria-label="Canvas history">
           <button
             className="cv-ctrl"
-            title="Undo"
+            aria-label="Undo" title="Undo"
             onClick={() => {
               commitPendingEdgeLabel();
               undo();
@@ -4810,7 +4839,7 @@ export function CanvasView({
           </button>
           <button
             className="cv-ctrl"
-            title="Redo"
+            aria-label="Redo" title="Redo"
             onClick={() => {
               commitPendingEdgeLabel();
               redo();
@@ -4838,49 +4867,8 @@ export function CanvasView({
         />
       )}
 
-      {/* ══ Bottom toolbar (add row) ══ */}
-      <div className="cv-add-bar">
-        <button
-          className="cv-add-btn"
-          onClick={() => addNode("text")}
-          title="New text card"
-        >
-          <FileText size={18} />
-        </button>
-        <button
-          className="cv-add-btn"
-          onClick={() => setFileModal(true)}
-          title="Embed note"
-        >
-          <FileText size={18} />
-          <span className="cv-add-badge">+</span>
-        </button>
-        <button
-          className="cv-add-btn"
-          onClick={() => setLinkModal(true)}
-          title="Add web link"
-        >
-          <Globe size={18} />
-        </button>
-        <button
-          className="cv-add-btn"
-          onClick={() => addNode("group")}
-          title="Add group"
-        >
-          <SquareDashed size={18} />
-        </button>
-        <button
-          className="cv-add-btn"
-          style={showMinimap ? { color: "var(--accent-primary)", background: "var(--bg-active)" } : undefined}
-          onClick={() => setShowMinimap(!showMinimap)}
-          title="Toggle minimap"
-        >
-          <MapIcon size={18} />
-        </button>
-      </div>
-
       {/* ══ Close / fullscreen chip ══ */}
-      <button className="cv-close" onClick={onClose} title="Close canvas">
+      <button className="cv-close" onClick={onClose} aria-label="Close canvas" title="Close canvas">
         <X size={16} />
       </button>
 
