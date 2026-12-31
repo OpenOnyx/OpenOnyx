@@ -33,7 +33,7 @@ import type { NoteComment, PendingComment } from "../../types/comments";
 import { getCommentDisplayText } from "../../utils/comment-anchors";
 import { protectInvalidMath } from "../../utils/markdownMathSafety";
 import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
-import { separateTableParagraphs } from "../../utils/markdown-table-boundaries";
+import { separateTableParagraphs, splitTableRow } from "../../utils/markdown-table-boundaries";
 
 import { enhanceReadingBlocks } from "./readingBlocks";
 import { initializeInteractiveMermaid } from "../../utils/mermaid-layout-engine";
@@ -98,7 +98,7 @@ function isPreviewTableRow(line: string): boolean {
 }
 
 function parsePreviewTableCells(line: string): string[] {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  return splitTableRow(line).map(cell => cell.trim());
 }
 
 function isPreviewTableSeparator(line: string): boolean {

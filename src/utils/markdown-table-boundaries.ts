@@ -19,3 +19,36 @@ export function separateTableParagraphs(markdown: string): string {
   }
   return output.join("\n");
 }
+
+/** Keep the raw source and padding for cells we are not editing. */
+function parseRow(line: string) {
+  const cells: string[] = [];
+  let from = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") { i++; continue; }
+    if (line[i] !== "|") continue;
+    cells.push(line.slice(from, i));
+    from = i + 1;
+  }
+  cells.push(line.slice(from));
+  const prefix = cells.length > 1 && !cells[0].trim() ? cells.shift() + "|" : "";
+  const suffix = cells.length > 1 && !cells[cells.length - 1].trim() ? "|" + cells.pop() : "";
+  return { prefix, cells, suffix };
+}
+
+export function splitTableRow(line: string): string[] {
+  return parseRow(line).cells;
+}
+
+export function replaceTableCell(line: string, index: number, value: string): string {
+  const { prefix, cells, suffix } = parseRow(line);
+  while (cells.length <= index) cells.push("  ");
+  const old = cells[index];
+  if (old.trim() === value) return line;
+  cells[index] = old.trim() ? old.replace(/\S(?:.*\S)?/, () => value) : " " + value + " ";
+  // Empty outer cells need explicit delimiters in a table without border pipes.
+  if ((!prefix && !cells[0].trim()) || (!suffix && !cells[cells.length - 1].trim())) {
+    return (prefix || "|") + cells.join("|") + (suffix || "|");
+  }
+  return prefix + cells.join("|") + suffix;
+}

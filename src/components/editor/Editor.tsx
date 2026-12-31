@@ -46,6 +46,7 @@ import { normalizeCommentAnchors, resolveCommentSourceRange } from "../../utils/
 import { estimatePreviewSourceOffset, resolveInlineAISelection } from "../../utils/inline-ai-selection";
 import { computeInlineAIDiff, getInlineAIReviewSegments } from "../../utils/inline-ai-diff";
 import { cleanInlineAIResponse } from "../../utils/inline-ai-response";
+import { replaceTableCell, splitTableRow } from "../../utils/markdown-table-boundaries";
 import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection, type Range as CMRange, type Text } from "@codemirror/state";
 import {
   EditorView,
@@ -1744,6 +1745,16 @@ class MarkdownTableWidget extends WidgetType {
     super();
   }
 
+  // An inline replacement otherwise gives CodeMirror the height of the entire table.
+  coordsAt(dom: HTMLElement, pos: number) {
+    const rect = dom.getBoundingClientRect();
+    const row = dom.querySelector("tr")?.getBoundingClientRect() ?? rect;
+    const height = Math.min(row.height, parseFloat(getComputedStyle(dom).fontSize) * 1.25 || 18);
+    const top = row.top + (row.height - height) / 2;
+    const x = pos > 0 ? rect.right : rect.left;
+    return { left: x, right: x, top, bottom: top + height };
+  }
+
   eq(other: MarkdownTableWidget): boolean {
     if (this.rows.join("\n") !== other.rows.join("\n") || this.startLine !== other.startLine) {
       return false;
@@ -1807,41 +1818,60 @@ class MarkdownTableWidget extends WidgetType {
     table.className = "cm-live-table";
     wrapper.appendChild(table);
 
-    const saveTable = () => {
+    const saveTable = (edited?: HTMLTableCellElement) => {
+      if (!view.dom.contains(wrapper) || view.state.readOnly) return;
       const pos = view.posAtDOM(wrapper);
       if (pos < 0) return;
-      const startLine = view.state.doc.lineAt(pos).number;
-      const range = getTableRange(view.state.doc, startLine);
-      if (!range) return;
-      const from = view.state.doc.line(range.start).from;
-      const to = view.state.doc.line(range.end).to;
-      const newMarkdown = serializeTableDOMToMarkdown(table);
-      const currentMarkdown = view.state.sliceDoc(from, to);
-      if (currentMarkdown !== newMarkdown) {
-        view.dispatch({
-          changes: { from, to, insert: newMarkdown },
-          userEvent: "input",
-        });
+      const doc = view.state.doc;
+      const start = doc.lineAt(pos);
+      if (start.number >= doc.lines || !isTableSeparator(doc.line(start.number + 1).text)) return;
+
+      if (edited) {
+        // Patch only this cell. Replacing the table disconnects the browser's active selection.
+        const row = edited.closest("tr");
+        if (!row || row.rowIndex < 0 || edited.cellIndex < 0) return;
+        const source = row.rowIndex === 0 ? start : doc.line(start.number + row.rowIndex + 1);
+        const value = cellMarkdown(edited);
+        const updated = replaceTableCell(source.text, edited.cellIndex, value);
+        if (updated !== source.text) {
+          view.dispatch({ changes: tableLineChange(source, updated), userEvent: "input.table" });
+        }
+        return;
       }
+
+      // Resize from the original Markdown so adding a row never reformats existing cells.
+      let end = start.number + 1;
+      while (end < doc.lines && isTableRow(doc.line(end + 1).text)) end++;
+      const width = table.rows[0].cells.length;
+      const last = doc.line(end);
+      const changes = [];
+      if (start.number + table.rows.length > end) {
+        changes.push({ from: last.to, insert: "\n" + formatTableRow(Array(width).fill("")) });
+      } else if (start.number + table.rows.length < end) {
+        changes.push({ from: last.from - 1, to: last.to, insert: "" });
+      } else {
+        for (let i = start.number; i <= end; i++) {
+          const line = doc.line(i);
+          const cells = parseTableCells(line.text).slice(0, width);
+          while (cells.length < width) cells.push(i === start.number + 1 ? "---" : "");
+          changes.push(tableLineChange(line, formatTableRow(cells)));
+        }
+      }
+      view.dispatch({ changes, userEvent: "input.table" });
     };
 
+    // The live decoration always starts with one header and its separator.
     const parsedRows = this.rows.map(parseTableCells);
-    const separatorIndex = parsedRows.findIndex((cells) =>
-      cells.every((cell) => /^:?-+:?$/.test(cell.trim())),
-    );
-    const alignments = (parsedRows[separatorIndex] || []).map((cell) =>
+    const alignments = parsedRows[1].map((cell) =>
       cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : "");
-    const rawHeaderRows = separatorIndex > 0 ? parsedRows.slice(0, separatorIndex) : [];
-    const columnCount = Math.max(1, rawHeaderRows[0]?.length || parsedRows[0]?.length || 1);
-    const normalizeCells = (cells: string[], fill = "") => {
+    const columnCount = Math.max(1, parsedRows[0].length);
+    const normalizeCells = (cells: string[]) => {
       const normalized = cells.slice(0, columnCount);
-      while (normalized.length < columnCount) normalized.push(fill);
+      while (normalized.length < columnCount) normalized.push("");
       return normalized;
     };
-    const headerRows = rawHeaderRows.map((row) => normalizeCells(row));
-    const bodyRows = (separatorIndex >= 0 ? parsedRows.slice(separatorIndex + 1) : parsedRows)
-      .filter((row) => !row.every((cell) => /^:?-+:?$/.test(cell.trim())))
-      .map((row) => normalizeCells(row));
+    const headerRows = [normalizeCells(parsedRows[0])];
+    const bodyRows = parsedRows.slice(2).map(normalizeCells);
 
     const getCommentsForRow = (docLineNumber: number, rowCells: string[]) => {
       if (!this.comments || this.comments.length === 0) return [];
@@ -1881,7 +1911,7 @@ class MarkdownTableWidget extends WidgetType {
     bodyRows.forEach((row, rIdx) => {
       const tr = document.createElement("tr");
       tbody.appendChild(tr);
-      const docLineForBodyRow = this.startLine + (separatorIndex >= 0 ? separatorIndex + 1 : 0) + rIdx;
+      const docLineForBodyRow = this.startLine + 2 + rIdx;
       const rowComments = getCommentsForRow(docLineForBodyRow, row);
       for (const [column, cell] of row.entries()) {
         const td = document.createElement("td");
@@ -1891,6 +1921,8 @@ class MarkdownTableWidget extends WidgetType {
         setupEditableCell(td, view, saveTable, wrapper);
       }
     });
+
+    if (view.state.readOnly) return wrapper;
 
     const controls = document.createElement("div");
     controls.className = "cm-live-table-controls";
@@ -1908,17 +1940,7 @@ class MarkdownTableWidget extends WidgetType {
     addRowBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const cols = table.rows[0]?.cells.length || 1;
-      const tBody = table.querySelector("tbody") || table;
-      const tr = document.createElement("tr");
-      tBody.appendChild(tr);
-      for (let c = 0; c < cols; c++) {
-        const td = document.createElement("td");
-        tr.appendChild(td);
-        setupEditableCell(td, view, saveTable, wrapper);
-      }
-      (tr.cells[0] as HTMLElement).focus();
-      saveTable();
+      appendTableRow(table, 0, view, saveTable, wrapper);
     });
     controls.appendChild(addRowBtn);
 
@@ -2020,7 +2042,7 @@ function renderTableCellMarkdown(
   comments?: NoteComment[],
   activeCommentId?: string | null,
 ) {
-  let html = escapeTableHtml(source);
+  let html = escapeTableHtml(source.replace(/\\\|/g, "|"));
   html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/__([^_]+)__/g, "<strong>$1</strong>");
@@ -2081,8 +2103,7 @@ class MarkdownTableControlsWidget extends WidgetType {
 }
 
 function parseTableCells(row: string): string[] {
-  const trimmed = row.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split("|").map((cell) => cell.trim());
+  return splitTableRow(row).map(cell => cell.trim());
 }
 
 function htmlToMarkdown(html: string): string {
@@ -2105,147 +2126,92 @@ function htmlToMarkdown(html: string): string {
   return text.trim();
 }
 
-function serializeTableDOMToMarkdown(tableEl: HTMLTableElement): string {
-  const rows: string[][] = [];
-  const thead = tableEl.querySelector("thead");
-  if (thead) {
-    thead.querySelectorAll("tr").forEach((tr) => {
-      const cells: string[] = [];
-      tr.querySelectorAll("th").forEach((th) => {
-        cells.push(htmlToMarkdown(th.innerHTML));
-      });
-      rows.push(cells);
-    });
+function cellMarkdown(cell: HTMLTableCellElement): string {
+  return htmlToMarkdown(cell.innerHTML).replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+}
+
+// Keep the unchanged ends of the inline replacement anchored, including during header edits.
+function tableLineChange(line: { from: number; text: string }, next: string) {
+  const old = line.text;
+  let left = 0, right = 0;
+  const common = Math.min(old.length, next.length);
+  while (left < common && old[left] === next[left]) left++;
+  while (right < common - left && old[old.length - right - 1] === next[next.length - right - 1]) right++;
+  return { from: line.from + left, to: line.from + old.length - right, insert: next.slice(left, next.length - right) };
+}
+
+function focusTableCell(cell: HTMLTableCellElement, selectAll = false) {
+  cell.focus();
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  if (!selectAll) range.collapse(false);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+function appendTableRow(
+  table: HTMLTableElement, column: number, view: EditorView,
+  saveTable: (cell?: HTMLTableCellElement) => void, wrapper: HTMLElement,
+) {
+  const row = table.tBodies[0].insertRow();
+  for (const header of Array.from(table.rows[0].cells)) {
+    const cell = row.insertCell();
+    cell.style.textAlign = header.style.textAlign;
+    setupEditableCell(cell, view, saveTable, wrapper);
   }
-  const columnCount = rows[0]?.length || tableEl.querySelector("tbody tr")?.querySelectorAll("td").length || 1;
-  const headers = tableEl.querySelectorAll<HTMLTableCellElement>("thead tr:first-child th");
-  const separatorRow = Array.from({ length: columnCount }, (_, index) => {
-    const alignment = headers[index]?.style.textAlign;
-    return alignment === "center" ? ":---:" : alignment === "right" ? "---:" : alignment === "left" ? ":---" : "---";
-  });
-  rows.push(separatorRow);
-  const tbody = tableEl.querySelector("tbody");
-  if (tbody) {
-    tbody.querySelectorAll("tr").forEach((tr) => {
-      const cells: string[] = [];
-      tr.querySelectorAll("td").forEach((td) => {
-        cells.push(htmlToMarkdown(td.innerHTML));
-      });
-      rows.push(cells);
-    });
-  }
-  return rows.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+  focusTableCell(row.cells[column]);
+  saveTable();
 }
 
 function setupEditableCell(
   cell: HTMLTableCellElement,
   view: EditorView,
-  saveTable: () => void,
+  saveTable: (cell?: HTMLTableCellElement) => void,
   wrapper: HTMLElement,
 ) {
-  cell.contentEditable = "true";
-  cell.style.outline = "none";
+  if (view.state.readOnly) return;
+  cell.setAttribute("contenteditable", "true");
   const stopProp = (e: Event) => e.stopPropagation();
 
   cell.addEventListener("keydown", (e) => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      e.stopPropagation();
-      const cells = Array.from(cell.closest("table")?.querySelectorAll("th, td") || []);
-      const index = cells.indexOf(cell);
-      if (index >= 0) {
-        const nextCell = cells[index + (e.shiftKey ? -1 : 1)] as HTMLElement;
-        if (nextCell) {
-          nextCell.focus();
-          const range = document.createRange();
-          range.selectNodeContents(nextCell);
-          range.collapse(false);
-          const sel = window.getSelection();
-          sel?.removeAllRanges();
-          sel?.addRange(range);
-        }
+    e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229 || e.altKey) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === "a" && !e.shiftKey) {
+        e.preventDefault();
+        focusTableCell(cell, true);
       }
-    } else if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      const tr = cell.parentElement;
-      const table = tr?.closest("table");
-      if (tr && table) {
-        const colIndex = Array.from(tr.children).indexOf(cell);
-        const trs = Array.from(table.querySelectorAll("tr")) as Element[];
-        const rowIndex = trs.indexOf(tr as Element);
-        const nextTr = trs[rowIndex + 1];
-        if (nextTr) {
-          const nextCell = nextTr.children[colIndex] as HTMLElement;
-          if (nextCell) nextCell.focus();
-        } else {
-          const columnCount = table.rows[0]?.cells.length || 1;
-          const tbody = table.querySelector("tbody") || table;
-          const newTr = document.createElement("tr");
-          tbody.appendChild(newTr);
-          for (let c = 0; c < columnCount; c++) {
-            const td = document.createElement("td");
-            newTr.appendChild(td);
-            setupEditableCell(td, view, saveTable, wrapper);
-          }
-          (newTr.cells[colIndex] as HTMLElement || newTr.cells[0]).focus();
-          saveTable();
-        }
-      }
-    } else if (e.key === "ArrowUp") {
-      const tr = cell.parentElement;
-      const table = tr?.closest("table");
-      if (tr && table) {
-        const trs = Array.from(table.querySelectorAll("tr")) as Element[];
-        const rowIndex = trs.indexOf(tr as Element);
-        if (rowIndex > 0) {
-          e.preventDefault();
-          e.stopPropagation();
-          const colIndex = Array.from(tr.children).indexOf(cell);
-          const prevTr = trs[rowIndex - 1];
-          const prevCell = prevTr.children[colIndex] as HTMLElement;
-          if (prevCell) prevCell.focus();
-        } else {
-          const pos = view.posAtDOM(wrapper);
-          if (pos >= 0) {
-            e.preventDefault();
-            e.stopPropagation();
-            view.dispatch({ selection: { anchor: pos } });
-            view.focus();
-          }
-        }
-      }
-    } else if (e.key === "ArrowDown") {
-      const tr = cell.parentElement;
-      const table = tr?.closest("table");
-      if (tr && table) {
-        const trs = Array.from(table.querySelectorAll("tr")) as Element[];
-        const rowIndex = trs.indexOf(tr as Element);
-        if (rowIndex < trs.length - 1) {
-          e.preventDefault();
-          e.stopPropagation();
-          const colIndex = Array.from(tr.children).indexOf(cell);
-          const nextTr = trs[rowIndex + 1];
-          const nextCell = nextTr.children[colIndex] as HTMLElement;
-          if (nextCell) nextCell.focus();
-        } else {
-          const pos = view.posAtDOM(wrapper);
-          if (pos >= 0) {
-            const startLine = view.state.doc.lineAt(pos).number;
-            const range = getTableRange(view.state.doc, startLine);
-            if (range) {
-              e.preventDefault();
-              e.stopPropagation();
-              const endLinePos = view.state.doc.line(range.end).to;
-              const targetPos = Math.min(view.state.doc.length, endLinePos + 1);
-              view.dispatch({ selection: { anchor: targetPos } });
-              view.focus();
-            }
-          }
-        }
-      }
+      return;
+    }
+    if (!["Tab", "Enter", "ArrowUp", "ArrowDown", "Escape"].includes(e.key)) return;
+    if (e.shiftKey && e.key.startsWith("Arrow")) return;
+    const table = cell.closest("table");
+    const row = cell.closest("tr");
+    if (!table || !row) return;
+    e.preventDefault();
+    const backwards = e.key === "ArrowUp" || e.shiftKey;
+    const step = backwards ? -1 : 1;
+    const column = cell.cellIndex;
+    const width = row.cells.length;
+    const index = row.rowIndex * width + column + step;
+    const target = e.key === "Tab"
+      ? table.rows[Math.floor(index / width)]?.cells[index % width]
+      : table.rows[row.rowIndex + step]?.cells[column];
+    if (e.key !== "Escape" && target) {
+      focusTableCell(target);
+    } else if (e.key === "Enter" && !backwards) {
+      appendTableRow(table, column, view, saveTable, wrapper);
+    } else if (e.key === "Tab" && !backwards) {
+      wrapper.querySelector<HTMLButtonElement>(".cm-live-table-control")?.focus();
     } else {
-      e.stopPropagation();
+      // Exit to a visible line, without creating blank lines at document boundaries.
+      const doc = view.state.doc;
+      const start = doc.lineAt(view.posAtDOM(wrapper));
+      const end = doc.line(Math.min(doc.lines, start.number + table.rows.length));
+      const anchor = backwards ? Math.max(0, start.from - 1) : end.to < doc.length ? end.to + 1 : start.to;
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+      view.focus();
     }
   });
 
@@ -2254,11 +2220,18 @@ function setupEditableCell(
   cell.addEventListener("mousedown", stopProp);
   cell.addEventListener("mouseup", stopProp);
   cell.addEventListener("click", stopProp);
-  cell.addEventListener("paste", stopProp);
-
-  cell.addEventListener("input", () => {
-    saveTable();
+  cell.addEventListener("paste", event => {
+    event.stopPropagation();
+    event.preventDefault();
+    // Insert plain text into the native selection, keeping paste in the cell's undo history.
+    const text = event.clipboardData?.getData("text/plain");
+    if (text) document.execCommand("insertText", false, text.replace(/[\r\n\t]+/g, " "));
   });
+
+  cell.addEventListener("input", event => {
+    if (!(event as InputEvent).isComposing) saveTable(cell);
+  });
+  cell.addEventListener("compositionend", () => saveTable(cell));
 }
 
 function isTableRow(text: string): boolean {

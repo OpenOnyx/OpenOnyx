@@ -135,6 +135,71 @@ it('renders and preserves column alignment when a table cell is edited', async (
   }
 });
 
+it('keeps a text-height table caret and edits only the active cell across keyboard navigation', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  let view: EditorView | null = null;
+  const content = 'Before\n| A | B |\n| :---: | ---: |\n| one | __two__  |\nAfter';
+  try {
+    await act(async () => root.render(React.createElement(Editor, {
+      tabs: [{ id: 'table', path: 'table.md', name: 'Table', isModified: false }],
+      activeTabId: 'table', documentPath: 'table.md', content, viewMode: 'editor',
+      onAdjustFontSize: vi.fn(), onTabSelect: vi.fn(), onTabClose: vi.fn(),
+      onContentChange: vi.fn(), onViewModeChange: vi.fn(), onLinkClick: vi.fn(),
+      onEditorViewReady: (current: EditorView | null) => { view = current; },
+    })));
+    const wrapper = host.querySelector<HTMLElement>('.cm-live-table-wrapper')!;
+    wrapper.style.fontSize = '16px';
+    wrapper.getBoundingClientRect = () => new DOMRect(10, 20, 400, 270);
+    wrapper.querySelector('tr')!.getBoundingClientRect = () => new DOMRect(10, 20, 400, 40);
+    const header = view!.state.doc.line(2);
+    for (const pos of [header.from, header.to]) {
+      const rect = view!.coordsAtPos(pos)!;
+      expect(rect.bottom - rect.top).toBe(20);
+    }
+    const [a, b, first, second] = wrapper.querySelectorAll<HTMLTableCellElement>('th,td');
+    const press = async (key: string, shiftKey = false) => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      first.focus();
+      first.textContent = 'draft';
+      first.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+      expect(view!.state.doc.toString()).toBe(content);
+      first.textContent = 'a|b';
+      first.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      first.textContent += 'c';
+      first.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    expect(document.activeElement).toBe(first);
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(window.getSelection()?.toString()).toBe('a|bc');
+    expect(view!.state.doc.toString()).toBe(content.replace('one', 'a\\|bc'));
+    await press('Tab');
+    expect(document.activeElement).toBe(second);
+    await press('Enter', true);
+    expect(document.activeElement).toBe(b);
+    await press('Tab', true);
+    expect(document.activeElement).toBe(a);
+    await press('ArrowUp');
+    expect(view!.state.selection.main.head).toBe('Before'.length);
+    await act(async () => second.focus());
+    await press('Enter');
+    expect(document.activeElement).toBe(wrapper.querySelector('tr:last-child td:last-child'));
+    expect(view!.state.doc.toString()).toContain('|  |  |\nAfter');
+    await press('ArrowDown');
+    expect(view!.state.selection.main.head).toBe(view!.state.doc.line(6).from);
+    await act(async () => wrapper.querySelector<HTMLButtonElement>('[aria-label="Add column to the right"]')!.click());
+    expect(document.activeElement).toBe(wrapper.querySelector('th:last-child'));
+    expect(view!.state.doc.toString()).toContain('| :---: | ---: | --- |');
+    expect(view!.state.doc.toString()).toContain('__two__');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it('places end suggestions in a separate block from the last editable line', async () => {
   const host = document.createElement('div');
   document.body.append(host);
