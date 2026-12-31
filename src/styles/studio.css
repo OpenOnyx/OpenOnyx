@@ -316,7 +316,20 @@
   color: inherit !important;
   font-weight: 400 !important;
 }
+/* Keep the hanging indent and marker in sync as the editor font grows.
+   Align 1–99 together and reserve extra digits for longer numbers. */
+.studio-app .cm-live-list-line.cm-live-list-ordered {
+  --marker-width: max(1.5rem, var(--list-digits, 2ch) + .9em);
+}
+.studio-app .cm-live-list-line:is(.cm-live-list-ordered, .cm-live-under-ordered) {
+  --parent-extra: max(0px, 2ch + .9em - 1.5rem);
+  padding-left: calc(var(--list-depth) * 1.5rem + var(--ordered-parents) * var(--parent-extra) + var(--marker-width, 1.5rem)) !important;
+}
 .studio-app .cm-live-list-line.cm-live-list-ordered .cm-live-list-marker {
+  width: var(--marker-width) !important;
+  margin-left: calc(-1 * var(--marker-width)) !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   text-align: right !important;
   padding-right: 0.4em !important;
   box-sizing: border-box !important;

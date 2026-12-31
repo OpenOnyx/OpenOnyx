@@ -2701,22 +2701,30 @@ function classifyPreviousBlock(
   return null;
 }
 
-function computeListIndentDepth(
+function computeListIndent(
   doc: Text,
   lineNumber: number,
   currentIndent: number,
-): number {
-  if (currentIndent <= 0) return 0;
+) {
+  if (currentIndent <= 0) return { depth: 0, orderedParents: 0 };
   const levels = new Set<number>();
+  let orderedParents = 0;
+  let parentIndent = currentIndent;
   const minLine = Math.max(1, lineNumber - 64);
   for (let ln = lineNumber - 1; ln >= minLine; ln--) {
     const text = doc.line(ln).text;
-    if (!/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(text)) break;
-    const indentText = text.match(/^\s*/)?.[0] || "";
-    const width = indentText.replace(/\t/g, "    ").length;
+    const match = text.match(/^(\s*)(?:[-*+]|(\d+)[.)])\s/);
+    if (!match) break;
+    const width = match[1].replace(/\t/g, "    ").length;
     if (width < currentIndent) levels.add(width);
+    // Count only the nearest ancestor at each level, not its siblings.
+    if (width < parentIndent) {
+      parentIndent = width;
+      if (match[2]) orderedParents++;
+    }
   }
-  return Math.min(6, Math.max(1, levels.size));
+  const depth = Math.min(6, Math.max(1, levels.size));
+  return { depth, orderedParents: Math.min(depth, orderedParents) };
 }
 
 function addInactiveBlockPreviewDecorations(
@@ -2742,7 +2750,7 @@ function addInactiveBlockPreviewDecorations(
     const offset = tagMatch ? tagMatch[0].length : listMatch[1].length;
     const markerFrom = lineFrom + offset;
     const markerTo = markerFrom + listMatch[2].length;
-    const depth = computeListIndentDepth(doc, lineNumber, indent);
+    const { depth, orderedParents } = computeListIndent(doc, lineNumber, indent);
     const isOrdered = /^\d/.test(listMatch[2]);
 
     const checkbox = listMatch[3];
@@ -2775,7 +2783,10 @@ function addInactiveBlockPreviewDecorations(
     decorations.push(
       Decoration.line({
         attributes: {
-          class: `${listKindClass} cm-live-indent-${depth}${isFirstList ? " cm-live-list-first" : ""}${/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(nextLineText) ? "" : " cm-live-list-last"}${afterClass}`,
+          ...(!checkbox && (isOrdered || orderedParents > 0) && {
+            style: `--list-depth: ${depth}; --ordered-parents: ${orderedParents}; --list-digits: ${Math.max(2, listMatch[2].length - 1)}ch;`,
+          }),
+          class: `${listKindClass}${orderedParents && !checkbox ? " cm-live-under-ordered" : ""} cm-live-indent-${depth}${isFirstList ? " cm-live-list-first" : ""}${/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(nextLineText) ? "" : " cm-live-list-last"}${afterClass}`,
         },
       }).range(lineFrom),
     );

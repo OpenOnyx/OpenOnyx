@@ -440,6 +440,11 @@ it('matches Read mode typography, nested list indentation, collapsed gaps, and a
     '```ts',
     'const x = 1;',
     '```',
+    '',
+    '2. **Searching Algorithms**',
+    '   - Child bullet',
+    '   10) Nested',
+    '123. Longer marker',
   ].join('\n');
 
   try {
@@ -458,8 +463,10 @@ it('matches Read mode typography, nested list indentation, collapsed gaps, and a
     expect(getComputedStyle(host.querySelector('.cm-heading-3')!).fontSize).toContain('1.37em');
 
     // True list nesting depth for 2-space indents, Read-mode 1.5rem steps, and bullet glyphs.
-    const listLines = [...host.querySelectorAll<HTMLElement>('.cm-live-list-line')];
-    expect(listLines).toHaveLength(3);
+    const listLines = [...host.querySelectorAll<HTMLElement>('.cm-live-list-unordered')];
+    expect(listLines).toHaveLength(4);
+    expect(listLines[3].classList.contains('cm-live-under-ordered')).toBe(true);
+    expect(listLines[3].style.getPropertyValue('--ordered-parents')).toBe('1');
     expect(listLines[0].classList.contains('cm-live-indent-0')).toBe(true);
     expect(listLines[1].classList.contains('cm-live-indent-1')).toBe(true);
     expect(listLines[2].classList.contains('cm-live-indent-2')).toBe(true);
@@ -469,6 +476,14 @@ it('matches Read mode typography, nested list indentation, collapsed gaps, and a
     expect(listLines[0].querySelector('.cm-live-list-marker')?.textContent).toBe('•');
     expect(listLines[1].querySelector('.cm-live-list-marker')?.textContent).toBe('◦');
     expect(listLines[2].querySelector('.cm-live-list-marker')?.textContent).toBe('▪');
+
+    const ordered = [...host.querySelectorAll<HTMLElement>('.cm-live-list-ordered')];
+    expect(ordered.map(line => line.style.getPropertyValue('--list-depth'))).toEqual(['0', '1', '0']);
+    expect(ordered.map(line => line.style.getPropertyValue('--list-digits'))).toEqual(['2ch', '2ch', '3ch']);
+    const markers = ordered.map(line => line.querySelector<HTMLElement>('.cm-live-list-marker')!);
+    expect(markers.map(marker => marker.textContent)).toEqual(['2.', '10)', '123.']);
+    for (const marker of markers) expect(getComputedStyle(marker).whiteSpace).toBe('nowrap');
+    expect(view!.state.doc.toString()).toBe(content);
 
     // Code block keeps Read-mode styling even when cursor is placed inside it.
     const codeLinePos = view!.state.doc.line(14).from + 2;
