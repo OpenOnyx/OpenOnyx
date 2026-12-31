@@ -101,6 +101,7 @@ export function NoteMenu(props: Props) {
           {item("Add to group", Layers, props.group, undefined, true)}
         </> : <>
           {item("New Subfolder", FolderPlus, props.subfolder)}
+          {item("Bookmark folder", BookmarkPlus, props.bookmark)}
           {item("Create group from folder", Layers, props.group)}
         </>}
         <hr />

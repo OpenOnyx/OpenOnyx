@@ -13,9 +13,18 @@ export interface FileEntry {
   size: number;
 }
 
-export interface BookmarkEntry {
-  id: string;
+export interface BookmarkTarget {
   path: string;
+  kind?: "note" | "folder" | "search";
+  heading?: string;
+  occurrence?: number;
+  query?: string;
+  searchMode?: "search" | "switcher";
+}
+
+export interface BookmarkEntry extends BookmarkTarget {
+  id: string;
+  icon?: string;
   title: string;
   group: string;
   createdAt: number;

@@ -449,7 +449,10 @@ it("opens the Library on explicit selection and serves search and bookmarks with
   expect(find(rootFolder)).toBeNull();
   act(() => dock("Bookmarks").click());
   expect(coreTitle()).toBe("Bookmarks");
-  expect(find('.left-sidebar-shell [title="Projects/Plan.md"]')?.textContent).toContain("Saved plan");
+  const saved = find('.left-sidebar-shell [data-saved-id="saved"] .saved-open');
+  expect(saved?.querySelector("strong")?.textContent).toBe("Saved plan");
+  expect(saved?.querySelector("small")?.textContent).toBe("Projects/Plan.md");
+  expect(saved?.hasAttribute("title")).toBe(false);
   expect(find(rootFolder)).toBeNull();
   act(() => dock("Home").click());
   expect(paths("folder")).toEqual(["", "Projects"]);

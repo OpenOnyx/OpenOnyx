@@ -7504,17 +7504,22 @@ export const Editor = React.memo(function Editor({
   useEffect(() => {
     if (!activeTabId || !isFocused || !content || isSpecialTab) return;
     if (viewMode === "preview" ? !previewEl : !viewRef.current) return;
-    const target = takeAdjacentHeading(activeTabId);
-    if (!target) return;
-    const heading = extractMarkdownHeadings(content).find(h => h.text.toLowerCase() === target);
-    if (!heading) return;
-    const view = viewRef.current;
-    if (viewMode === "preview") {
-      document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: heading.line }));
-    } else if (view && heading.line <= view.state.doc.lines) {
-      const anchor = view.state.doc.line(heading.line).from;
-      view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
-    }
+    const reveal = () => {
+      const target = takeAdjacentHeading(activeTabId);
+      if (!target) return;
+      const heading = extractMarkdownHeadings(content).filter(h => h.text.toLowerCase() === target.text)[target.occurrence];
+      if (!heading) return;
+      const view = viewRef.current;
+      if (viewMode === "preview") {
+        document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: heading.line }));
+      } else if (view && heading.line <= view.state.doc.lines) {
+        const anchor = view.state.doc.line(heading.line).from;
+        view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+      }
+    };
+    reveal();
+    document.addEventListener("studio:reveal-heading", reveal);
+    return () => document.removeEventListener("studio:reveal-heading", reveal);
   }, [activeTabId, isFocused, content, isSpecialTab, viewMode, previewEl, editorMountTick]);
 
   useEffect(() => {

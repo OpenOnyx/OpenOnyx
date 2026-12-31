@@ -13,7 +13,7 @@ import React, {
   useRef,
   useMemo,
 } from "react";
-import { Search, Clock, FileText, Star, X, ChevronDown, ChevronRight } from "lucide-react";
+import { Search, Clock, FileText, Star, X, ChevronDown, ChevronRight, BookmarkPlus } from "lucide-react";
 import { SearchResult, FileEntry } from "../../types";
 import { getNoteName } from "../../utils/helpers";
 import { getAPI } from "../../utils/api";
@@ -35,6 +35,7 @@ interface SearchModalProps {
   focusRequest?: number;
   onQueryChange?: (query: string) => void;
   onModeChange?: (mode: "search" | "switcher") => void;
+  onSaveSearch?: (query: string, mode: "search" | "switcher") => void;
 }
 
 const api = getAPI();
@@ -74,6 +75,7 @@ export function SearchModal({
   focusRequest,
   onQueryChange,
   onModeChange,
+  onSaveSearch,
 }: SearchModalProps) {
   const listId = useId();
   const vaultGuard = useRef(isCurrentVault);
@@ -251,6 +253,10 @@ export function SearchModal({
       )}
       <div className="ns-field">
         <Search size={16} />
+        {onSaveSearch && query.trim() && (
+          <button type="button" aria-label="Save search" title="Save search"
+            onClick={() => onSaveSearch(query.trim(), mode)}><BookmarkPlus size={15} /></button>
+        )}
         {query && (
           <button type="button" aria-label="Clear search" onClick={() => {
             handleInputChange(""); inputRef.current?.focus();

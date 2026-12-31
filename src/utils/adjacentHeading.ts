@@ -1,8 +1,9 @@
-// Only a newly created tab may consume its own heading request.
-const pending = new Map<string, string>();
+// Each destination tab consumes only its own heading request.
+const pending = new Map<string, { text: string; occurrence: number }>();
 
-export function requestAdjacentHeading(id: string, heading: string) {
-  pending.set(id, heading.trim().toLowerCase());
+export function requestAdjacentHeading(id: string, heading: string, occurrence = 0) {
+  pending.set(id, { text: heading.trim().toLowerCase(), occurrence });
+  document.dispatchEvent(new Event("studio:reveal-heading"));
   if (pending.size > 16) pending.delete(pending.keys().next().value!);
 }
 

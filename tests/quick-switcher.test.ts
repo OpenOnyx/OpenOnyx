@@ -174,6 +174,61 @@ it("opens Quick Switcher from a new tab even when Bookmarks was selected", async
   expect(pickDocumentFiles).not.toHaveBeenCalled();
 });
 
+it("saves a search and restores its scope, query and focus from Bookmarks", async () => {
+  Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) { this.open = true; },
+    close(this: HTMLDialogElement) { this.open = false; },
+  });
+  try {
+    await mount();
+    await press("F", { ctrlKey: true, shiftKey: true });
+    type(find('input[placeholder="Search vault..."]')!, "Crossing");
+    await act(async () => find('[aria-label="Save search"]')!.click());
+    await act(async () => vi.dynamicImportSettled());
+    const save = [...host.querySelectorAll<HTMLButtonElement>("dialog.studio-bookmark button")]
+      .find(element => element.textContent === "Save")!;
+    await act(async () => save.click());
+    expect(JSON.parse(localStorage.getItem("openonyx-bookmarks:/fixture")!)).toEqual([
+      expect.objectContaining({ kind: "search", query: "Crossing", searchMode: "search" }),
+    ]);
+    await press("O", { ctrlKey: true, shiftKey: true });
+    type(switcher()!, "Plan");
+    act(() => document.querySelector<HTMLButtonElement>('.studio-dock-button[aria-label="Bookmarks"]')!.click());
+    await act(async () => find(".saved-open")!.click());
+    const input = find('input[placeholder="Search vault..."]') as HTMLInputElement;
+    expect(input.value).toBe("Crossing");
+    expect(document.activeElement).toBe(input);
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  }
+});
+
+it("opens a saved heading in the intended tab and in a new split without editing the source", async () => {
+  const api = getAPI();
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+  const body = "# Plan\n\n## Work\n\nFirst\n\n## Work\n\nSecond";
+  await api.writeFile("Plan.md", body);
+  localStorage.setItem("openonyx-bookmarks:/fixture", JSON.stringify([{
+    id: "two", path: "Plan.md", title: "Afternoon", group: "Notes", createdAt: 0, heading: "Work", occurrence: 1,
+  }]));
+  await mount();
+  act(() => document.querySelector<HTMLButtonElement>('.studio-dock-button[aria-label="Bookmarks"]')!.click());
+  const lines = () => [...host.querySelectorAll('.cm-editor[data-note-path="Plan.md"] .cm-content')].map(node => {
+    const state = (node as any).cmView.rootView.view.state;
+    return state.doc.lineAt(state.selection.main.head).number;
+  });
+  await act(async () => find(".saved-open")!.click());
+  await act(async () => vi.dynamicImportSettled());
+  expect(lines()).toEqual([7]);
+  await act(async () => find('[aria-label="Open Afternoon beside"]')!.click());
+  await act(async () => vi.dynamicImportSettled());
+  expect(lines()).toHaveLength(2);
+  expect(lines()[1]).toBe(7);
+  expect(await api.readFile("Plan.md")).toBe(body);
+});
+
 it("hides the disabled action and rejects direct events without blocking imports or vault search", async () => {
   await mount(false);
   expect(find('.onyx-new-tab-view button[aria-label="Open Quick Switcher"]')).toBeNull();

@@ -18,6 +18,7 @@ import React, {
 import './lib/obsidian-api/dom-extensions';
 import { requestAdjacentHeading } from "./utils/adjacentHeading";
 import { requestSearchPassage, type SearchTarget } from "./utils/searchPassage";
+import { bookmarkFile, moveBookmark, sameBookmark, saveBookmarkEntry } from "./utils/bookmarks";
 import { FocusSession } from "./components/focus/FocusSession";
 import { Toast, type Notification as ToastNotification } from "./components/layout/Toast";
 import { TitleBar } from "./components/layout/TitleBar";
@@ -110,7 +111,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { Tab, ViewMode, Theme, Command, FileEntry, PaneNode, PaneLeaf, BookmarkEntry } from "./types";
+import { Tab, ViewMode, Theme, Command, FileEntry, PaneNode, PaneLeaf, BookmarkEntry, BookmarkTarget } from "./types";
 import {
   SplitPaneContainer,
   createLeaf,
@@ -472,6 +473,8 @@ export default function App() {
     setAskContext(null);
     setShowQuickCapture(false);
     setStarredNotes([]);
+    setBookmarkTarget(null);
+    setBookmarkJump(null);
     setClosedPaths([]);
     setRecentFiles([]);
     setSearchInitialQuery("");
@@ -513,7 +516,9 @@ export default function App() {
     vaultPath: string | null;
     items: BookmarkEntry[];
   }>({ vaultPath: null, items: [] });
-  const [bookmarkModalPath, setBookmarkModalPath] = useState<string | null>(null);
+  const [bookmarkTarget, setBookmarkTarget] = useState<BookmarkTarget | null>(null);
+  const [bookmarkJump, setBookmarkJump] = useState<BookmarkTarget | null>(null);
+  const setBookmarkModalPath = useCallback((path: string) => setBookmarkTarget({ path }), []);
   const [searchInitialQuery, setSearchInitialQuery] = useState("");
   const [searchInitialMode, setSearchInitialMode] = useState<"search" | "switcher">("switcher");
   const [quickSwitcherRequest, setQuickSwitcherRequest] = useState(0);
@@ -534,6 +539,9 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<string>("home");
 
   const bookmarks = bookmarkStore.vaultPath === vaultPath ? bookmarkStore.items : [];
+  const bookmarkDestination: BookmarkTarget | null = bookmarkTarget && !bookmarkTarget.kind
+    && bookmarkFile(fileTree, bookmarkTarget.path)?.isDirectory ? { ...bookmarkTarget, kind: "folder" } : bookmarkTarget;
+  const existingBookmark = bookmarkDestination && bookmarks.find(entry => sameBookmark(entry, bookmarkDestination));
 
   // Keep tool state alive across closing and reopening the floating surface.
   useEffect(() => { if (showRightSidebar) setRenderRightSidebar(true); }, [showRightSidebar]);
@@ -577,7 +585,10 @@ export default function App() {
     try {
       const saved = localStorage.getItem(`openonyx-bookmarks:${vaultPath}`);
       const items = saved ? JSON.parse(saved) as BookmarkEntry[] : [];
-      setBookmarkStore({ vaultPath, items: Array.isArray(items) ? items : [] });
+      setBookmarkStore({ vaultPath, items: Array.isArray(items) ? items.filter(item => item &&
+        typeof item.id === "string" && typeof item.path === "string" && typeof item.group === "string"
+        && typeof item.title === "string" && (item.query === undefined || typeof item.query === "string")
+        && (item.heading === undefined || typeof item.heading === "string")) : [] });
     } catch {
       setBookmarkStore({ vaultPath, items: [] });
     }
@@ -591,16 +602,14 @@ export default function App() {
     );
   }, [bookmarkStore, vaultPath]);
 
-  const saveBookmark = useCallback((path: string, title: string, group: string) => {
-    setBookmarkStore((previous) => {
-      const items = previous.vaultPath === vaultPath ? previous.items : [];
-      const existing = items.find((bookmark) => bookmark.path === path);
-      const next = existing
-        ? items.map((bookmark) => bookmark.path === path ? { ...bookmark, title, group } : bookmark)
-        : [...items, { id: uuidv4(), path, title, group, createdAt: Date.now() }];
-      return { vaultPath, items: next };
-    });
-  }, [vaultPath]);
+  const saveBookmark = (value: Omit<BookmarkEntry, "id" | "createdAt">) => {
+    if (!ownsSelection(selection)) return;
+    const incoming = { ...value, id: uuidv4(), createdAt: Date.now() };
+    setBookmarkStore(previous => ({
+      vaultPath,
+      items: saveBookmarkEntry(previous.vaultPath === vaultPath ? previous.items : [], incoming),
+    }));
+  };
 
   const removeBookmark = useCallback((id: string) => {
     setBookmarkStore((previous) => ({
@@ -4405,7 +4414,7 @@ export default function App() {
         isModified: false, groupId: activeGroupId ?? undefined,
       }, "right");
       if (opened && passage) requestSearchPassage(opened, path, passage);
-      else if (opened && typeof heading === "string") requestAdjacentHeading(opened, heading);
+      else if (opened && typeof heading === "string") requestAdjacentHeading(opened, heading, (event as CustomEvent).detail.occurrence);
     };
     document.addEventListener("studio:open-beside", openBeside);
     return () => document.removeEventListener("studio:open-beside", openBeside);
@@ -4561,6 +4570,53 @@ export default function App() {
     }
     return tabs.find((t: Tab) => t.id === activeTabId);
   }, [focusedLeaf, tabs, activeTabId]);
+  useEffect(() => {
+    if (!bookmarkJump?.heading || activeTab?.path !== bookmarkJump.path) return;
+    requestAdjacentHeading(activeTab.id, bookmarkJump.heading, bookmarkJump.occurrence);
+    setBookmarkJump(null);
+  }, [activeTab, bookmarkJump]);
+
+  const readBookmark = useCallback(async (path: string) => {
+    const file = bookmarkFile(fileTree, path);
+    if (!file || file.isDirectory || !isHostEditableMarkdownPath(path) || !ownsSelection(selection)) {
+      throw new Error("Bookmark unavailable");
+    }
+    const tab = tabsRef.current.find(tab => tab.path === path && drafts.get(tab.id));
+    const text = (tab && drafts.get(tab.id)?.toString()) ?? await api.readFile(path);
+    if (!ownsSelection(selection)) throw new Error("Vault changed");
+    return text;
+  }, [selection, fileTree, drafts, ownsSelection]);
+
+  const openBookmark = async (entry: BookmarkEntry, beside: boolean) => {
+    if (!ownsSelection(selection)) return;
+    if (entry.kind === "search" && entry.query) {
+      setSearchInitialQuery(entry.query);
+      setSearchInitialMode(entry.searchMode === "switcher" ? "switcher" : "search");
+      setQuickSwitcherRequest(value => value + 1);
+      setShowBookmarks(false);
+      setShowSearch(true);
+      return;
+    }
+    const file = bookmarkFile(fileTree, entry.path);
+    if (!file || file.isDirectory !== (entry.kind === "folder")) {
+      showToast("This bookmark is no longer available.");
+      return;
+    }
+    if (file.isDirectory) return handleRevealFolderInNavigation(entry.path);
+    try {
+      if (!await api.fileExists(entry.path)) throw new Error("Missing note");
+      if (!ownsSelection(selection)) return;
+      if (beside && isHostEditableMarkdownPath(entry.path)) {
+        document.dispatchEvent(new CustomEvent("studio:open-beside", { detail: entry }));
+      } else {
+        await openFile(entry.path, undefined, true);
+        if (ownsSelection(selection)) setBookmarkJump(entry.heading ? entry : null);
+      }
+    } catch {
+      if (ownsSelection(selection)) showToast("Could not open this bookmark.", "error");
+    }
+  };
+
   const [globalFileMenuPosition, setGlobalFileMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -5783,12 +5839,26 @@ export default function App() {
             </div>
             {!libraryPinned && <PanelResizeHandles onStart={libraryFloat.start} />}
             <div className="studio-panel-content">
-              {showBookmarks ? (
+              {showBookmarks && showSidebar ? (
                 <BookmarksPanel
+                  key={selection.generation}
                   bookmarks={bookmarks}
+                  starred={starredNotes}
                   activeFilePath={activeTab?.path || null}
-                  onOpen={(path) => void openFile(path)}
+                  readNote={readBookmark}
+                  onAdd={setBookmarkModalPath}
+                  onEdit={setBookmarkTarget}
+                  onOpen={openBookmark}
                   onRemove={removeBookmark}
+                  onUnstar={handleToggleSidebarStar}
+                  onMove={(id, targetId, after) => setBookmarkStore(previous => previous.vaultPath === vaultPath
+                    ? { ...previous, items: moveBookmark(previous.items, id, targetId, after) } : previous)}
+                  onRenameGroup={async group => {
+                    const name = (await promptForInput("Rename bookmark group", "Group name", group))?.trim();
+                    if (!name || group === name || !ownsSelection(selection)) return;
+                    setBookmarkStore(previous => ({ ...previous, items: previous.items.map(item =>
+                      item.group === group ? { ...item, group: name } : item) }));
+                  }}
                 />
               ) : showSearch && showSidebar ? (
                 <React.Suspense fallback={<div className="p-4 text-xs text-[var(--text-muted)]">Loading search...</div>}>
@@ -5815,6 +5885,7 @@ export default function App() {
                     focusRequest={quickSwitcherRequest}
                     onQueryChange={setSearchInitialQuery}
                     onModeChange={setSearchInitialMode}
+                    onSaveSearch={(query, searchMode) => setBookmarkTarget({ kind: "search", path: "", query, searchMode })}
                   />
                 </React.Suspense>
               ) : null}
@@ -6352,19 +6423,20 @@ export default function App() {
         </React.Suspense>
       )}
 
-      {bookmarkModalPath && (
+      {bookmarkDestination && (
         <React.Suspense fallback={null}>
           <BookmarkModal
-            path={bookmarkModalPath}
-            initialTitle={
-              bookmarks.find((bookmark) => bookmark.path === bookmarkModalPath)?.title
-                || getNoteName(bookmarkModalPath)
-            }
+            path={bookmarkDestination.path}
+            target={bookmarkDestination}
+            existing={existingBookmark || undefined}
+            editing={"id" in bookmarkDestination}
+            initialTitle={existingBookmark?.title ?? bookmarkDestination.query ?? getNoteName(bookmarkDestination.path)}
+            readNote={isHostEditableMarkdownPath(bookmarkDestination.path)
+              ? () => readBookmark(bookmarkDestination.path) : undefined}
             groups={bookmarkGroups}
-            onClose={(result) => {
-              const path = bookmarkModalPath;
-              setBookmarkModalPath(null);
-              if (result) saveBookmark(path, result.title, result.group);
+            onClose={result => {
+              setBookmarkTarget(null);
+              if (result) saveBookmark(result);
             }}
           />
         </React.Suspense>
