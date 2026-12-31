@@ -7,6 +7,10 @@
   white-space: normal;
   container-type: inline-size;
 }
+/* Edit already has the heading's padding and a real Markdown separator.
+   Avoid adding the inspector margins twice or collapsing them through the widget. */
+.cm-property-slot .inline-properties { margin: 0; }
+.cm-property-slot:has(.inline-properties):not(:has(+ .cm-live-blank-line)) { padding-block-end: 14px; }
 .inline-properties button, .inline-properties select, .inline-properties input {
   font: inherit;
   color: inherit;

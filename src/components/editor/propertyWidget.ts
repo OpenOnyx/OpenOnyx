@@ -4,6 +4,7 @@ import { propertyLayout } from "./notePropertySource";
 
 class PropertySlot extends WidgetType {
   readonly host = document.createElement("div");
+  constructor() { super(); this.host.className = "cm-property-slot"; }
   toDOM() { return this.host; }
 }
 
@@ -11,7 +12,12 @@ function decorations(doc: Text, widget: PropertySlot) {
   const layout = propertyLayout(doc);
   if (!layout) return { widget, layout, ranges: Decoration.none };
   const end = layout.from - (doc.sliceString(layout.from - 1, layout.from) === "\n" ? 1 : 0);
-  const ranges = [Decoration.replace({ block: true, inclusive: false }).range(0, end)];
+  // CodeMirror inserts a blank editable line at each non-inclusive block edge.
+  // The body begins after the line break, so both edges of the header can be
+  // covered. Leave a caret at EOF for a header with no trailing newline.
+  const ranges = [Decoration.replace({
+    block: true, inclusiveStart: true, inclusiveEnd: end < doc.length,
+  }).range(0, end)];
   const afterTitle = layout.anchor > layout.from;
   ranges.push(Decoration.widget({ widget, block: true, side: afterTitle ? 1 : -1 }).range(layout.anchor));
   return { widget, layout, ranges: Decoration.set(ranges, true) };

@@ -73,6 +73,8 @@ it("shows one collapsible inspector under the existing editor title and dispatch
   expect(host.querySelectorAll(".inline-properties")).toHaveLength(1);
   expect(visibleText()).not.toContain("status:");
   expect(visibleText()).toContain("Tides");
+  expect(find(".cm-content .cm-line")).toBe(find(".cm-heading-1"));
+  expect(find(".cm-heading-1").nextElementSibling?.classList.contains("cm-property-slot")).toBe(true);
   expect(visibleText()).toContain("A note.");
   expect(view().state.selection.main.head).toBe(view().state.doc.toString().indexOf("# Tides"));
   expect(find(".cm-heading-1").compareDocumentPosition(find(".inline-properties")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
