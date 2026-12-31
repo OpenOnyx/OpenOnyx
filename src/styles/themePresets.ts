@@ -22,3 +22,18 @@ export function resolveThemeSetting(value: unknown): ThemeSetting {
   ].includes(value)) return "openonyx";
   return THEME_PRESETS.find(({ id }) => id === value)?.id ?? DEFAULT_SETTINGS.theme;
 }
+
+// Store one stable color per preset so an accent stays readable across theme changes.
+export const ACCENT_PRESETS = [
+  { label: "Mint", dark: "#70dab4", light: "#087455" },
+  { label: "Blue", dark: "#87bbff", light: "#125cc4" },
+  { label: "Violet", dark: "#c1a5ff", light: "#7141bf" },
+  { label: "Rose", dark: "#ff9fba", light: "#b02e5b" },
+  { label: "Amber", dark: "#f6be73", light: "#965609" },
+];
+
+export function resolveStudioAccent(value: string, isDark: boolean) {
+  if (value === DEFAULT_SETTINGS.accentColor) return "";
+  const preset = ACCENT_PRESETS.find(({ dark }) => dark === value);
+  return preset ? (isDark ? preset.dark : preset.light) : value;
+}

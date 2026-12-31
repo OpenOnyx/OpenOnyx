@@ -28,6 +28,7 @@ export interface AppSettings {
   previewFontSize: number;
   readingViewWidth: number;
   lineHeight: number;
+  paragraphSpacing: number;
   tabSize: number;
   showLineNumbers: boolean;
   wordWrap: boolean;
@@ -189,6 +190,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   previewFontSize: 17,
   readingViewWidth: 720,
   lineHeight: 1.63,
+  paragraphSpacing: 0.94,
   tabSize: 2,
   showLineNumbers: false,
   wordWrap: true,

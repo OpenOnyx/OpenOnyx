@@ -47,7 +47,7 @@ import { OutgoingLinksPanel } from "./components/panels/OutgoingLinksPanel";
 import { isNoteTool } from "./utils/noteTools";
 import { UnlinkedMentionsPanel } from "./components/panels/UnlinkedMentionsPanel";
 import type { AppSettings } from "./types/settings";
-import { resolveThemeSetting } from "./styles/themePresets";
+import { resolveStudioAccent, resolveThemeSetting } from "./styles/themePresets";
 import { DEFAULT_SETTINGS, normalizeFontFamily } from "./types/settings";
 
 const GraphView = React.lazy(() => import("./components/graph/GraphView").then((m) => ({ default: m.GraphView })));
@@ -1607,6 +1607,7 @@ export default function App() {
         : `${settings.readingViewWidth ?? DEFAULT_SETTINGS.readingViewWidth}px`,
     );
     root.style.setProperty("--editor-line-height", `${settings.lineHeight}`);
+    root.style.setProperty("--note-paragraph-ratio", String(settings.paragraphSpacing ?? DEFAULT_SETTINGS.paragraphSpacing));
     document.body.style.zoom = `${(settings.zoomLevel ?? DEFAULT_SETTINGS.zoomLevel) / 100}`;
 
     if (theme === "custom") {
@@ -1744,7 +1745,7 @@ export default function App() {
     (window as any).__oo_sync_theme_variables_to_body?.();
     // The dock is portaled to body. Share only the explicit studio preference
     // with it, leaving the rest of the selected palette untouched.
-    const userAccent = settings.accentColor !== DEFAULT_SETTINGS.accentColor ? settings.accentColor : "";
+    const userAccent = resolveStudioAccent(settings.accentColor, isDark);
     document.body.style.setProperty("--studio-user-accent", userAccent);
     document.body.toggleAttribute("data-studio-accent", Boolean(userAccent));
 

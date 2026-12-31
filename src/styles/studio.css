@@ -2053,7 +2053,7 @@ body:not([data-writing-focus="quiet"]):has(> .studio-dock) .editor-column:is(:no
   --note-h1: 2.824em;
   --note-h2: 1.471em;
   --note-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
-  --studio-paragraph-gap: calc(var(--note-size) * 0.9412);
+  --studio-paragraph-gap: calc(var(--note-size) * var(--note-paragraph-ratio, 0.94));
 }
 .studio-app [data-studio-note="edit"] { --note-size: var(--editor-pane-font-size, 17px); }
 @container (max-width: 580px) {

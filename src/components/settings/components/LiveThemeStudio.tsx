@@ -1,5 +1,5 @@
 import React, { useRef, useCallback } from "react";
-import { THEME_PRESETS } from "../../../styles/themePresets";
+import { AppearanceControls } from "./AppearanceControls";
 import type { AppSettings } from "../SettingsPage";
 import { PreferenceCard, SliderControl, CustomToggle, SegmentedControl } from "./PreferenceCard";
 
@@ -53,11 +53,7 @@ function compressImageToDataUrl(file: File): Promise<string> {
 }
 
 export function LiveThemeStudio({ settings, onUpdateSetting }: LiveThemeStudioProps) {
-  const activePreset = THEME_PRESETS.find((p) => p.id === settings.theme) || THEME_PRESETS[0];
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const currentBg = settings.theme === "custom" ? settings.customBgPrimary : activePreset.bg;
-  const currentText = settings.theme === "custom" ? settings.customTextPrimary : activePreset.text;
 
   const handleWallpaperSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -79,152 +75,7 @@ export function LiveThemeStudio({ settings, onUpdateSetting }: LiveThemeStudioPr
 
   return (
     <div className="flex flex-col gap-8">
-      {/* Header */}
-      <div className="border-b border-[var(--border-subtle)] pb-4">
-        <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-          Appearance & Theme
-        </h2>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
-          Tailor the color palette, zoom scale, ribbon layout, and workspace interface styling.
-        </p>
-      </div>
-
-      {/* Interactive Workspace Miniature Preview */}
-      <div className="rounded-2xl border border-[var(--border-medium)] bg-[var(--bg-secondary)] p-6 shadow-xs">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Workspace Preview Stage
-          </span>
-          <span className="rounded-md bg-[var(--bg-tertiary)] px-2.5 py-1 text-xs font-mono font-semibold text-[var(--text-secondary)] border border-[var(--border-subtle)]">
-            Preset: {activePreset.label}
-          </span>
-        </div>
-
-        {/* Workspace Mockup Card */}
-        <div
-          className="relative flex h-48 w-full overflow-hidden rounded-xl border border-black/10 transition-all duration-150"
-          style={{ backgroundColor: currentBg, color: currentText }}
-        >
-          {/* Mock Ribbon */}
-          {settings.showRibbon && (
-            <div
-              className="flex w-10 flex-col items-center gap-3 border-r py-3 transition-colors"
-              style={{
-                borderColor: `${currentText}15`,
-                backgroundColor: `${currentText}08`,
-              }}
-            >
-              <div
-                className="h-4 w-4 rounded"
-                style={{ backgroundColor: currentText }}
-              />
-              <div
-                className="h-4 w-4 rounded opacity-40"
-                style={{ backgroundColor: currentText }}
-              />
-            </div>
-          )}
-
-          {/* Mock File Explorer */}
-          <div
-            className="w-44 border-r p-3 text-xs transition-colors"
-            style={{
-              borderColor: `${currentText}15`,
-              backgroundColor: activePreset.accent ? currentBg : `${currentText}04`,
-            }}
-          >
-            <div className="mb-2 font-bold opacity-60 uppercase text-[9px] tracking-wider">Vault Notes</div>
-            <div
-              className="mb-1.5 rounded px-2 py-1 font-semibold"
-              style={activePreset.accent
-                ? {
-                    backgroundColor: "var(--studio-selection, color-mix(in srgb, var(--studio-user-accent) 10%, transparent))",
-                    color: "var(--studio-user-accent, var(--accent-primary))",
-                  }
-                : { backgroundColor: `${currentText}15`, color: currentText }}
-            >
-              Quantum Physics.md
-            </div>
-            <div className="mb-1 px-2 py-1 opacity-70">
-              Project Roadmap.md
-            </div>
-            <div className="px-2 py-1 opacity-70">
-              AI Architecture.md
-            </div>
-          </div>
-
-          {/* Mock Main Workspace Editor */}
-          <div className="flex flex-1 flex-col">
-            {/* Tab Bar */}
-            <div
-              className="flex items-center border-b px-3 pt-2 text-xs font-medium"
-              style={{ borderColor: `${currentText}15` }}
-            >
-              <div
-                className="flex items-center rounded-t-md border-t-2 px-3 py-1.5 font-bold"
-                style={{
-                  borderTopColor: currentText,
-                  backgroundColor: currentBg,
-                  color: currentText,
-                }}
-              >
-                Quantum Physics.md
-              </div>
-            </div>
-
-            {/* Note Content */}
-            <div className="flex-1 p-5 text-xs">
-              <h3 className="mb-2 text-sm font-bold" style={{ color: currentText }}>
-                Quantum Physics & Knowledge Networks
-              </h3>
-              <p className="leading-relaxed opacity-80 text-[11px]">
-                Local-first systems retain maximum privacy while enabling instant neural mapping...
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Theme Presets Grid */}
-      <div>
-        <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-          Color Presets
-        </h3>
-        <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 108px), 1fr))" }}>
-          {THEME_PRESETS.map((preset) => {
-            const isSelected = settings.theme === preset.id;
-            const dotBg = preset.id === "custom" ? settings.customBgPrimary : preset.bg;
-            const dotText = preset.id === "custom" ? settings.customTextPrimary : preset.text;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => onUpdateSetting("theme", preset.id)}
-                className={`relative flex items-center justify-between gap-1 rounded-xl border px-2 py-3 text-left transition-all duration-150 ${
-                  isSelected
-                    ? "border-[var(--text-primary)] bg-[var(--bg-elevated)] font-bold shadow-xs"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-secondary)] hover:border-[var(--border-medium)] hover:bg-[var(--bg-elevated)]"
-                }`}
-              >
-                <span className="text-xs text-[var(--text-primary)]">{preset.label}</span>
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className="h-3.5 w-3.5 rounded-full border border-[var(--border-medium)] shadow-xs"
-                    style={{ backgroundColor: dotBg }}
-                    title="Background Color"
-                  />
-                  <span
-                    className="h-3.5 w-3.5 rounded-full border border-[var(--border-medium)] shadow-xs"
-                    style={{ backgroundColor: preset.accent ?? dotText }}
-                    title="Text / Accent Color"
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <AppearanceControls settings={settings} onUpdateSetting={onUpdateSetting} />
 
       {/* Custom Theme Colors Panel */}
       {settings.theme === "custom" && (
