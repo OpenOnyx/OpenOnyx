@@ -339,8 +339,15 @@ function createHeadingFoldWrapper(heading: HTMLElement, elements: HTMLElement[])
   wrapper.dataset.headingFoldCollapsed = "false";
   wrapper.style.display = "block";
   heading.after(wrapper);
+  // The first idle pass may run after a click. Moving a section can blur
+  // its checkbox even when the preview HTML itself has not changed.
+  const focused = document.activeElement;
   for (const el of elements) {
     wrapper.appendChild(el);
+  }
+  if (focused instanceof HTMLInputElement && focused.matches(".task-checkbox") &&
+      wrapper.contains(focused) && document.activeElement === document.body) {
+    focused.focus({ preventScroll: true });
   }
   return wrapper;
 }

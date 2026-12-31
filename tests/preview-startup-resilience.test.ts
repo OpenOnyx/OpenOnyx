@@ -58,6 +58,8 @@ it("updates task state without replacing the focused checkbox or surrounding not
   document.body.append(host);
   const root = createRoot(host);
   const toggle = vi.fn();
+  const idle: Array<() => void> = [];
+  vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
   const render = (content: string) => act(async () => root.render(React.createElement(MarkdownPreview, {
     documentId: "tasks.md", content, onLinkClick: vi.fn(), onCheckboxToggle: toggle,
   })));
@@ -69,6 +71,12 @@ it("updates task state without replacing the focused checkbox or surrounding not
     expect(second.checked).toBe(true);
     act(() => { first.focus(); first.click(); });
     expect(toggle).toHaveBeenCalledWith(0, true);
+    // Force the click to precede initial fold setup on every run.
+    expect(host.querySelector(".heading-fold-content")).toBeNull();
+    vi.unstubAllGlobals();
+    act(() => idle.forEach(run => run()));
+    expect(host.querySelector(".heading-fold-content")?.contains(first)).toBe(true);
+    expect(document.activeElement).toBe(first);
     await render("# Tasks\n\n- [x] First\n- [ ] Second");
     await vi.waitFor(async () => {
       await act(async () => {});
@@ -79,6 +87,7 @@ it("updates task state without replacing the focused checkbox or surrounding not
     expect(host.querySelector("h1")).toBe(heading);
     expect(host.querySelectorAll(".heading-fold-content")).toHaveLength(1);
   } finally {
+    vi.unstubAllGlobals();
     await act(async () => root.unmount());
     host.remove();
   }
