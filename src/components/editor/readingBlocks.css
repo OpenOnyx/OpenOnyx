@@ -83,28 +83,16 @@
   white-space: normal;
 }
 
-/* Wide tables can borrow space from the note margins. Use the actual pane,
-   including the pinned-panel balance, and keep both split views independent. */
-@supports (width: 1cqi) {
-  /* CodeMirror's default paint containment clips expanded cells at the text edge. */
-  .studio-app [data-studio-note="edit"] .cm-content:has(> .cm-line > .cm-live-table-wrapper th:nth-child(6)) {
-    contain: layout style;
-  }
-  .studio-app .leaf-editor-host .editor-container:not(:has(> .resizer)) [data-studio-note]
-    :is(.reading-block, .cm-live-table-wrapper):has(th:nth-child(6)) {
-    --table-gutter: max(4.5cqi, var(--studio-gutter, 0px) + 1.25rem);
-    --table-space: max(0px, 100cqi - 100% - 2 * var(--table-gutter));
-    --table-extra: min(26em, var(--table-space));
-    --space-left: clamp(0px, (var(--table-space) + var(--note-balance, 0px)) / 2, var(--table-space));
-    --space-right: calc(var(--table-space) - var(--space-left));
-    --table-left: clamp(var(--table-extra) - var(--space-right), var(--table-extra) / 2, var(--space-left));
-    width: calc(100% + var(--table-extra));
-    max-width: none;
-    margin-left: calc(-1 * var(--table-left)) !important;
-  }
+/* Fit spacing to the note column, even on a wide screen. Any remaining
+   overflow scrolls inside the table without moving the note or its controls. */
+.studio-app .reading-block-scroll:has(> table),
+.studio-app .cm-live-table-wrapper {
+  container-type: inline-size;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table:has(th:nth-child(6)) :is(th, td) {
-  padding-inline: clamp(.5em, 2.5cqi - .8em, 1em) !important;
+  padding-inline: clamp(.4em, 3cqi - 1em, 1em) !important;
 }
 .studio-app .cm-live-table-wrapper .cm-live-table-controls {
   position: sticky;

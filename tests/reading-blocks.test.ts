@@ -32,25 +32,36 @@ it("copies table cells in order and opens an embed using the existing link route
   expect(opener.dataset.heading).toBe("Tides");
 });
 
-it("keeps table words intact in Read and Edit even when the note allows arbitrary breaks", () => {
+it("keeps wide tables inside the note column and words intact in Read and Edit", () => {
   const style = document.createElement("style");
   style.textContent = readFileSync("src/components/editor/readingBlocks.css", "utf8");
   const root = document.createElement("div");
   root.className = "studio-app";
   root.style.cssText = "overflow-wrap:anywhere;word-break:break-word";
-  const table = "<table><thead><tr><th>Stable</th></tr></thead><tbody><tr><td>Yes</td></tr></tbody></table>";
-  root.innerHTML = '<div class="markdown-preview">' + table + '</div><div class="cm-live-table-wrapper">' + table + '</div>';
+  const headers = ["Algorithm", "Type", "Average", "Worst", "Space", "Stable", "In-Place", "Notes"];
+  const table = '<table><thead><tr>' + headers.map(label => '<th>' + label + '</th>').join("") +
+    '</tr></thead><tbody><tr><td>Yes</td></tr></tbody></table>';
+  root.innerHTML = '<div class="leaf-editor-host"><div class="editor-container">' +
+    '<div data-studio-note="read"><div class="markdown-preview">' + table + '</div></div>' +
+    '<div data-studio-note="edit"><div class="cm-live-table-wrapper">' + table + '</div></div></div></div>';
   document.head.append(style);
   document.body.append(root);
   try {
     enhanceReadingBlocks(root.querySelector<HTMLElement>(".markdown-preview")!);
     const cells = root.querySelectorAll("th, td");
-    expect(cells).toHaveLength(4);
+    expect(cells).toHaveLength(2 * (headers.length + 1));
     for (const cell of cells) {
       expect(getComputedStyle(cell).wordBreak).toBe("normal");
       expect(getComputedStyle(cell).overflowWrap).toBe("break-word");
     }
-    expect(getComputedStyle(root.querySelector(".reading-block-scroll")!).overflowX).toBe("auto");
+    for (const frame of [".reading-block", ".cm-live-table-wrapper"]) {
+      const layout = getComputedStyle(root.querySelector(frame)!);
+      expect(layout.maxWidth).toBe("100%");
+      expect(layout.marginLeft).not.toContain("calc(");
+    }
+    for (const scroller of [".reading-block-scroll", ".cm-live-table-wrapper"]) {
+      expect(getComputedStyle(root.querySelector(scroller)!).overflowX).toBe("auto");
+    }
   } finally {
     root.remove();
     style.remove();
