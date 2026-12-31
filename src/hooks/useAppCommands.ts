@@ -5,6 +5,7 @@ import { getNoteName } from "../utils/helpers";
 
 interface AppCommandsOptions {
   toggleFocusMode?: () => void;
+  openQuickCapture: () => void;
   handleNewNote: () => void;
   handleOpenVault: () => void;
   handleSave: () => void;
@@ -35,6 +36,7 @@ interface AppCommandsOptions {
 
 export function useAppCommands({
   toggleFocusMode,
+  openQuickCapture,
   handleNewNote,
   handleOpenVault,
   handleSave,
@@ -69,6 +71,12 @@ export function useAppCommands({
         label: "New Note",
         shortcut: "Ctrl+N",
         action: handleNewNote,
+        category: "File",
+      },
+      {
+        id: "quick-capture",
+        label: "Quick capture",
+        action: openQuickCapture,
         category: "File",
       },
       openFilesCommand,
@@ -267,6 +275,7 @@ export function useAppCommands({
     ];
   }, [
     toggleFocusMode,
+    openQuickCapture,
     handleNewNote,
     handleOpenVault,
     handleSave,

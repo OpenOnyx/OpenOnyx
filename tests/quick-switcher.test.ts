@@ -280,3 +280,51 @@ it("opens a content match at its actual source line, including a new split", asy
   expect(matches()[1]).toBe(45);
   expect(await api.readFile("Plan.md")).toBe(text);
 });
+it("captures from the palette into the unsaved editor once, then reopens from More tools without changing tabs", async () => {
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+  const { EditorView } = await import("@codemirror/view");
+  const { undo } = await import("@codemirror/commands");
+  await getAPI().writeFile("Plan.md", "# Plan");
+  await mount();
+  await press("O", { ctrlKey: true, shiftKey: true });
+  type(switcher()!, "Plan");
+  await press("Enter", {}, switcher()!);
+  const editor = EditorView.findFromDOM(find(".cm-editor")!)!;
+  act(() => {
+    editor.focus();
+    editor.dispatch({ changes: { from: 6, insert: " local" }, selection: { anchor: 2, head: 5 } });
+  });
+  await press("p", { ctrlKey: true });
+  const input = find(palette + " input")!;
+  type(input, "quick capture");
+  await press("Enter", {}, input);
+  const capture = () => find('dialog[aria-label="Quick capture"]');
+  const body = capture()!.querySelector("textarea")!;
+  expect(document.activeElement).toBe(body);
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(body, "A second thought");
+    body.dispatchEvent(new Event("input", { bubbles: true }));
+    capture()!.querySelectorAll<HTMLButtonElement>('[role="group"] button')[1].click();
+  });
+  expect(capture()!.querySelector("select")?.value).toBe("Plan.md");
+  await press("Enter", { ctrlKey: true, isComposing: true }, body);
+  expect(capture()).toBeTruthy();
+  await act(async () => {
+    for (let i = 0; i < 2; i++) body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+  });
+  expect(capture()?.textContent).toBeUndefined();
+  expect(editor.state.doc.toString()).toBe("# Plan local\n\nA second thought\n");
+  expect(editor.state.selection.main).toMatchObject({ anchor: 2, head: 5 });
+  expect(editor.hasFocus).toBe(true);
+  act(() => { undo(editor); });
+  expect(editor.state.doc.toString()).toBe("# Plan local");
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="More tools"]')!.click());
+  const tool = document.querySelector<HTMLButtonElement>('.studio-tool-action[title="Quick capture"]')!;
+  await act(async () => tool.click());
+  expect(capture()).toBeTruthy();
+  await press("Escape", {}, capture()!.querySelector("textarea")!);
+  expect(editor.hasFocus).toBe(true);
+  expect(editor.state.selection.main).toMatchObject({ anchor: 2, head: 5 });
+  expect(find('[role="tab"][data-tooltip="Plan.md"]')?.getAttribute("aria-selected")).toBe("true");
+});

@@ -1,3 +1,4 @@
+import { dailyNoteDetails } from "../utils/dailyNote";
 import { cancelNoteJobs } from "../utils/background-queue";
 import { useCallback } from "react";
 import type { DraftStatus } from "../context/DraftStatus";
@@ -323,32 +324,17 @@ export function useFileOperations({
     });
   };
 
-  const formatDailyNoteDate = (format: string) => {
-    const date = new Date();
-    const yyyy = String(date.getFullYear());
-    const mm = String(date.getMonth() + 1).padStart(2, "0");
-    const dd = String(date.getDate()).padStart(2, "0");
-    return (format || "YYYY-MM-DD")
-      .replace(/YYYY/g, yyyy)
-      .replace(/MM/g, mm)
-      .replace(/DD/g, dd);
-  };
-
   const handleCreateDailyNote = async () => {
     if (settings.coreDailyNotes === false) {
       showToast("Daily notes plugin is disabled.", "info");
       return;
     }
 
-    const baseName = formatDailyNoteDate(settings.dailyNoteDateFormat);
-    const folder = settings.dailyNoteLocation.trim().replace(/^\/+|\/+$/g, "");
-    const filePath = `${folder ? `${folder}/` : ""}${baseName.endsWith(".md") ? baseName : `${baseName}.md`}`;
-
-    let content = `# ${baseName}\n\n`;
-    const templatePath = settings.dailyNoteTemplate.trim();
+    const { path: filePath, templatePath, initial } = dailyNoteDetails(settings);
+    let content = initial;
     if (templatePath) {
       try {
-        content = (await api.readFile(templatePath.endsWith(".md") ? templatePath : `${templatePath}.md`)) || content;
+        content = (await api.readFile(templatePath)) || content;
       } catch {
         showToast("Daily note template was not found. Created a blank daily note.", "info");
       }

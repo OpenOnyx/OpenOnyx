@@ -1,9 +1,31 @@
+import type { EditorView } from "@codemirror/view";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { NoteSnapshot } from "../utils/boundedTextCache";
+
+interface CapturePane {
+  path: string;
+  focused: boolean;
+  editing: boolean;
+  view(): EditorView | null;
+  busy(): boolean;
+  refreshReader(content: string): void;
+}
 
 // Only the tab dot and save indicator need to render on the first keystroke.
 // The immutable snapshot doubles as a version for in-flight writes.
 export class DraftStatus {
+  // Resolve the actual mounted writer at submission time. Inactive tabs can
+  // still own dirty drafts, but their cached editors must never be edited.
+  private panes = new Map<string, CapturePane>();
+
+  mountPane(id: string, pane: CapturePane) {
+    this.panes.set(id, pane);
+    return () => { if (this.panes.get(id) === pane) this.panes.delete(id); };
+  }
+
+  focusedPane() { return Array.from(this.panes.values()).find(pane => pane.focused); }
+  panesAt(path: string) { return Array.from(this.panes.values()).filter(pane => pane.path === path); }
+
   private drafts = new Map<string, NoteSnapshot>();
   private readers = new Map<string, (snapshot: NoteSnapshot) => void>();
   private frame: number | null = null;

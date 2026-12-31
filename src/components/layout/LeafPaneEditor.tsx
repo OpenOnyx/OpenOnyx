@@ -1447,6 +1447,23 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   const hasCachedContent = prefetchedContent !== undefined || contentCacheRef.current.has(activeTab.path);
   const waitingForContent = activeTab.path !== "__new_tab__" && !hasCachedContent && (contentPath !== activeTab.path || isLoading);
   
+  React.useLayoutEffect(() => {
+    const { id, path } = activeTab;
+    const editing = viewMode !== "preview";
+    return drafts.mountPane(id, {
+      path, focused: isFocused, editing,
+      view: () => editing && editorViewPathRef.current === path && editorViewRef.current?.dom.isConnected
+        ? editorViewRef.current : null,
+      busy: () => !fileExists || isLoading || contentPath !== path ||
+        (!editing && (useCRDT || pendingSaveRef.current?.path === path)),
+      refreshReader: next => {
+        if (!editing && activeTabPathRef.current === path && !drafts.get(id) && pendingSaveRef.current?.path !== path) {
+          handleContentChange(next, false, path);
+        }
+      },
+    });
+  }, [activeTab.id, activeTab.path, drafts, viewMode, isFocused, fileExists, isLoading, contentPath, useCRDT, handleContentChange]);
+
   if (isCollabSpace && currentUser && activeTab.path !== "__new_tab__") {
     const hasSelf = activeEditors.some(u => u.id === currentUserId);
     if (!hasSelf) {

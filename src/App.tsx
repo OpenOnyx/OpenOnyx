@@ -55,6 +55,7 @@ const CanvasView = React.lazy(() => import("./components/canvas/CanvasView").the
 const SearchModal = React.lazy(() => import("./components/modals/SearchModal").then((m) => ({ default: m.SearchModal })));
 const MovePicker = React.lazy(() => import("./components/modals/MovePicker").then(m => ({ default: m.MovePicker })));
 const BookmarkModal = React.lazy(() => import("./components/modals/BookmarkModal").then((m) => ({ default: m.BookmarkModal })));
+const QuickCapture = React.lazy(() => import("./components/modals/QuickCapture").then(m => ({ default: m.QuickCapture })));
 const CommandPalette = React.lazy(() => import("./components/modals/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const VaultManager = React.lazy(() => import("./components/settings/VaultManager").then((m) => ({ default: m.VaultManager })));
 const SettingsPage = React.lazy(() => import("./components/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
@@ -469,6 +470,7 @@ export default function App() {
   const setVaultPath = useCallback((path: string | null) => {
     const next = { path, generation: activeSelection.current.generation + 1, nativeGeneration: nativeGeneration(api) };
     setAskContext(null);
+    setShowQuickCapture(false);
     setStarredNotes([]);
     setClosedPaths([]);
     setRecentFiles([]);
@@ -515,6 +517,7 @@ export default function App() {
   const [searchInitialQuery, setSearchInitialQuery] = useState("");
   const [searchInitialMode, setSearchInitialMode] = useState<"search" | "switcher">("switcher");
   const [quickSwitcherRequest, setQuickSwitcherRequest] = useState(0);
+  const [showQuickCapture, setShowQuickCapture] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>(() => {
     const saved = readStudioPreference<unknown>("tools-section", null);
@@ -4514,7 +4517,9 @@ export default function App() {
     setRightSidebarTab("properties");
   }, [showRightSidebar, rightSidebarTab]);
 
+  const openQuickCapture = useCallback(() => setShowQuickCapture(true), []);
   const commands = useAppCommands({
+    openQuickCapture,
     toggleFocusMode: canFocus ? toggleFocusMode : undefined,
     handleNewNote,
     handleOpenVault,
@@ -4905,6 +4910,13 @@ export default function App() {
         },
       })),
       {
+        id: "quick-capture",
+        label: "Quick capture",
+        icon: "pencil",
+        category: "Workspace",
+        run: openQuickCapture,
+      },
+      {
         id: "focus",
         label: focusMode ? "Exit focus mode" : "Focus mode",
         icon: "focus",
@@ -4944,7 +4956,7 @@ export default function App() {
         run: () => runPluginTool(command, ooAppRef.current?.workspace.activeEditor),
       })),
     ],
-    [rightPluginViews, pluginCommands, focusMode, toggleFocusMode],
+    [rightPluginViews, pluginCommands, focusMode, toggleFocusMode, openQuickCapture],
   );
 
   // Sync active file path to plugin API
@@ -6185,6 +6197,29 @@ export default function App() {
         />
       )}
     </div>
+
+      {showQuickCapture && vaultPath && (
+        <React.Suspense fallback={null}>
+          <QuickCapture
+            api={api} tree={fileTree} settings={settings} drafts={drafts}
+            tabs={() => tabsRef.current} ownsVault={() => ownsSelection(selection)}
+            onClose={() => setShowQuickCapture(false)}
+            onSaved={({ path, content, templateMissing }) => {
+              if (content !== undefined) {
+                rememberTabContent(path, content);
+                if (collaborationEngine.activeSpaceId) {
+                  void collaborationEngine.persistNoteEdit(path, content).then(() => {
+                    if (ownsSelection(selection)) syncEngine.triggerPush();
+                  }).catch(() => {
+                    if (ownsSelection(selection)) showToast("Captured locally. Could not sync the note.", "error");
+                  });
+                }
+              }
+              showToast(templateMissing ? "Captured without the missing daily note template." : "Captured in " + path, "success");
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {showCommandPalette && (
         <React.Suspense fallback={null}>

@@ -12,7 +12,7 @@ import { tablePaletteCommands } from "../editor/tableTools";
 import "./CommandPalette.css";
 
 const icons = new Map<string, LucideIcon>([
-  ["new-note", FilePlus2], ["open-vault", FolderOpen], ["open-files", FolderOpen],
+  ["quick-capture", PencilLine], ["new-note", FilePlus2], ["open-vault", FolderOpen], ["open-files", FolderOpen],
   ["save", Save], ["quick-switcher", ArrowUpDown], ["search-file", FileSearch],
   ["search-vault", Search], ["graph", Waypoints], ["graph-ai", Waypoints],
   ["focus-mode", Focus], ["sidebar", PanelLeft], ["backlinks", Link2], ["outline", ListTree],
