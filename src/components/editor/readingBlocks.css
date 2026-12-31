@@ -76,6 +76,39 @@
   border-bottom: 1px solid var(--border-subtle) !important;
   padding: .72em 1em !important;
   line-height: 1.48;
+  /* Keep whole words in the table's intrinsic column widths. Long links and
+     inline code retain their own emergency wrapping rules. */
+  word-break: normal;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* Wide tables can borrow space from the note margins. Use the actual pane,
+   including the pinned-panel balance, and keep both split views independent. */
+@supports (width: 1cqi) {
+  /* CodeMirror's default paint containment clips expanded cells at the text edge. */
+  .studio-app [data-studio-note="edit"] .cm-content:has(> .cm-line > .cm-live-table-wrapper th:nth-child(6)) {
+    contain: layout style;
+  }
+  .studio-app .leaf-editor-host .editor-container:not(:has(> .resizer)) [data-studio-note]
+    :is(.reading-block, .cm-live-table-wrapper):has(th:nth-child(6)) {
+    --table-gutter: max(4.5cqi, var(--studio-gutter, 0px) + 1.25rem);
+    --table-space: max(0px, 100cqi - 100% - 2 * var(--table-gutter));
+    --table-extra: min(26em, var(--table-space));
+    --space-left: clamp(0px, (var(--table-space) + var(--note-balance, 0px)) / 2, var(--table-space));
+    --space-right: calc(var(--table-space) - var(--space-left));
+    --table-left: clamp(var(--table-extra) - var(--space-right), var(--table-extra) / 2, var(--space-left));
+    width: calc(100% + var(--table-extra));
+    max-width: none;
+    margin-left: calc(-1 * var(--table-left)) !important;
+  }
+}
+.studio-app :is(.reading-block, .cm-live-table-wrapper) table:has(th:nth-child(6)) :is(th, td) {
+  padding-inline: clamp(.5em, 2.5cqi - .8em, 1em) !important;
+}
+.studio-app .cm-live-table-wrapper .cm-live-table-controls {
+  position: sticky;
+  left: 0;
 }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table :is(td,th):not([align]) { text-align: left; }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table th { color: var(--text-primary); font-weight: 600; }
