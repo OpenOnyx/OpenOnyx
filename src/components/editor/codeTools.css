@@ -1,4 +1,5 @@
-.studio-app .note-code-tools {
+.studio-app .note-code-tools,
+.code-expanded-header {
   display: flex;
   align-items: center;
   gap: 3px;
@@ -10,7 +11,8 @@
   user-select: none;
   white-space: nowrap;
 }
-.studio-app .note-code-tools button {
+.studio-app .note-code-tools button,
+dialog.code-workspace button {
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -19,29 +21,187 @@
   color: inherit;
   border: 0;
   background: transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   min-height: 28px;
   padding: 4px 7px;
   cursor: pointer;
 }
-.studio-app .note-code-tools button:hover { background: var(--bg-hover); color: var(--text-primary); }
-.studio-app .note-code-tools button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
-.studio-app .note-code-tools .note-code-fold { margin-right: auto; min-width: 0; }
-.note-code-fold svg { flex-shrink: 0; }
-.note-code-fold::after { content: attr(data-language); overflow: hidden; text-overflow: ellipsis; }
+.studio-app .note-code-tools button:hover:enabled,
+dialog.code-workspace button:is(:hover, [data-active="true"]) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.studio-app .note-code-tools button:focus-visible,
+dialog.code-workspace :is(button, pre):focus-visible {
+  outline: 2px solid var(--accent-primary) !important;
+  outline-offset: -2px;
+}
+.studio-app .note-code-tools .note-code-language {
+  margin-right: auto;
+  min-width: 0;
+  padding-inline: 5px;
+}
+.note-code-language::before {
+  content: attr(data-language);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-app .note-code-tools .note-code-language:disabled { cursor: default; }
+.note-code-language:disabled svg { display: none; }
+.note-code-tools svg { flex: none; }
 .note-code-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.note-code-copy::after { content: attr(aria-label); }
-.studio-app .note-code-tools :is([aria-pressed="true"], [aria-label="Copied"]) { color: var(--note-accent, var(--accent-primary)); }
+.note-code-copy:not([aria-label="Copy code"])::after { content: attr(aria-label); }
+.studio-app .note-code-tools :is([aria-pressed="true"], [aria-label="Copied"]),
+.code-expanded-header button[aria-pressed="true"],
+.code-picker [aria-selected="true"] svg {
+  color: var(--note-accent, var(--accent-primary));
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-code-tools :is(.note-code-language svg, button:not(.note-code-language, .note-code-fold)) {
+    transition: opacity 100ms ease;
+  }
+  .note-code-tools:not(:hover, :focus-within, [data-hover], :has(.note-code-copy:not([aria-label="Copy code"])))
+    :is(.note-code-language svg, button:not(.note-code-language, .note-code-fold)) {
+    opacity: 0;
+  }
+  .reading-block:hover .note-code-tools button,
+  .reading-block:hover .note-code-tools .note-code-language svg {
+    opacity: 1 !important;
+  }
+}
 .studio-app .cm-live-codeblock-first:has(.note-code-tools) {
   padding: 0 !important;
   overflow: hidden;
+  border-radius: 12px 12px 0 0 !important;
 }
-.studio-app .cm-live-codeblock-first:has([aria-expanded="false"]) { border-radius: 6px !important; }
+.studio-app .cm-live-codeblock-first:has(.note-code-fold[aria-expanded="false"]) { border-radius: 12px !important; }
 .cm-live-codeblock-first:has(.note-code-tools) .cm-foldPlaceholder { display: none; }
-.studio-app .reading-block pre code :is(.tok-keyword, .tok-tagName, .tok-typeName) { color: var(--editor-heading-marker); }
-.studio-app .reading-block pre code :is(.tok-number, .tok-string, .tok-bool, .tok-literal) { color: var(--editor-code); }
-.studio-app .reading-block pre code .tok-comment { color: var(--editor-muted-token); }
-.studio-app .reading-block pre code :is(.tok-propertyName, .tok-attributeName, .tok-definition) { color: var(--editor-link); }
-@container (max-width: 420px) {
-  .note-code-copy[aria-label="Copy code"]::after { display: none; }
+.studio-app .cm-live-codeblock-last { border-radius: 0 0 12px 12px !important; }
+.studio-app .cm-live-codeblock-first + :is(.cm-code-pan, .cm-code-wrap) { padding-top: 10px !important; }
+.studio-app .cm-code-pan {
+  white-space: pre !important;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.studio-app .cm-code-wrap,
+.code-expanded pre[data-wrap="true"] {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+}
+
+.studio-app .markdown-preview pre code.note-code-numbered,
+.code-expanded code.note-code-numbered { display: block; padding-left: 5ch !important; }
+.studio-app .cm-live-codeblock-line[data-code-line] {
+  position: relative;
+  padding-left: calc(5ch + var(--space-4, 16px)) !important;
+}
+.note-code-numbered [data-code-line] { position: relative; }
+.cm-live-codeblock-line[data-code-line]::before,
+.note-code-numbered [data-code-line]::before {
+  position: absolute;
+  content: attr(data-code-line);
+  display: inline-block;
+  text-align: right;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: .9em;
+  pointer-events: none;
+  user-select: none;
+}
+.cm-live-codeblock-line[data-code-line]::before { left: 0; width: 5ch; }
+.note-code-numbered [data-code-line]::before { right: 2ch; }
+.studio-app :is(.reading-block, .code-expanded) pre code :is(.tok-keyword, .tok-operator, .tok-punctuation) {
+  color: var(--editor-heading-marker);
+}
+.studio-app :is(.reading-block, .code-expanded) pre code :is(.tok-number, .tok-string, .tok-bool, .tok-literal) {
+  color: var(--editor-code);
+}
+.studio-app :is(.reading-block, .code-expanded) pre code .tok-comment { color: var(--editor-muted-token); }
+
+dialog.code-workspace {
+  color: var(--text-primary);
+  background: var(--bg-elevated, var(--bg-secondary));
+  border: 1px solid var(--border-medium);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  padding: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  font: 500 13px/1.45 var(--font-interface, system-ui);
+}
+.code-workspace[open] { display: flex; flex-direction: column; }
+.code-workspace::backdrop { background: rgb(0 0 0 / .44); }
+dialog.code-picker {
+  margin: 0;
+  width: min(256px, 100vw - 16px);
+  height: min(332px, 100dvh - 16px);
+  max-height: calc(100dvh - 16px);
+}
+dialog.code-picker:has(.code-picker-notice) { height: auto; }
+.code-picker::backdrop { background: transparent; }
+.code-picker label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.code-picker label:focus-within { border-color: var(--accent-primary); }
+.code-picker label input {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+  font: inherit;
+}
+.code-picker [role="listbox"] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 6px;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+}
+dialog.code-picker button[role="option"] {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 32px;
+  padding-inline: 10px;
+}
+.code-picker p, .code-picker-notice { margin: 0; padding: 14px; color: var(--text-secondary); }
+.code-picker-notice button { margin-top: 8px; }
+
+dialog.code-expanded {
+  width: min(1200px, 100vw - 40px);
+  height: min(920px, 100dvh - 40px);
+  margin: auto;
+}
+.code-expanded-header { padding: 10px 12px; font-size: 13px; }
+.code-expanded-header strong {
+  margin-right: auto;
+  padding-left: 6px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.code-expanded pre {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: clamp(14px, 2vw, 26px);
+  background: var(--bg-secondary);
+  font: 400 14px/1.7 var(--font-mono);
+  white-space: pre;
+}
+.code-expanded code { font: inherit; }
+@media (max-width: 480px) {
+  dialog.code-expanded { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+  .code-expanded-header { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-app .note-code-tools * { transition: none !important; }
 }

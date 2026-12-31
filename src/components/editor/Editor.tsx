@@ -80,7 +80,10 @@ import {
 import { markdown } from "@codemirror/lang-markdown";
 import { closeBrackets } from "@codemirror/autocomplete";
 import { search, highlightSelectionMatches } from "@codemirror/search";
-import { codeLanguage, CodeToolsWidget, isCodeFolded } from "./codeTools";
+import { codeHover, CodeToolsWidget, isCodeFolded } from "./codeTools";
+import { codeLanguage } from "./codeLanguages";
+import { codeDisplays } from "./codeFence";
+import { CodeWorkspace } from "./CodeWorkspace";
 import { codeFolding, foldedRanges, syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { Tab, ViewMode } from "../../types";
@@ -2729,6 +2732,7 @@ function markdownLivePreviewPlugin() {
           update.viewportChanged ||
           commentsChanged ||
           foldedRanges(update.state) !== foldedRanges(update.startState) ||
+          update.state.field(codeDisplays, false) !== update.startState.field(codeDisplays, false) ||
           update.transactions.some((tr) =>
             tr.effects.some((e) => e.is(refreshLivePreviewAfterDrag)),
           )
@@ -2764,6 +2768,9 @@ function markdownLivePreviewPlugin() {
           const endLineNum = doc.lineAt(to).number;
 
           let inCodeBlock = false;
+          let opening: ReturnType<typeof doc.line> | undefined;
+          const display = (line: ReturnType<typeof doc.line>) =>
+            state.field(codeDisplays, false)?.get(line.from) ?? { numbers: false, wrap: view.lineWrapping };
           const initialPos = doc.line(startLineNum).from;
           try {
             const treeNode = syntaxTree(state).resolve(initialPos, 1);
@@ -2771,6 +2778,7 @@ function markdownLivePreviewPlugin() {
             while (curr) {
               if (curr.name === "FencedCode" || curr.name === "CodeBlock") {
                 inCodeBlock = curr.name === "CodeBlock" || curr.from < initialPos;
+                if (curr.name === "FencedCode") opening = doc.lineAt(curr.from);
                 break;
               }
               curr = curr.parent;
@@ -2789,10 +2797,11 @@ function markdownLivePreviewPlugin() {
             const match = headingRegex.exec(line.text);
             const isActive = activeLinesSet.has(i);
 
-            if (isFence) {
-              const mark = syntaxTree(state).resolve(line.from + line.text.search(/\S/), 1);
+            const mark = isFence ? syntaxTree(state).resolve(line.from + line.text.search(/\S/), 1) : null;
+            if (mark && (!inCodeBlock || mark.name === "CodeMark")) {
               const fence = mark.name === "CodeMark" ? mark.parent : null;
               if (fence?.name === "FencedCode") inCodeBlock = fence.firstChild?.from !== mark.from;
+              opening = inCodeBlock ? undefined : line;
               const folded = !inCodeBlock && isCodeFolded(view, line.to);
               const hasTools = !inCodeBlock && fence?.lastChild?.name === "CodeMark" && fence.lastChild.from > line.to;
               decorations.push(
@@ -2804,7 +2813,7 @@ function markdownLivePreviewPlugin() {
               );
               if (hasTools && (!isActive || folded)) {
                 replaceMarkdownSyntax(decorations, line.from, line.to,
-                  new CodeToolsWidget(line.text.replace(codeFenceRegex, "").trim().split(/\s+/, 1)[0], folded));
+                  new CodeToolsWidget(line.text.replace(codeFenceRegex, "").trim().split(/\s+/, 1)[0], folded, display(line)));
               } else if (!isActive) {
                 hideMarkdownSyntax(decorations, line.from, line.to);
               }
@@ -2813,9 +2822,13 @@ function markdownLivePreviewPlugin() {
             }
 
             if (inCodeBlock) {
+              const mode = opening && display(opening);
+              const attributes: Record<string, string> = { class: "cm-live-codeblock-line" };
+              if (mode) attributes.class += mode.wrap ? " cm-code-wrap" : " cm-code-pan";
+              if (mode?.numbers && opening) attributes["data-code-line"] = String(i - opening.number);
               decorations.push(
                 Decoration.line({
-                  attributes: { class: "cm-live-codeblock-line" },
+                  attributes,
                 }).range(line.from),
               );
               continue;
@@ -5921,6 +5934,8 @@ export const Editor = React.memo(function Editor({
         imageWidgetPlugin(handleOpenImageLightbox),
         editorKeymapCompartmentRef.current.of(getEditorKeymapExtensions(settings)),
         markdown({ codeLanguages: codeLanguage }),
+        codeDisplays,
+        codeHover,
         codeFolding(),
         editorSettingsCompartmentRef.current.of(getEditorSettingsExtensions(settings)),
         syntaxHighlighting(markdownHighlightStyle),
@@ -8549,6 +8564,11 @@ export const Editor = React.memo(function Editor({
         )}
       </div>
 
+      {!isSpecialTab && activePath && (
+        <CodeWorkspace key={"code-" + activePath} host={containerRef} editor={viewRef} content={contentRef}
+          path={activePath} generation={vaultGeneration} readOnly={readOnly}
+          onChange={next => onContentChange(next, true, activePath)} />
+      )}
       {!isSpecialTab && activePath && (
         <TableWorkspace key={activePath} host={containerRef} editor={viewRef} content={contentRef}
           path={activePath} generation={vaultGeneration} readOnly={readOnly}

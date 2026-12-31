@@ -44,10 +44,22 @@ export function enhanceReadingBlocks(root: HTMLElement) {
     content.className = "reading-block-scroll";
     if (code) {
       const info = Array.from(code.classList).find(c => c.startsWith("language-"))?.slice(9) ?? "";
-      highlightSnippet(code, info);
-      tools = codeTools(info, () => code.textContent ?? "", false, () => {
-        content.hidden = !content.hidden;
-      }, () => frame.classList.toggle("reading-wrap"));
+      const plain = !code.childElementCount;
+      const workspace = !!root.closest(".editor-preview-scroller");
+      if (plain) highlightSnippet(code, info);
+      tools = codeTools(info, () => code.textContent ?? "", {
+        collapsed: false, wrap: false, numbers: false,
+        toggle: () => { content.hidden = !content.hidden; },
+        change: ({ wrap, numbers }) => {
+          frame.classList.toggle("reading-wrap", wrap);
+          if (plain && code.classList.contains("note-code-numbered") !== numbers) {
+            highlightSnippet(code, info, numbers);
+          }
+        },
+        chooseLanguage: plain && workspace,
+        expandable: workspace,
+        numberable: plain,
+      });
     } else {
       tools = document.createElement("div");
       tools.className = "reading-block-tools";
