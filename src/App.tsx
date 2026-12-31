@@ -4978,7 +4978,8 @@ export default function App() {
   const isFTUXZeroState = Boolean(vaultPath) && ftuxState.notesCount === 0;
 
   const hasAuxPane = showGraph || showCanvas;
-  const centerNote = paneTree.type === "leaf" && !hasAuxPane && settings.readableLineLength !== false;
+  const centerNote = paneTree.type === "leaf" && !hasAuxPane &&
+    (activeTab?.path === "__new_tab__" || settings.readableLineLength !== false);
   useLayoutEffect(() => {
     if (!centerNote || !editorColumnRef.current) return;
     return observeWritingColumn(editorColumnRef.current, [leftSidebarShellRef.current, rightSidebarShellRef.current]);

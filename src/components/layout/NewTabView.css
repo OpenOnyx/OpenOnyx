@@ -10,8 +10,13 @@
   color: var(--text-primary);
 }
 .onyx-new-tab-view section {
-  width: min(578px, 100% - 48px);
-  margin: clamp(42px, (100cqh - 507px) * .425, 270px) auto 0;
+  /* Keep the search field aligned with the window until a pinned panel reaches it. */
+  --nt-inset: 24px;
+  --nt-width: min(578px, 100% - 2 * var(--nt-inset));
+  --nt-spare: calc(100% - var(--nt-width));
+  width: var(--nt-width);
+  margin-top: clamp(42px, (100cqh - 507px) * .425, 270px);
+  margin-left: clamp(var(--nt-inset), (var(--nt-spare) + var(--note-balance, 0px)) / 2, var(--nt-spare) - var(--nt-inset));
   padding-bottom: 124px;
 }
 .onyx-new-tab-view :is(button, h1, .nt-field, .nt-header, .nt-filter, .nt-keys) {
@@ -135,7 +140,7 @@
   .onyx-new-tab-view .nt-row { min-height: 44px; }
 }
 @container (max-width: 510px) {
-  .onyx-new-tab-view section { width: calc(100% - 28px); }
+  .onyx-new-tab-view section { --nt-inset: 14px; }
   .onyx-new-tab-view h1 { font-size: 23px; gap: 7px; }
   .onyx-new-tab-view .nt-row { gap: 7px; padding: 0 6px; }
   .onyx-new-tab-view :is(.nt-keys, kbd) { display: none; }

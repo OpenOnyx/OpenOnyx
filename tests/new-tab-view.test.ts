@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -98,4 +99,10 @@ it("starts a blank note with the advertised shortcut, never the search string", 
     field().dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true, ctrlKey: true }));
   });
   expect(props.onNewNote).toHaveBeenCalledExactlyOnceWith(undefined);
+});
+
+it("uses the measured panel balance to center New Tab within its safe margins", () => {
+  const css = readFileSync("src/components/layout/NewTabView.css", "utf8");
+  expect(css).toContain("--nt-spare: calc(100% - var(--nt-width))");
+  expect(css).toContain("margin-left: clamp(var(--nt-inset), (var(--nt-spare) + var(--note-balance, 0px)) / 2, var(--nt-spare) - var(--nt-inset))");
 });
