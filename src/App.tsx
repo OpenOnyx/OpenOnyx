@@ -460,11 +460,14 @@ export default function App() {
   const fileTree = tree ?? EMPTY_TREE;
   const [askContext, setAskContext] = useState<{ text: string; path: string } | null>(null);
   const activeSelection = useRef(selection);
+  const [closedPaths, setClosedPaths] = useState<string[]>([]);
+  const reopening = useRef<VaultSelection | null>(null);
   const invalidateLibraryPreview = useRef<((path: string, refresh?: boolean) => void) | null>(null);
   const setVaultPath = useCallback((path: string | null) => {
     const next = { path, generation: activeSelection.current.generation + 1, nativeGeneration: nativeGeneration(api) };
     setAskContext(null);
     setStarredNotes([]);
+    setClosedPaths([]);
     setRecentFiles([]);
     setSearchInitialQuery("");
     activeSelection.current = next;
@@ -713,7 +716,7 @@ export default function App() {
   const pluginManagerRef = useRef<PluginManager | null>(null);
   const [pluginRuntimeReady, setPluginRuntimeReady] = useState(false);
   const ooAppRef = useRef<OOApp | null>(null);
-  const openFileRef = useRef<(path: string, mode?: ViewMode) => Promise<void>>(async () => {});
+  const openFileRef = useRef<(path: string, mode?: ViewMode, existingOnly?: boolean) => Promise<void>>(async () => {});
   const openGraphAsTabRef = useRef<(mode?: GraphMode) => void>(() => {});
   const pluginFileOpenQueueRef = useRef<Promise<void>>(Promise.resolve());
   const renameRedirectsRef = useRef<Map<string, string>>(new Map());
@@ -2545,6 +2548,10 @@ export default function App() {
         if (nextTab) {
           handleTabSelect(nextTab.id);
         }
+      } else if (ctrl && shift && !e.altKey && e.key.toLowerCase() === "t") {
+        if (e.defaultPrevented || e.isComposing || document.querySelector(".motion-dialog-backdrop, [aria-modal=true]")) return;
+        e.preventDefault();
+        if (!e.repeat) void reopenClosedTab();
       } else if (ctrl && e.key === "w") {
         e.preventDefault();
         if (activeTabId) closeTab(activeTabId);
@@ -2593,7 +2600,7 @@ export default function App() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener('oo:open-database', handleOpenDatabase as EventListener);
     };
-  }, [activeTabId, tabs, paneTree, settings.coreCommandPalette, settings.coreQuickSwitcher, settings.coreCanvas, canFocus, toggleFocusMode]);
+  }, [activeTabId, tabs, paneTree, selection, closedPaths, settings.coreCommandPalette, settings.coreQuickSwitcher, settings.coreCanvas, canFocus, toggleFocusMode]);
 
 
   const refreshTreeFor = useCallback(async (owner: VaultSelection) => {
@@ -3011,7 +3018,7 @@ export default function App() {
   }, []);
 
   // ── File Operations ─────────────────────────────────
-  const openFile = async (filePath: string, mode?: ViewMode) => {
+  const openFile = async (filePath: string, mode?: ViewMode, existingOnly = false) => {
     // Bind the open to the render that supplied the Library handler. A
     // repeated path (even the same vault root) can belong to a new selection.
     // Once an IPC was skipped, a later confirmation cannot revive this open.
@@ -3085,7 +3092,7 @@ export default function App() {
         fileExists: name => api.fileExists(name),
         createFile: async (name, text) => { if (current()) await api.createFile(name, text); },
         readFile: async name => current() ? api.readFile(name) : "",
-      }, path, Boolean(existing), fallback);
+      }, path, existingOnly || Boolean(existing), fallback);
       if (!current()) return null;
       if (result.created) {
         if (collaborationEngine.activeSpaceId) {
@@ -3957,21 +3964,78 @@ export default function App() {
     }
   };
 
+  // History is scoped to one vault selection. Split panes that still hold
+  // the same file are already reachable through the open-tab list.
+  const reopenPath = closedPaths.find(path => !tabs.some(tab => tab.path === path));
+  const reopenClosedTab = async () => {
+    if (!reopenPath || !ownsSelection(selection) || reopening.current === selection) return;
+    reopening.current = selection;
+    try {
+      const path = resolveRenamedPath(reopenPath);
+      const exists = await api.fileExists(path);
+      if (!ownsSelection(selection)) return;
+      if (!exists) {
+        showToast("That file is no longer available.");
+      } else if (!tabsRef.current.some(tab => tab.path === path)) {
+        // A deletion between the existence check and the read must never
+        // turn undo-close into an implicit note creation.
+        await openFileRef.current(path, undefined, true);
+      }
+      if (ownsSelection(selection)) setClosedPaths(prev => prev.filter(path => path !== reopenPath));
+    } catch {
+      if (ownsSelection(selection)) showToast("Could not reopen this file.", "error");
+    } finally {
+      if (reopening.current === selection) reopening.current = null;
+    }
+  };
+
+  const removeTabs = (ids: Set<string>, keepId?: string) => {
+    if (!ownsSelection(selection) || !ids.size) return;
+    const current = tabsRef.current;
+    const remaining = current.filter(tab => !ids.has(tab.id));
+    if (current.length === remaining.length) return;
+    const paths = current.filter(tab => ids.has(tab.id) && !tab.path.startsWith("__")
+      && !remaining.some(other => other.path === tab.path)).map(tab => tab.path);
+    if (paths.length) setClosedPaths(prev => [...new Set([...paths.reverse(), ...prev])].slice(0, 20));
+    tabsRef.current = remaining;
+    setTabs(remaining);
+    if (activeTabIdRef.current && ids.has(activeTabIdRef.current)) {
+      const next = remaining.find(tab => tab.id === keepId) ?? remaining[remaining.length - 1];
+      if (!next) {
+        handleOpenNewTab();
+        return;
+      }
+      setActiveTabId(next.id);
+      setCurrentContent("");
+      setBacklinks([]);
+    }
+  };
+
+  const closeTabs = (ids: string[], keepId?: string) => {
+    // A draft may have appeared since the menu opened. One state change
+    // lets the pane reconciler remove the entire batch without stale writes.
+    const requested = new Set(ids);
+    const clean = tabsRef.current.filter(tab => requested.has(tab.id) && tab.id !== keepId
+      && !tab.isModified && !drafts.get(tab.id));
+    removeTabs(new Set(clean.map(tab => tab.id)), keepId);
+  };
+
   const closeTab = async (tabId: string) => {
-    const tab = tabs.find((t) => t.id === tabId);
+    if (!ownsSelection(selection)) return;
+    const tab = tabsRef.current.find((t) => t.id === tabId);
     if (!tab) return;
 
     // Auto-save before closing
     if (
       (tab.isModified || drafts.get(tab.id)) &&
-      tab.id === activeTabId &&
+      tab.id === activeTabIdRef.current &&
       isHostEditableMarkdownPath(tab.path) &&
       currentContentPathRef.current === tab.path
     ) {
       await api.writeFile(tab.path, currentContentRef.current);
     } else if (
       (tab.isModified || drafts.get(tab.id)) &&
-      tab.id === activeTabId &&
+      tab.id === activeTabIdRef.current &&
       isHostEditableMarkdownPath(tab.path) &&
       currentContentPathRef.current !== tab.path
     ) {
@@ -3981,31 +4045,7 @@ export default function App() {
       });
     }
 
-    const newTabs = tabs.filter((t) => t.id !== tabId);
-    setTabs(newTabs);
-
-    if (activeTabId === tabId) {
-      if (newTabs.length > 0) {
-        const lastTab = newTabs[newTabs.length - 1];
-        setActiveTabId(lastTab.id);
-        if (
-          lastTab.path === "__new_tab__" ||
-          isCanvasFile(lastTab.path) || 
-          lastTab.path === GRAPH_TAB_PATH || 
-          lastTab.path === SPACES_TAB_PATH || 
-          lastTab.path.startsWith('__plugin__.')
-        ) {
-          setCurrentContent("");
-          setBacklinks([]);
-        } else {
-          setCurrentContent("");
-          setBacklinks([]);
-        }
-      } else {
-        // Automatically open a new tab if everything is closed
-        handleOpenNewTab();
-      }
-    }
+    removeTabs(new Set([tabId]));
   };
 
   const selectRelativeTab = useCallback(
@@ -5639,6 +5679,8 @@ export default function App() {
               activeTabId={activeTabId}
               onTabSelect={handleTabSelect}
               onTabClose={closeTab}
+              onCloseTabs={closeTabs}
+              onReopenTab={reopenPath ? reopenClosedTab : undefined}
               onNewTab={handleOpenNewTab}
               onTabReorder={handleTabReorder}
               activeUsers={activeUsers}

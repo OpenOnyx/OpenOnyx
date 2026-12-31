@@ -7,7 +7,7 @@
  *   Right: window controls (minimize, maximize, close)
  */
 
-import { useDraftModified } from "../../context/DraftStatus";
+import { DraftContext, useDraftModified } from "../../context/DraftStatus";
 import React, { useRef, useEffect, useState, useCallback } from "react";
 import { Tab, Theme, ViewMode } from "../../types";
 import { getTabLabels, type TabLabel } from "../../utils/tab-labels";
@@ -35,6 +35,9 @@ import {
   MoreHorizontal,
   BookOpen,
   PenLine,
+  Pin,
+  PinOff,
+  RotateCcw,
 } from "lucide-react";
 
 // Custom Backlinks (incoming arrow) SVG
@@ -181,7 +184,6 @@ const titlebarGroupedActiveTabClass =
   "opacity-100";
 const titlebarTabInnerClass =
   "tab-inner flex h-full w-full items-center gap-1.5 overflow-hidden rounded-[8px] px-2";
-const titlebarTabDotClass = "shrink-0 text-[8px] text-[var(--text-muted)]";
 const titlebarTabTitleClass =
   "studio-tab-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left";
 const titlebarTabCloseClass =
@@ -202,6 +204,7 @@ interface TitlebarTabItemProps {
   label: TabLabel;
   tabGroup: LocalGroup | null;
   isLastInGroup: boolean;
+  pinned: boolean;
   isActive: boolean;
   isDropLeft: boolean;
   isDropRight: boolean;
@@ -221,6 +224,7 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
   label,
   tabGroup,
   isLastInGroup,
+  pinned,
   isActive,
   isDropLeft,
   isDropRight,
@@ -284,6 +288,13 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
           if (event.target !== event.currentTarget) return;
           if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(tab.id); }
           if (event.key === "Delete") onClose(tab.id);
+          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+            event.preventDefault();
+            const rect = event.currentTarget.getBoundingClientRect();
+            event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", {
+              clientX: rect.left, clientY: rect.bottom, bubbles: true, cancelable: true,
+            }));
+          }
           if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
             const tabs = Array.from(event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') || []);
             const index = tabs.indexOf(event.currentTarget);
@@ -292,6 +303,7 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
           }
         }}
         data-tab-id={tab.id}
+        aria-description={[pinned && "Pinned", (tab.isModified || draftModified) && "Unsaved changes"].filter(Boolean).join(", ") || undefined}
         aria-label={label.path === tab.name ? tab.name : `${isActive ? label.active : label.short} — ${label.path}`}
         data-tooltip={label.path}
         className={cx(
@@ -319,17 +331,15 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
         onDragLeave={onDragLeave}
         onDragEnd={onDragEnd}
         onDrop={(event) => onDrop(event, tab.id)}
-        onContextMenu={(event) => onContextMenu(event, tab)}
+        onContextMenu={event => { hidePreview(); onContextMenu(event, tab); }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={hidePreview}
       >
         <div className={titlebarTabInnerClass}>
-          {(tab.isModified || draftModified) && (
-            <span className={titlebarTabDotClass}>{"\u25CF"}</span>
-          )}
-          {tab.path !== "__new_tab__" && (
-            <span className="studio-tab-icon" aria-hidden="true">
-              <TabIcon tab={tab} day={label.day} />
+          {(pinned || tab.path !== "__new_tab__") && (
+            <span className={cx("studio-tab-icon", pinned && "is-pinned")} aria-hidden="true">
+              {pinned ? <Pin size={14} /> : <TabIcon tab={tab} day={label.day} />}
+              {(tab.isModified || draftModified) && <span className="studio-tab-unsaved" />}
             </span>
           )}
           <span className={titlebarTabTitleClass}>{isActive ? label.active : label.short}</span>
@@ -346,6 +356,7 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
         </div>
       </div>
       <TabPreviewCard
+        tabId={tab.id}
         tabName={tab.name}
         tabPath={tab.path}
         targetRect={previewRect}
@@ -439,6 +450,8 @@ interface TitleBarProps {
   activeTabId?: string | null;
   onTabSelect?: (id: string) => void;
   onTabClose?: (id: string) => void;
+  onCloseTabs?: (ids: string[], keepId?: string) => void;
+  onReopenTab?: () => void;
   onNewTab?: (groupId?: string) => void;
   onTabReorder?: (draggedId: string, targetId: string, insertBefore: boolean) => void;
   children?: React.ReactNode;
@@ -520,6 +533,8 @@ function TitleBarComponent({
   activeTabId,
   onTabSelect,
   onTabClose,
+  onCloseTabs,
+  onReopenTab,
   onNewTab,
   onTabReorder,
   activeRightTab,
@@ -592,10 +607,19 @@ function TitleBarComponent({
     group: LocalGroup;
   } | null>(null);
 
+  const drafts = React.useContext(DraftContext);
+  const [pinned, setPinned] = useState(() => new Set<string>());
+  useEffect(() => {
+    if (pinned.size) {
+      const remaining = new Set(tabs.filter(tab => pinned.has(tab.id)).map(tab => tab.id));
+      if (remaining.size !== pinned.size) setPinned(remaining);
+    }
+  }, [tabs, pinned]);
   const labels = React.useMemo(() => getTabLabels(tabs), [tabs]);
   const sortedTabs = React.useMemo(() => {
-    return groupAndSortTabs(tabs, groups);
-  }, [tabs, groups]);
+    // The group renderer keeps pins inside their original group.
+    return groupAndSortTabs(tabs, groups).sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)));
+  }, [tabs, groups, pinned]);
 
   const renderItems = React.useMemo(() => {
     const items: Array<
@@ -641,6 +665,12 @@ function TitleBarComponent({
     
     return items;
   }, [sortedTabs, groups, collapsedGroupIds]);
+
+  const canCloseInBatch = (tab: Tab) => !pinned.has(tab.id) && !tab.isModified && !drafts.get(tab.id);
+  const visible = tabContextMenu ? renderItems.flatMap(item => item.type === "tab" ? [item.tab] : []) : [];
+  const menuIndex = visible.findIndex(tab => tab.id === tabContextMenu?.tab.id);
+  const others = visible.filter((tab, i) => i !== menuIndex && canCloseInBatch(tab));
+  const toRight = visible.slice(menuIndex + 1).filter(canCloseInBatch);
 
   const activeLeftPluginView = leftPluginViews.find((view) => view.viewType === activeLeftViewType);
   const activeRightPluginView = rightPluginViews.find((view) => view.viewType === activeRightTab);
@@ -726,7 +756,7 @@ function TitleBarComponent({
 
   const handleTabContextMenu = React.useCallback((e: React.MouseEvent, tab: Tab) => {
     e.preventDefault();
-    const position = clampMenuPosition(e.clientX, e.clientY, 220, 180);
+    const position = clampMenuPosition(e.clientX, e.clientY, 254, 286);
     setTabContextMenu({
       x: position.x,
       y: position.y,
@@ -907,6 +937,7 @@ function TitleBarComponent({
                   label={labels.get(tab.id)!}
                   tabGroup={tabGroup}
                   isLastInGroup={isLastInGroup}
+                  pinned={pinned.has(tab.id)}
                   isActive={isActive}
                   isDropLeft={dragOverTabId === tab.id && dragDirection === "left"}
                   isDropRight={dragOverTabId === tab.id && dragDirection === "right"}
@@ -939,7 +970,8 @@ function TitleBarComponent({
         )}
       </div>
       <OpenTabs
-        tabs={tabs}
+        tabs={sortedTabs}
+        pinned={pinned}
         labels={labels}
         activeId={displayedActiveTabId}
         onSelect={tab => {
@@ -1047,7 +1079,7 @@ function TitleBarComponent({
         </div>
       </div>
 
-      {tabContextMenu && (
+      {tabContextMenu && menuIndex >= 0 && (
         <div
           className={contextMenuBackdropClass}
           onClick={() => setTabContextMenu(null)}
@@ -1057,10 +1089,66 @@ function TitleBarComponent({
           }}
         >
           <div
-            className={contextMenuClass}
+            className={cx(contextMenuClass, "studio-tab-menu")}
+            role="group"
+            aria-label="Tab actions"
             style={{ left: tabContextMenu.x, top: tabContextMenu.y }}
+            onKeyDown={event => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setTabContextMenu(null);
+                tabScrollRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[menuIndex]?.focus();
+              }
+            }}
+            onBlur={event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setTabContextMenu(null);
+            }}
             onClick={(e) => e.stopPropagation()}
           >
+            <button
+              autoFocus
+              className={contextMenuItemClass}
+              onClick={() => {
+                const next = new Set(pinned);
+                if (!next.delete(tabContextMenu.tab.id)) next.add(tabContextMenu.tab.id);
+                setPinned(next);
+                setTabContextMenu(null);
+              }}
+            >
+              {pinned.has(tabContextMenu.tab.id) ? <><PinOff size={15} /> Unpin tab</> : <><Pin size={15} /> Pin tab</>}
+            </button>
+            <button className={contextMenuItemClass} onClick={() => {
+              handleTabClose(tabContextMenu.tab.id);
+              setTabContextMenu(null);
+            }}>
+              <X size={15} /> Close tab
+            </button>
+            {onCloseTabs && [
+              { label: "Close others", targets: others },
+              { label: "Close to the right", targets: toRight },
+            ].map(({ label, targets }) => (
+              <button
+                key={label}
+                className={contextMenuItemClass}
+                disabled={!targets.length}
+                title="Keeps pinned tabs and unsaved notes open"
+                onClick={() => {
+                  onCloseTabs(targets.map(tab => tab.id), tabContextMenu.tab.id);
+                  setTabContextMenu(null);
+                }}
+              >
+                <span className="w-[15px]" />{label}
+              </button>
+            ))}
+            <button className={contextMenuItemClass} disabled={!onReopenTab} onClick={() => {
+              setTabContextMenu(null);
+              onReopenTab?.();
+            }}>
+              <RotateCcw size={15} /> Reopen closed tab
+              <kbd>{isMac ? "⌘⇧T" : "Ctrl+Shift+T"}</kbd>
+            </button>
+            <div className={groupEditorDividerClass} />
             {tabContextMenu.tab.groupId ? (
               <>
                 <button
@@ -1226,10 +1314,9 @@ function TitleBarComponent({
             <button
               className={groupEditorItemClass}
               onClick={() => {
-                const tabsToClose = sortedTabs.filter(t => t.groupId === groupPopup.group.id);
-                tabsToClose.forEach(t => {
-                  onTabClose?.(t.id);
-                });
+                const tabsToClose = sortedTabs.filter(t => t.groupId === groupPopup.group.id && canCloseInBatch(t));
+                if (onCloseTabs) onCloseTabs(tabsToClose.map(t => t.id));
+                else tabsToClose.forEach(t => onTabClose?.(t.id));
                 setGroupPopup(null);
               }}
             >

@@ -26,17 +26,19 @@ function mount() {
   document.body.append(host);
   root = createRoot(host);
   const onTabSelect = vi.fn();
+  const onCloseTabs = vi.fn();
+  const onReopenTab = vi.fn();
   const onToggleGroupCollapse = vi.fn();
   act(() => root.render(React.createElement(TitleBar, {
     theme: "onyx", tabs, activeTabId: "fri", groups: [group], collapsedGroupIds: new Set([group.id]),
-    onTabSelect, onToggleGroupCollapse,
+    onTabSelect, onToggleGroupCollapse, onCloseTabs, onReopenTab,
   })));
   const button = host.querySelector<HTMLButtonElement>('[aria-label="Find an open tab, 4 open"]')!;
   function open() {
     act(() => button.click());
     return document.querySelector<HTMLInputElement>('[role="combobox"]')!;
   }
-  return { button, open, onTabSelect, onToggleGroupCollapse };
+  return { button, open, onTabSelect, onToggleGroupCollapse, onCloseTabs, onReopenTab };
 }
 
 afterEach(() => {
@@ -145,4 +147,65 @@ it("reveals and focuses the current result without reopening it or stealing focu
   resize();
   expect(rail.scrollLeft).toBe(0);
   expect(document.activeElement).toBe(button);
+});
+
+it("keeps the optional vertical list open across selection and editor clicks until dismissed", () => {
+  const { open, button, onTabSelect } = mount();
+  const input = open();
+  const pin = host.querySelector<HTMLButtonElement>('[aria-label="Keep tab list open"]')!;
+  act(() => pin.click());
+  expect(pin.getAttribute("aria-pressed")).toBe("true");
+  search(input, "Logbook");
+  expect(options().map(option => option.querySelector("span > span")?.textContent)).toEqual(
+    expect.arrayContaining(["Studio / Logbook", "Fieldwork / Logbook"]),
+  );
+  search(input, "2026-09-17");
+  press(input, "Enter");
+  expect(onTabSelect.mock.calls).toEqual([["thu"]]);
+  expect(options()).toHaveLength(4);
+  act(() => { document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Close tab list"]')!.click());
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(button);
+});
+
+it("moves a pin to the front and preserves pinned, hidden and unsaved tabs during batch actions", () => {
+  const { onCloseTabs, onReopenTab } = mount();
+  const tab = (id: string) => host.querySelector<HTMLElement>('[data-tab-id="' + id + '"]')!;
+  const menu = (id: string) => {
+    act(() => { tab(id).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+  };
+  const item = (text: string) => [...host.querySelectorAll<HTMLButtonElement>(".studio-tab-menu button")]
+    .find(button => button.textContent?.trim().startsWith(text))!;
+  expect(tab("field").querySelector(".studio-tab-icon .studio-tab-unsaved")).toBeTruthy();
+  expect(tab("field").getAttribute("aria-description")).toContain("Unsaved");
+  menu("thu");
+  act(() => item("Pin tab").click());
+  expect(host.querySelector('[role="tab"]')).toBe(tab("thu"));
+  menu("fri");
+  expect(item("Close others").disabled).toBe(true);
+  expect(item("Close to the right").disabled).toBe(true);
+  act(() => item("Reopen closed tab").click());
+  expect(onReopenTab).toHaveBeenCalledOnce();
+  menu("thu");
+  act(() => item("Close to the right").click());
+  expect(onCloseTabs.mock.calls).toEqual([[["fri"], "thu"]]);
+  menu("thu");
+  act(() => item("Unpin tab").click());
+  menu("field");
+  act(() => item("Close others").click());
+  expect(onCloseTabs.mock.calls[1]).toEqual([["fri", "thu"], "field"]);
+});
+
+it("offers tab actions through Shift+F10 and returns keyboard focus on Escape", () => {
+  mount();
+  const active = host.querySelector<HTMLElement>('[data-tab-id="fri"]')!;
+  act(() => {
+    active.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+  });
+  expect(document.activeElement?.textContent).toContain("Pin tab");
+  act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(document.activeElement).toBe(active);
+  expect(host.querySelector(".studio-tab-menu")).toBeNull();
 });

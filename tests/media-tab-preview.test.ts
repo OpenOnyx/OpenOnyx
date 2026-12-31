@@ -2,7 +2,9 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { compactTabPreviewSource, tabPreviewImageSrc } from "../src/components/layout/TabPreviewCard";
+import { DraftContext, DraftStatus } from "../src/context/DraftStatus";
+import { NoteSnapshot } from "../src/utils/boundedTextCache";
+import { TabPreviewCard, compactTabPreviewSource, tabPreviewImageSrc } from "../src/components/layout/TabPreviewCard";
 import { MarkdownPreview, extractInlinePreviewImages } from "../src/components/editor/MarkdownPreview";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,4 +46,28 @@ describe("media-heavy tab previews", () => {
       host.remove();
     }
   });
+});
+
+it("previews the current unsaved note snapshot for the hovered tab only", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const drafts = new DraftStatus();
+  const snapshot = new NoteSnapshot("# Local draft\nAn unsaved sentence.");
+  const serialize = vi.spyOn(snapshot, "toString");
+  drafts.edit("one", snapshot);
+  const render = (visible: boolean) => root.render(
+    React.createElement(DraftContext.Provider, { value: drafts },
+      React.createElement(TabPreviewCard, {
+        tabId: "one", tabPath: "Example.md", tabName: "Example", visible, targetRect: new DOMRect(),
+      })),
+  );
+  try {
+    act(() => render(false));
+    expect(serialize).not.toHaveBeenCalled();
+    act(() => render(true));
+    expect(serialize).toHaveBeenCalledOnce();
+    expect(document.querySelector(".tab-preview-card")?.textContent).toContain("An unsaved sentence.");
+  } finally {
+    act(() => root.unmount());
+  }
 });

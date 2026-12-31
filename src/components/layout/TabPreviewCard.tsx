@@ -11,6 +11,7 @@
  */
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import ReactDOM from "react-dom";
+import { DraftContext } from "../../context/DraftStatus";
 import { marked } from "marked";
 import { getAPI } from "../../utils/api";
 import { parseMarkdownCallouts } from "../../utils/calloutParser";
@@ -26,6 +27,7 @@ const MAX_CANVAS_PREVIEW_SOURCE = 128_000;
 
 /* ── Types ─────────────────────────────────────────── */
 interface TabPreviewCardProps {
+  tabId: string;
   tabName: string;
   tabPath: string;
   targetRect: DOMRect | null;
@@ -307,6 +309,7 @@ function canvasToPreviewHTML(raw: string): string {
 
 export const TabPreviewCard = React.memo(function TabPreviewCard({
   tabName,
+  tabId,
   tabPath,
   targetRect,
   visible,
@@ -315,7 +318,8 @@ export const TabPreviewCard = React.memo(function TabPreviewCard({
   const [loading, setLoading] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Fetch file content on hover
+  const drafts = React.useContext(DraftContext);
+  // Read one snapshot when the hover opens, without subscribing each tab to every edit.
   useEffect(() => {
     if (!visible || !tabPath) {
       setContent("");
@@ -323,6 +327,12 @@ export const TabPreviewCard = React.memo(function TabPreviewCard({
     }
     if (!/\.(?:md|markdown|canvas)$/i.test(tabPath)) {
       setContent("");
+      setLoading(false);
+      return;
+    }
+    const draft = drafts.get(tabId);
+    if (draft) {
+      setContent(draft.toString());
       setLoading(false);
       return;
     }
@@ -345,7 +355,7 @@ export const TabPreviewCard = React.memo(function TabPreviewCard({
     return () => {
       cancelled = true;
     };
-  }, [visible, tabPath]);
+  }, [visible, tabPath, tabId, drafts]);
 
   // Render markdown or canvas to HTML
   const previewHTML = useMemo(() => {

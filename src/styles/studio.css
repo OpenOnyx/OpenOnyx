@@ -1376,9 +1376,9 @@ html.tauri-desktop .graph-mode-switch {
 .studio-app .studio-tab-slot.is-daily { flex-basis: 134px; min-width: 119px; }
 .studio-app .studio-tab-slot.is-active {
   z-index: 5;
-  flex-basis: 224px;
-  min-width: min(208px, 100cqi);
-  max-width: min(240px, 100cqi);
+  flex-basis: 264px;
+  min-width: min(232px, 100cqi);
+  max-width: min(264px, 100cqi);
 }
 .studio-app .studio-tab-slot.is-active.is-daily {
   flex-basis: 180px;
@@ -1491,7 +1491,18 @@ html.tauri-desktop .graph-mode-switch {
   /* Ellipsis clips vertically too. Leave room for descenders and accents. */
   line-height: 22px;
 }
-.studio-app .studio-tab-icon { display: inline-flex; flex: none; color: var(--text-muted); }
+.studio-app .studio-tab-icon { position: relative; display: inline-flex; flex: none; color: var(--text-muted); }
+.studio-app .studio-tab-icon.is-pinned { color: var(--tab-accent); }
+.studio-app .studio-tab-unsaved {
+  position: absolute;
+  right: -2px;
+  top: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tab-accent);
+  box-shadow: 0 0 0 1px var(--bg-primary);
+}
 .studio-app .titlebar-tab.active .studio-tab-icon { color: var(--tab-accent); }
 .studio-app .titlebar-tab.active .studio-tab-title { font-weight: 500; }
 @media (hover: hover) and (pointer: fine) {

@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { getAPI } from "../src/utils/api";
 import { pickDocumentFiles } from "../src/utils/documentImport";
 import { DEFAULT_SETTINGS } from "../src/types/settings";
 
@@ -218,4 +219,36 @@ it.each(["quick switcher", "keyboard shortcuts"])("finds the Shortcuts Registry 
   const registry = Array.from(host.querySelectorAll("main")).find(main => main.querySelector("kbd"));
   expect(registry?.textContent).toContain("Open Quick Switcher");
   expect(registry?.previousElementSibling?.textContent).toContain("Shortcuts Registry");
+});
+
+it("reopens a closed file once and never recreates a deleted note from tab history", async () => {
+  const api = getAPI();
+  await api.writeFile("Plan.md", "# Plan");
+  await mount();
+  await press("O", { ctrlKey: true, shiftKey: true });
+  type(switcher()!, "Plan");
+  await press("Enter", {}, switcher()!);
+  const plan = () => find('[role="tab"][data-tooltip="Plan.md"]');
+  expect(plan()).toBeTruthy();
+  for (let index = 0; index < 2; index++) {
+    await act(async () => find('.titlebar button[aria-label="New tab"]')!.click());
+  }
+  expect(host.querySelectorAll('.titlebar [role="tab"]')).toHaveLength(3);
+  act(() => { plan()!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+  const closeRight = [...host.querySelectorAll<HTMLButtonElement>(".studio-tab-menu button")]
+    .find(button => button.textContent?.includes("Close to the right"))!;
+  await act(async () => closeRight.click());
+  expect(host.querySelectorAll('.titlebar [role="tab"]')).toHaveLength(1);
+  expect(plan()?.getAttribute("aria-selected")).toBe("true");
+  await press("w", { ctrlKey: true });
+  expect(plan()).toBeNull();
+  await press("T", { ctrlKey: true, shiftKey: true });
+  expect(plan()?.getAttribute("aria-selected")).toBe("true");
+  await press("T", { metaKey: true, shiftKey: true });
+  expect(host.querySelectorAll('[role="tab"][data-tooltip="Plan.md"]')).toHaveLength(1);
+  await press("w", { ctrlKey: true });
+  await api.deleteFile("Plan.md");
+  await press("T", { metaKey: true, shiftKey: true });
+  expect(plan()).toBeNull();
+  expect(await api.fileExists("Plan.md")).toBe(false);
 });
