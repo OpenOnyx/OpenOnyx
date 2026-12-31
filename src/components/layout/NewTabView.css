@@ -145,3 +145,38 @@
   .onyx-new-tab-view .nt-row { gap: 7px; padding: 0 6px; }
   .onyx-new-tab-view :is(.nt-keys, kbd) { display: none; }
 }
+.onyx-new-tab-view .nt-row small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+.onyx-new-tab-view .nt-row:has(small) { min-height: 58px; text-align: start; }
+.onyx-new-tab-view .nt-workspaces form, .onyx-new-tab-view .nt-workspace {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.onyx-new-tab-view .nt-workspaces form {
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.onyx-new-tab-view .nt-workspaces form:focus-within { border-color: var(--nt-accent); }
+.onyx-new-tab-view .nt-workspaces input { height: 34px; font-size: 14px; }
+.onyx-new-tab-view .nt-workspaces button:not(.nt-row) {
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.onyx-new-tab-view .nt-workspaces button[type=submit]:enabled { color: var(--nt-accent); }
+.onyx-new-tab-view .nt-workspaces button:disabled { opacity: .6; cursor: default; }
+.onyx-new-tab-view .nt-workspace .nt-row { min-width: 0; flex: 1; }
+@container (max-width: 380px) {
+  .onyx-new-tab-view .nt-filter { gap: 2px; height: auto; flex-wrap: wrap; }
+  .onyx-new-tab-view .nt-filter button { padding: 0 5px; gap: 4px; }
+  .onyx-new-tab-view .nt-workspace .nt-folder { display: none; }
+}

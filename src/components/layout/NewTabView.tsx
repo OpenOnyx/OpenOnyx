@@ -1,12 +1,15 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, Clock, CornerDownLeft, FileText, FolderOpen, Plus, Search, Star, X } from "lucide-react";
+import { ArrowUpDown, Clock, CornerDownLeft, FileText, FolderOpen, PanelsTopLeft, Plus, Search, Star, X } from "lucide-react";
 import { quickSwitcherCommand } from "../../keybindings/fileCommands";
+import { SavedWorkspaces, type WorkspaceActions } from "./SavedWorkspaces";
 import "./NewTabView.css";
 
 type Note = { name: string; path: string };
 
 interface NewTabViewProps {
   vaultName: string;
+  workspaces?: WorkspaceActions;
+  getResumeHeading?: (path: string) => string | undefined;
   notes: Note[];
   recentFiles: string[];
   starredNotes: string[];
@@ -25,19 +28,22 @@ function validTitle(title: string) {
 
 export function NewTabView({
   vaultName, notes, recentFiles, starredNotes, isFocused, quickSwitcherEnabled,
-  onFocusPane, onOpen, onNewNote,
+  onFocusPane, onOpen, onNewNote, workspaces, getResumeHeading,
 }: NewTabViewProps) {
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
   const listId = useId();
   const [query, setQuery] = useState("");
-  const [stars, setStars] = useState(false);
+  const [filter, setFilter] = useState("Recent");
+  const stars = filter === "Starred";
   const [cursor, setCursor] = useState(0);
   const [error, setError] = useState("");
   const term = query.trim();
+  const browsing = !!workspaces && !term && filter === "Workspaces";
   const title = term.replace(/\.md$/i, "").trim();
   const byPath = useMemo(() => new Map(notes.map(note => [note.path, note])), [notes]);
   const matches = useMemo(() => {
+    if (browsing) return [];
     if (!term) {
       const items = (stars ? starredNotes : recentFiles).flatMap(path => byPath.get(path) ?? []);
       return stars ? items : items.slice(0, 5);
@@ -47,7 +53,9 @@ export function NewTabView({
       const path = note.path.toLowerCase();
       return words.every(word => path.includes(word));
     });
-  }, [term, notes, byPath, stars, starredNotes, recentFiles]);
+  }, [term, notes, byPath, stars, starredNotes, recentFiles, browsing]);
+  const resumePath = !term && !stars ? matches[0]?.path : undefined;
+  const heading = useMemo(() => resumePath ? getResumeHeading?.(resumePath) : undefined, [getResumeHeading, resumePath]);
   const canCreate = validTitle(title) && !matches.some(note =>
     note.name.toLowerCase() === title.toLowerCase());
   // Only an explicit click or arrow selection can arm creation. A failed search
@@ -96,6 +104,7 @@ export function NewTabView({
   }
 
   function row(note: Note | undefined, index: number) {
+    const resume = !!note && index === 0 && !!resumePath;
     const folder = note?.path.split("/").slice(0, -1).join(" / ") || vaultName;
     return (
       <button key={note?.path ?? "create"} className="nt-row" type="button" role="option"
@@ -103,8 +112,8 @@ export function NewTabView({
         title={note?.path ?? "Create in " + vaultName}
         onMouseDown={event => event.preventDefault()} onClick={() => void choose(note, title)}>
         {note ? <FileText size={17} /> : <Plus size={17} />}
-        <span>{note ? note.name : "Create “" + title + "”"}</span>
-        <span className="nt-folder">{folder}</span>
+        <span>{resume && <small>Continue where you left off</small>}{note ? note.name : "Create “" + title + "”"}</span>
+        <span className="nt-folder">{resume && heading && heading !== note?.name ? heading : folder}</span>
         <CornerDownLeft size={16} />
       </button>
     );
@@ -135,7 +144,7 @@ export function NewTabView({
           ) : <Search size={19} />}
           <input ref={input} role="combobox" aria-label="Find a note or type a new title"
             placeholder="Find a note or type a new title…" autoComplete="off" spellCheck={false}
-            aria-autocomplete="list" aria-expanded="true" aria-controls={listId}
+            aria-autocomplete="list" aria-expanded={!browsing} aria-controls={browsing ? undefined : listId}
             aria-activedescendant={activeId} value={query} onChange={event => reset(event.target.value)}
             onKeyDown={navigate} />
           {query && <button type="button" aria-label="Clear search" onClick={() => {
@@ -144,10 +153,10 @@ export function NewTabView({
         </div>
         <div className="nt-filter">
           {term ? <span role="status">{matches.length} {matches.length === 1 ? "match" : "matches"}</span>
-            : [false, true].map(showStars => (
-              <button type="button" key={String(showStars)} aria-pressed={stars === showStars}
-                onClick={() => { setStars(showStars); reset(""); input.current?.focus(); }}>
-                {showStars ? <Star size={15} /> : <Clock size={15} />}{showStars ? "Starred" : "Recent"}
+            : (workspaces ? ["Recent", "Starred", "Workspaces"] : ["Recent", "Starred"]).map(label => (
+              <button type="button" key={label} aria-pressed={filter === label}
+                onClick={() => { setFilter(label); reset(""); if (label !== "Workspaces") input.current?.focus(); }}>
+                {label === "Workspaces" ? <PanelsTopLeft size={15} /> : label === "Starred" ? <Star size={15} /> : <Clock size={15} />}{label}
               </button>
             ))}
           {!!matches.length && <span className="nt-keys" aria-hidden="true">
@@ -155,12 +164,13 @@ export function NewTabView({
           </span>}
         </div>
         {error && <p role="alert">{error}</p>}
-        {!matches.length && <p role="status">{term ? "No notes match this search."
+        {browsing && <SavedWorkspaces actions={workspaces} notes={byPath} />}
+        {!browsing && !matches.length && <p role="status">{term ? "No notes match this search."
           : stars ? "Star a note to keep it here." : "No recent notes. Start with a new note above."}</p>}
-        <div id={listId} role="listbox" aria-label={term ? "Matching notes" : stars ? "Starred notes" : "Recent notes"}>
+        {!browsing && <div id={listId} role="listbox" aria-label={term ? "Matching notes" : stars ? "Starred notes" : "Recent notes"}>
           {matches.map(row)}
           {canCreate && row(undefined, matches.length)}
-        </div>
+        </div>}
       </section>
     </div>
   );

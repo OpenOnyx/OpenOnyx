@@ -106,3 +106,40 @@ it("uses the measured panel balance to center New Tab within its safe margins", 
   expect(css).toContain("--nt-spare: calc(100% - var(--nt-width))");
   expect(css).toContain("margin-left: clamp(var(--nt-inset), (var(--nt-spare) + var(--note-balance, 0px)) / 2, var(--nt-spare) - var(--nt-inset))");
 });
+
+it("offers resume context, saves vault-local workspaces and keeps search independent", async () => {
+  const restore = vi.fn();
+  const capture = vi.fn((name: string) => ({
+    name, layout: { notes: [paths[0]], active: 0, focused: true },
+    panels: { showSidebar: true, showRightSidebar: false, toolsPinned: false, libraryPinned: true, rightSidebarTab: "outline" },
+  }));
+  const render = (vault: string) => act(() => root.render(React.createElement(NewTabView, {
+    ...props, workspaces: { vault, capture, restore }, getResumeHeading: () => "Low water",
+  })));
+  render("Tides");
+  expect(rows()[0].textContent).toContain("Continue where you left off");
+  expect(rows()[0].textContent).toContain("Low water");
+  act(() => host.querySelectorAll<HTMLButtonElement>(".nt-filter button")[2].click());
+  expect(rows()).toHaveLength(0);
+  await press("Enter");
+  expect(props.onOpen).not.toHaveBeenCalled();
+  const name = host.querySelector<HTMLInputElement>('[aria-label="Workspace name"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, " Navigation ");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  act(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(capture).toHaveBeenCalledExactlyOnceWith("Navigation");
+  act(() => host.querySelector<HTMLButtonElement>(".nt-workspace .nt-row")!.click());
+  expect(restore.mock.calls[0][0].name).toBe("Navigation");
+  render("Another");
+  expect(host.querySelector(".nt-workspace")).toBeNull();
+  render("Tides");
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove workspace Navigation"]')!.click());
+  expect(host.textContent).toContain("Navigation");
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Confirm removal of Navigation"]')!.click());
+  expect(host.querySelector(".nt-workspace")).toBeNull();
+  type("Bay");
+  expect(rows()[0].title).toBe("Bay.md");
+  localStorage.removeItem("openonyx.studio.workspaces.Tides");
+});

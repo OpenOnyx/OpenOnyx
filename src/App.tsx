@@ -131,6 +131,7 @@ import { BoundedTextCache, NoteTextRef, NoteSnapshot, type NoteContent } from ".
 import { useTauriVaultIndex } from "./hooks/useTauriVaultIndex";
 import { useVaultSession } from "./hooks/useVaultSession";
 import { useLayoutGroups } from "./hooks/useLayoutGroups";
+import { captureWorkspace, restoreWorkspace, resumeHeading } from "./utils/savedWorkspaces";
 import { useInlineSuggestions } from "./hooks/useInlineSuggestions";
 import { useFileOperations } from "./hooks/useFileOperations";
 import { rewriteWikiLinks } from "./utils/wikiLinks";
@@ -5265,11 +5266,50 @@ export default function App() {
     prevRightViewsRef.current = currentTypes;
   }, [rightPluginViews]);
 
+  // Revisiting an existing tab or split bypasses openFile.
+  useEffect(() => {
+    const path = activeTab?.path;
+    if (!tree || !ownsSelection(selection) || !isHostEditableMarkdownPath(path)) return;
+    setRecentFiles(prev => prev[0] === path ? prev : [path, ...prev.filter(item => item !== path)].slice(0, 20));
+  }, [activeTab?.path, tree, ownsSelection, selection]);
+
+  const getResumeHeading = useCallback((path: string) => {
+    const cursor = getViewState(path)?.cursor;
+    if (vaultPath && cursor) return resumeHeading(tabContentCacheRef.current.get(vaultPath + "\0" + path), cursor);
+  }, [getViewState, vaultPath]);
+
   const renderNewTab = useCallback((leaf: PaneLeaf) => (
     <NewTabView
       key={selection.generation}
       vaultName={getPathLeafName(vaultPath ?? "")}
       notes={allNoteNames}
+      getResumeHeading={getResumeHeading}
+      workspaces={vaultPath ? {
+        vault: vaultPath,
+        capture(name) {
+          if (!ownsSelection(selection) || !tree) throw new Error("Wait for the vault to finish opening.");
+          return captureWorkspace(name, paneTree, leaf.id, {
+            showSidebar, libraryPinned, showRightSidebar, toolsPinned, rightSidebarTab,
+          }, recentFiles[0]);
+        },
+        restore(workspace, notes) {
+          if (!ownsSelection(selection) || !tree) throw new Error("Wait for the vault to finish opening.");
+          if (activeGroupId || hasUnsavedChanges) throw new Error("Leave the current tab group first.");
+          const next = restoreWorkspace(workspace, notes, tabs, id => !!drafts.get(id));
+          skipTabSyncRef.current = true;
+          setPaneTree(next.tree);
+          setTabs(next.tabs);
+          setFocusedLeafId(next.focused.id);
+          setActiveTabId(next.focused.activeTabId);
+          setCurrentContent("");
+          setBacklinks([]);
+          setLibraryPinned(next.panels.libraryPinned);
+          setToolsPinned(next.panels.toolsPinned);
+          setRightSidebarTab(next.panels.rightSidebarTab);
+          setShowSidebar(next.panels.showSidebar);
+          setShowRightSidebar(next.panels.showRightSidebar);
+        },
+      } : undefined}
       recentFiles={recentFiles}
       starredNotes={starredNotes}
       isFocused={focusedLeafId === leaf.id}
@@ -5282,7 +5322,9 @@ export default function App() {
         if (ownsSelection(selection)) await openFile(path);
       }}
     />
-  ), [selection, vaultPath, allNoteNames, recentFiles, starredNotes, focusedLeafId,
+  ), [selection, vaultPath, tree, allNoteNames, recentFiles, starredNotes, focusedLeafId, getResumeHeading,
+    paneTree, showSidebar, libraryPinned, showRightSidebar, toolsPinned, rightSidebarTab,
+    activeGroupId, hasUnsavedChanges, tabs, drafts,
     handleFocusLeaf, settings.coreQuickSwitcher, handleCreateNamedNote, ownsSelection, openFile]);
 
   // Helper to render regular active tabs (canvas, database, plugin, editor)
