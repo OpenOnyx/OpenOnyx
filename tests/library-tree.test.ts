@@ -323,3 +323,19 @@ it("defers destination validation while hidden and checks the replacement tree o
   click(button("New note"));
   expect(props.onNewNote).toHaveBeenCalledExactlyOnceWith("Archive/Plans");
 });
+
+it("navigates note actions with the keyboard and returns to the exact tree item", () => {
+  render();
+  const entry = item("Readme.md");
+  act(() => entry.focus());
+  expect(key("ContextMenu")).toBe(true);
+  expect(document.activeElement?.textContent).toBe("Open");
+  key("End");
+  expect(document.activeElement?.textContent).toBe("Delete");
+  key("Escape");
+  expect(document.activeElement).toBe(entry);
+  expect(props.onDeleteFile).not.toHaveBeenCalled();
+  key("ContextMenu");
+  key("F2");
+  expect(document.activeElement).toBe(button("Rename"));
+});

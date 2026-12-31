@@ -91,6 +91,12 @@ export function LibraryTree({
         else onOpen(path);
       };
       const navigate = (event: React.KeyboardEvent) => {
+        if (!editing && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+          return;
+        }
         if (editing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         let next: string | undefined;
         switch (event.key) {

@@ -37,6 +37,7 @@ import {
   Upload,
   GripVertical,
 } from "lucide-react";
+import { NoteMenu } from "./NoteMenu";
 import { LibraryTree, folderCounts, parentFolder } from "./LibraryTree";
 import { readStudioPreference, writeStudioPreference } from "../../utils/studioTools";
 import { createPortal } from "react-dom";
@@ -318,15 +319,9 @@ const contextMenuDangerClass =
   "danger text-[var(--danger,#f43f5e)] hover:bg-[rgba(244,63,94,0.12)] hover:text-[var(--danger,#f43f5e)]";
 const contextMenuSeparatorClass =
   "context-menu-separator mx-2 my-1 h-px bg-[var(--border-subtle)]";
-const contextSubmenuContainerClass = "group relative";
-const contextSubmenuHeaderClass = `${contextMenuItemClass} justify-between`;
-const contextSubmenuClass =
-  "absolute top-[-5px] z-[3302] hidden min-w-[180px] max-h-[calc(100vh-16px)] overflow-y-auto rounded-[8px] border border-[var(--border-medium)] bg-[var(--bg-elevated)] py-1 shadow-[var(--shadow-md)] group-hover:block";
-
 const MENU_VIEWPORT_MARGIN = 8;
 const SIDEBAR_CONTEXT_MENU_WIDTH = 220;
 const FILE_CONTEXT_MENU_HEIGHT = 190;
-const FOLDER_CONTEXT_MENU_HEIGHT = 148;
 const GROUP_CONTEXT_MENU_HEIGHT = 280;
 
 function clampMenuPosition(
@@ -464,6 +459,7 @@ function SidebarComponent({
     y: number;
     path: string;
     isDir: boolean;
+    opener: HTMLElement;
   } | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -750,15 +746,13 @@ function SidebarComponent({
   ) => {
     e.preventDefault();
     e.stopPropagation();
+    const opener = e.currentTarget as HTMLElement;
+    const rect = opener.getBoundingClientRect();
+    const keyboard = !e.clientX && !e.clientY;
     setContextMenu({
-      ...clampMenuPosition(
-        e.clientX,
-        e.clientY,
-        SIDEBAR_CONTEXT_MENU_WIDTH,
-        isDir ? FOLDER_CONTEXT_MENU_HEIGHT : FILE_CONTEXT_MENU_HEIGHT,
-      ),
-      path,
-      isDir,
+      x: keyboard ? rect.left + 16 : e.clientX,
+      y: keyboard ? rect.bottom : e.clientY,
+      path, isDir, opener,
     });
   };
 
@@ -1676,6 +1670,15 @@ function SidebarComponent({
                                   <div
                                     key={note.path}
                                     data-sidebar-note-path={note.path}
+                                    tabIndex={isRenaming ? -1 : 0}
+                                    onKeyDown={event => {
+                                      if (isRenaming) return;
+                                      if (event.key === "Enter") onFileSelect(note.path);
+                                      else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                                        event.preventDefault();
+                                        event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+                                      }
+                                    }}
                                     className={cx("nn-note-card", isActive && "active")}
                                     onClick={(e) => {
                                       if (isRenaming) {
@@ -1765,145 +1768,27 @@ function SidebarComponent({
       </div>
 
       {/* Context Menu */}
-      {contextMenu && (
-        <>
-          <div
-            style={{ position: "fixed", inset: 0, zIndex: 3300 }}
-            onClick={closeContextMenu}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              closeContextMenu();
-            }}
-          />
-          <div
-            className={contextMenuClass}
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-          >
-            {!contextMenu.isDir && (
-              <>
-                <button
-                  className={contextMenuItemClass}
-                  onClick={() => {
-                    onFileSelect(contextMenu.path);
-                    closeContextMenu();
-                  }}
-                >
-                  Open
-                </button>
-                <button
-                  className={contextMenuItemClass}
-                  onClick={() => {
-                    onToggleStar(contextMenu.path);
-                    closeContextMenu();
-                  }}
-                >
-                  {starredNotes.includes(contextMenu.path) ? "Unstar" : "Star"}
-                </button>
-                <div className={contextSubmenuContainerClass}>
-                  <button className={contextSubmenuHeaderClass}>
-                    <span>Add to group</span>
-                    <span aria-hidden="true">›</span>
-                  </button>
-                  <div
-                    className={cx(
-                      contextSubmenuClass,
-                      contextMenu.x + SIDEBAR_CONTEXT_MENU_WIDTH * 2 + MENU_VIEWPORT_MARGIN > window.innerWidth
-                        ? "right-[calc(100%-2px)]"
-                        : "left-[calc(100%-2px)]",
-                    )}
-                  >
-                    {groups.length > 0 ? groups.map((group) => (
-                      <button
-                        key={group.id}
-                        className={contextMenuItemClass}
-                        onClick={() => {
-                          void onAddFileToGroup(contextMenu.path, group.id);
-                          closeContextMenu();
-                        }}
-                      >
-                        {group.name}
-                      </button>
-                    )) : (
-                      <button
-                        className={contextMenuItemClass}
-                        onClick={() => {
-                          const path = contextMenu.path;
-                          closeContextMenu();
-                          onCreateGroupFromFile(path);
-                        }}
-                      >
-                        Create new group
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <button
-                  className={contextMenuItemClass}
-                  onClick={() => {
-                    const path = contextMenu.path;
-                    closeContextMenu();
-                    onBookmarkFile(path);
-                  }}
-                >
-                  Add bookmark
-                </button>
-              </>
-            )}
-            <button
-              className={contextMenuItemClass}
-              onClick={() => startRename(contextMenu.path)}
-            >
-              Rename
-            </button>
-            <button
-              className={contextMenuItemClass}
-              onClick={() => {
-                const path = contextMenu.path;
-                const isDir = contextMenu.isDir;
-                closeContextMenu();
-                setMoveModal({ path, isDir });
-              }}
-            >
-              Move to...
-            </button>
-            {contextMenu.isDir && (
-              <button
-                className={contextMenuItemClass}
-                onClick={() => {
-                  onNewFolder(contextMenu.path);
-                  closeContextMenu();
-                }}
-              >
-                New Subfolder
-              </button>
-            )}
-            {contextMenu.isDir && (
-              <button
-                className={contextMenuItemClass}
-                onClick={() => {
-                  const folder = findNodeByPath(fileTree, contextMenu.path);
-                  const paths = folder?.children ? collectGroupableFilePaths(folder.children) : [];
-                  const folderName = folder?.name || contextMenu.path.split("/").filter(Boolean).pop() || "Folder";
-                  closeContextMenu();
-                  void onCreateGroupFromFolder(folderName, paths);
-                }}
-              >
-                Create group from folder
-              </button>
-            )}
-            <div className={contextMenuSeparatorClass} />
-            <button
-              className={cx(contextMenuItemClass, contextMenuDangerClass)}
-              onClick={() => {
-                onDeleteFile(contextMenu.path, contextMenu.isDir);
-                closeContextMenu();
-              }}
-            >
-              Delete
-            </button>
-          </div>
-        </>
-      )}
+      {contextMenu && <NoteMenu {...contextMenu}
+        starred={starredNotes.includes(contextMenu.path)}
+        groups={groups}
+        close={closeContextMenu}
+        open={() => onFileSelect(contextMenu.path)}
+        star={() => onToggleStar(contextMenu.path)}
+        bookmark={() => onBookmarkFile(contextMenu.path)}
+        group={id => {
+          const { path, isDir } = contextMenu;
+          if (isDir) {
+            const folder = findNodeByPath(fileTree, path);
+            const paths = folder?.children ? collectGroupableFilePaths(folder.children) : [];
+            void onCreateGroupFromFolder(folder?.name || path.split("/").pop() || "Folder", paths);
+          } else if (id) void onAddFileToGroup(path, id);
+          else onCreateGroupFromFile(path);
+        }}
+        rename={() => startRename(contextMenu.path)}
+        move={() => setMoveModal({ path: contextMenu.path, isDir: contextMenu.isDir })}
+        subfolder={() => onNewFolder(contextMenu.path)}
+        remove={() => onDeleteFile(contextMenu.path, contextMenu.isDir)}
+      />}
 
       {/* Group Context Menu */}
       {groupContextMenu && (

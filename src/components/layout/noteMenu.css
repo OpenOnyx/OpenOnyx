@@ -1,0 +1,30 @@
+.note-menu-backdrop { position: fixed; inset: 0; z-index: 5000; }
+.note-menu {
+  position: fixed;
+  z-index: 5001;
+  width: min(244px, 100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 6px;
+  border: 1px solid var(--border-medium);
+  border-radius: 15px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-elevated, var(--bg-secondary));
+  box-shadow: 0 12px 36px #0003;
+  color: var(--text-primary);
+  font: 500 13px/1.45 var(--font-interface, system-ui);
+}
+.note-menu-title, .note-menu button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-menu-title { font-size: 12px; color: var(--text-secondary); padding: 7px 10px; }
+.note-menu hr { margin: 5px 7px; border: 0; border-top: 1px solid var(--border-subtle); }
+.note-menu button {
+  display: flex; align-items: center; gap: 10px; min-height: 34px; width: 100%;
+  cursor: pointer; border: 0; border-radius: 9px; padding: 6px 10px;
+  text-align: left; font: inherit; color: inherit; background: transparent;
+}
+.note-menu svg { flex: none; opacity: .82; }
+.note-menu [data-shortcut]::after { content: attr(data-shortcut); font: 400 11px var(--font-interface, system-ui); opacity: .8; }
+.note-menu [data-shortcut]::after, .note-menu svg:last-child { margin-left: auto; }
+.note-menu button.destructive { color: var(--text-error, var(--danger)); }
+.note-menu button:is(:hover,:focus-visible) { background: var(--bg-hover); }
+.note-menu button:focus-visible { outline: 1px solid var(--editor-caret); outline-offset: -1px; }
