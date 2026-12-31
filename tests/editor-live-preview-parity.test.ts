@@ -364,9 +364,17 @@ it('keeps common inline formats rendered while their text is edited', async () =
     expect(host.querySelector('.cm-live-task-checkbox')).not.toBeNull();
     expect(host.querySelector('.cm-live-table')).not.toBeNull();
 
-    act(() => host.querySelector<HTMLInputElement>('.cm-live-task-checkbox')!.click());
+    const task = host.querySelector<HTMLInputElement>('.cm-live-task-checkbox')!;
+    const focusEditor = vi.spyOn(view!, 'focus');
+    act(() => { task.focus(); task.click(); });
     expect(view!.state.doc.toString()).toContain('- [x] Task');
-    expect(host.querySelector<HTMLInputElement>('.cm-live-task-checkbox')?.checked).toBe(true);
+    expect(task.checked).toBe(true);
+    expect(document.activeElement).toBe(task);
+    act(() => task.click());
+    expect(view!.state.doc.toString()).toContain('- [ ] Task');
+    expect(task.checked).toBe(false);
+    expect(focusEditor).not.toHaveBeenCalled();
+    focusEditor.mockRestore();
 
     const boldFrom = view!.state.doc.line(3).from + view!.state.doc.line(3).text.indexOf('bold');
     act(() => view!.dispatch({ selection: { anchor: boldFrom + 2 } }));

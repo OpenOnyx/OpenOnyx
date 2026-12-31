@@ -1626,21 +1626,30 @@ class CheckboxWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const input = document.createElement("input");
     input.type = "checkbox";
-    input.checked = this.checked;
     input.className = "cm-live-task-checkbox";
-    input.setAttribute("aria-label", this.checked ? "Mark task incomplete" : "Mark task complete");
+    this.updateDOM(input, view);
     input.addEventListener("click", (event) => {
-      event.preventDefault();
       event.stopPropagation();
+      if (view.state.readOnly) {
+        event.preventDefault();
+        return;
+      }
       const pos = view.posAtDOM(input);
       const line = view.state.doc.lineAt(pos);
       const marker = /\[[ xX]\]/.exec(line.text);
       if (!marker) return;
       const from = line.from + marker.index + 1;
-      view.dispatch({ changes: { from, to: from + 1, insert: this.checked ? " " : "x" }, userEvent: "input" });
-      view.focus();
+      // Refocusing the editor here can reveal a distant caret (often line one).
+      view.dispatch({ changes: { from, to: from + 1, insert: input.checked ? "x" : " " }, userEvent: "input" });
     });
     return input;
+  }
+
+  updateDOM(input: HTMLInputElement, view: EditorView): boolean {
+    input.checked = this.checked;
+    input.disabled = view.state.readOnly;
+    input.setAttribute("aria-label", this.checked ? "Mark task incomplete" : "Mark task complete");
+    return true;
   }
 }
 
@@ -5664,7 +5673,8 @@ export const Editor = React.memo(function Editor({
   // Handle checkbox toggle in preview - updates the source markdown
   const handleCheckboxToggle = useCallback(
     (checkboxIndex: number, checked: boolean) => {
-      const lines = content.split("\n");
+      // Several tasks can be toggled before the debounced content prop catches up.
+      const lines = contentRef.current.split("\n");
       let currentCheckbox = 0;
 
       for (let i = 0; i < lines.length; i++) {
@@ -5676,14 +5686,15 @@ export const Editor = React.memo(function Editor({
               /^(\s*[-*+]\s+)\[([ xX])\]/,
               `$1[${checked ? "x" : " "}]`,
             );
-            onContentChange(lines.join("\n"), true, activePathRef.current || undefined);
+            contentRef.current = lines.join("\n");
+            onContentChange(contentRef.current, true, activePathRef.current || undefined);
             return;
           }
           currentCheckbox++;
         }
       }
     },
-    [content, onContentChange],
+    [onContentChange],
   );
 
   const handleEndOfNoteAccept = useCallback(

@@ -430,12 +430,13 @@ function animateHeadingFoldContent(wrapper: HTMLElement, collapsed: boolean): vo
 }
 
 function installHeadingFoldControls(container: HTMLElement): void {
-  container.querySelectorAll(".heading-fold-toggle").forEach((el) => el.remove());
   const headings = Array.from(
     container.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6"),
   );
 
   for (const heading of headings) {
+    // Reparenting the same section on a task update blurs its focused input.
+    if (heading.querySelector(":scope > .heading-fold-toggle")) continue;
     const foldableContent = getFoldableHeadingContent(heading);
     if (foldableContent.length === 0) continue;
     const foldWrapper = createHeadingFoldWrapper(heading, foldableContent);
@@ -815,6 +816,7 @@ export function MarkdownPreview({
   const [processorVersion, setProcessorVersion] = useState(0);
   const [mathVersion, setMathVersion] = useState(0);
   const lastHtmlRef = useRef<string>("");
+  const lastProcessorVersion = useRef(0);
   const lastInlineSourcesRef = useRef<string[]>([]);
 
   useLayoutEffect(() => {
@@ -1059,8 +1061,9 @@ export function MarkdownPreview({
   }, []);
 
   // Configure marked for GFM (GitHub Flavored Markdown) support
-  const { html: renderedHtml, sources: inlineImageSources } = useMemo(() => {
-    if (!debouncedContent) return { html: "", sources: [] as string[] };
+  const { html: renderedHtml, sources: inlineImageSources, tasks } = useMemo(() => {
+    const tasks: boolean[] = [];
+    if (!debouncedContent) return { html: "", sources: [] as string[], tasks };
 
     const inlineImages = extractInlinePreviewImages(debouncedContent);
     let processed = inlineImages.text;
@@ -1177,13 +1180,14 @@ export function MarkdownPreview({
     // Process callouts
     processed = processCallouts(processed);
 
-    // Checkboxes
-    let lineNum = 0;
+    // Keep checked state outside the markup so toggling a task preserves the
+    // focused input, scroll position and already loaded media in the article.
     processed = processed.replace(
       /^(\s*[-*+]\s+)\[([ xX])\]/gm,
       (match, prefix, checked) => {
-        const isChecked = checked.toLowerCase() === "x";
-        return `${prefix}<input type="checkbox" class="task-checkbox" data-line="${lineNum++}" ${isChecked ? "checked" : ""}>`;
+        const index = tasks.length;
+        tasks.push(checked.toLowerCase() === "x");
+        return `${prefix}<input type="checkbox" class="task-checkbox" data-line="${index}">`;
       },
     );
 
@@ -1248,6 +1252,7 @@ export function MarkdownPreview({
     return {
       html: applyCommentHighlightsToHtml(sanitized, debouncedContent, comments, pendingComment, activeCommentId),
       sources: inlineImages.sources,
+      tasks,
     };
   }, [debouncedContent, onEmbed, themeMode, getSmartEmbed, getUrlPreviewMarkup, comments, pendingComment, activeCommentId, mathVersion]);
 
@@ -1454,12 +1459,21 @@ export function MarkdownPreview({
 
     const sameInlineSources = lastInlineSourcesRef.current.length === inlineImageSources.length &&
       lastInlineSourcesRef.current.every((source, index) => source === inlineImageSources[index]);
-    if (lastHtmlRef.current !== renderedHtml || !sameInlineSources || processorVersion > 0) {
+    if (lastHtmlRef.current !== renderedHtml || !sameInlineSources || lastProcessorVersion.current !== processorVersion) {
       previewRef.current.innerHTML = renderedHtml;
+      lastProcessorVersion.current = processorVersion;
       lastHtmlRef.current = renderedHtml;
       lastInlineSourcesRef.current = inlineImageSources;
       bindPreviewMediaFallbacks(previewRef.current);
       if (!previewRef.current.closest(".cv")) enhanceReadingBlocks(previewRef.current);
+    }
+    if (tasks.length) {
+      previewRef.current.querySelectorAll<HTMLInputElement>("input.task-checkbox[data-line]").forEach(input => {
+        const checked = tasks[Number(input.dataset.line)];
+        if (checked === undefined) return;
+        if (input.defaultChecked !== checked) input.defaultChecked = checked;
+        if (input.checked !== checked) input.checked = checked;
+      });
     }
     previewRef.current.querySelectorAll<HTMLImageElement>(`img[src^="${INLINE_IMAGE_PREFIX}"]`).forEach((image) => {
       const index = Number(image.getAttribute("src")?.slice(INLINE_IMAGE_PREFIX.length));
@@ -1867,7 +1881,7 @@ export function MarkdownPreview({
       processorCleanup?.();
       observer?.disconnect();
     };
-  }, [renderedHtml, inlineImageSources, themeMode, processorVersion, debouncedDocumentId, debouncedContent, documentId, content]);
+  }, [renderedHtml, inlineImageSources, tasks, themeMode, processorVersion, debouncedDocumentId, debouncedContent, documentId, content]);
 
   // Fullscreen Diagram Lightbox Modal State
   const [diagramModal, setDiagramModal] = useState<{ svgHtml: string; rawSource: string } | null>(null);

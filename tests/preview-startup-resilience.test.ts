@@ -53,6 +53,37 @@ it("reads literal HTML tag examples in table cells without dropping alignment or
   }
 });
 
+it("updates task state without replacing the focused checkbox or surrounding note", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const toggle = vi.fn();
+  const render = (content: string) => act(async () => root.render(React.createElement(MarkdownPreview, {
+    documentId: "tasks.md", content, onLinkClick: vi.fn(), onCheckboxToggle: toggle,
+  })));
+  try {
+    await render("# Tasks\n\n- [ ] First\n- [x] Second");
+    const [first, second] = host.querySelectorAll<HTMLInputElement>("input.task-checkbox");
+    const heading = host.querySelector("h1");
+    expect(first.checked).toBe(false);
+    expect(second.checked).toBe(true);
+    act(() => { first.focus(); first.click(); });
+    expect(toggle).toHaveBeenCalledWith(0, true);
+    await render("# Tasks\n\n- [x] First\n- [ ] Second");
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(second.checked).toBe(false);
+    });
+    expect(document.activeElement).toBe(first);
+    expect(first.defaultChecked).toBe(true);
+    expect(host.querySelector("h1")).toBe(heading);
+    expect(host.querySelectorAll(".heading-fold-content")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("keeps a failed preview local and offers Edit view", async () => {
   const host = document.createElement("div");
   document.body.append(host);
