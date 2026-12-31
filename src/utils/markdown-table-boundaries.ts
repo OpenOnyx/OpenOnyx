@@ -52,3 +52,11 @@ export function replaceTableCell(line: string, index: number, value: string): st
   }
   return prefix + cells.join("|") + suffix;
 }
+
+/** Keep untouched cells and outer padding, adding pipes for ambiguous edge cells. */
+export function joinTableRow(line: string, cells: string[]): string {
+  const { prefix, suffix } = parseRow(line);
+  const framed = cells.length === 1 || !cells[0].trim() || !cells[cells.length - 1].trim();
+  const edge = framed ? "|" : "";
+  return (prefix || edge) + cells.join("|") + (suffix || edge);
+}

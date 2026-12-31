@@ -14,6 +14,12 @@ Tables organize repeated fields. They are best for comparison, inventory, small 
 
 The editor can help insert or format tables, but the saved note remains Markdown.
 
+## Edit a row or column
+
+In Edit mode, right-click a cell, use its three-dot menu, or press **Shift+F10** inside it. The menu identifies the selected row and column. You can insert, duplicate, or delete either one, and set the column alignment. To undo a change, press **Ctrl+Z** or **Cmd+Z**.
+
+Deleting the header promotes the first data row. The editor keeps at least one column and a header. Drag a divider in the header to adjust a column for the current view. Double-click the divider to reset widths. Resizing leaves the saved Markdown unchanged.
+
 ## When to use a table
 
 Use a table when rows share the same columns. Use headings or lists when each item needs a different amount of explanation.

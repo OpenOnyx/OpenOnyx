@@ -1,0 +1,91 @@
+.studio-app .cm-live-table-wrapper {
+  position: relative;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.studio-app .cm-live-table-wrapper .cm-live-table-controls.table-edges {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  padding: 0;
+}
+.studio-app .cm-live-table-wrapper:is(:hover, :focus-within) .table-edges { opacity: 1; }
+.studio-app .table-edges button {
+  pointer-events: auto;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-medium);
+  line-height: 1;
+  font-size: 16px;
+}
+.studio-app .table-edges button[hidden] { display: none; }
+.studio-app .table-edges .table-more { font-size: 9px; }
+.studio-app .table-edges .table-grip {
+  top: 0;
+  width: 8px;
+  cursor: col-resize;
+  background: transparent;
+  border: none;
+  touch-action: none;
+  border-radius: 0;
+}
+.studio-app .table-edges .table-grip::after {
+  content: "";
+  width: 2px;
+  height: 52%;
+  background: var(--border-medium);
+}
+.studio-app .table-edges .table-grip:is(:hover, :active)::after { background: var(--editor-caret); }
+.studio-app .table-edges button:not(.table-grip):is(:hover,:focus-visible) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--editor-caret);
+}
+.onyx-table-menu {
+  position: fixed;
+  z-index: 10002;
+  width: min(260px, 96vw);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 7px;
+  gap: 2px;
+  border-radius: 14px;
+  background: var(--bg-elevated, var(--bg-secondary));
+  border: 1px solid var(--border-medium);
+  box-shadow: 0 10px 32px #0003;
+  color: var(--text-primary);
+  font: 500 13px/1.4 var(--font-interface, system-ui);
+}
+.onyx-table-menu > * { grid-column: 1/-1; }
+.onyx-table-menu div { padding: 6px 9px; color: var(--text-secondary); font-size: 12px; }
+.onyx-table-menu button {
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  padding: 6px 9px;
+  font: inherit;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.onyx-table-menu button[data-command^="align"] { grid-column: span 2; text-align: center; padding-inline: 2px; white-space: nowrap; }
+.onyx-table-menu button[data-command$="delete"] { color: var(--text-error, var(--danger, #d34e55)); }
+.onyx-table-menu button[data-command="column-before"],
+.onyx-table-menu button[data-command="align-left"],
+.onyx-table-menu button[data-command="row-delete"] { margin-top: 5px; }
+.onyx-table-menu button:disabled { opacity: .55; cursor: default; }
+.onyx-table-menu button:enabled:is(:hover, :focus-visible) { background: var(--bg-hover); }
+.onyx-table-menu button:focus-visible { outline: 1px solid var(--editor-caret); }

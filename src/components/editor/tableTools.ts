@@ -1,0 +1,201 @@
+import type { TableCommand } from "../../editor/tableCommands";
+import "./tableTools.css";
+
+type Cell = HTMLTableCellElement;
+type Act = (action: TableCommand, row: number, col: number) => void;
+const cleanups = new WeakMap<HTMLElement, () => void>();
+export function removeTableTools(root: HTMLElement) {
+  cleanups.get(root)?.();
+  cleanups.delete(root);
+}
+
+function button(label: string, text: string, onClick: () => void) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.title = label;
+  el.setAttribute("aria-label", label);
+  el.textContent = text;
+  el.onmousedown = e => e.preventDefault();
+  el.onclick = e => { e.preventDefault(); e.stopPropagation(); onClick(); };
+  return el;
+}
+
+export function installTableTools(root: HTMLElement, table: HTMLTableElement, act: Act) {
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  let current = table.rows[0].cells[0];
+  let menu: HTMLDivElement | undefined;
+  let dismiss: AbortController | undefined;
+  let drag: { x: number; width: number; col: number } | undefined;
+  const controls = document.createElement("div");
+  controls.className = "cm-live-table-controls table-edges";
+  controls.contentEditable = "false";
+  const rowOf = (cell: Cell) => (cell.parentElement as HTMLTableRowElement).rowIndex;
+  const more = button("Table actions", "•••", () => open(current));
+  const addRow = button("Add row below", "+", () => act("row-after", table.rows.length - 1, 0));
+  const addColumn = button("Add column to the right", "+", () => act("column-after", 0, table.rows[0].cells.length - 1));
+  const insertRow = button("Insert row here", "+", () => act("row-after", rowOf(current), current.cellIndex));
+  const insertCol = button("Insert column here", "+", () => act("column-after", 0, current.cellIndex));
+  const grip = button("Resize column", "", () => {});
+  grip.className = "table-grip";
+  grip.title = "Drag to resize · Alt + arrow keys to adjust · Double-click to reset";
+  grip.tabIndex = insertRow.tabIndex = insertCol.tabIndex = -1;
+  more.setAttribute("aria-haspopup", "menu");
+  more.setAttribute("aria-keyshortcuts", "Shift+F10");
+  more.className = "cm-live-table-control table-more";
+  addRow.className = "edge-bottom";
+  addColumn.className = "edge-right";
+  controls.append(more, addRow, addColumn, insertRow, insertCol, grip);
+  root.append(controls);
+  root.removeAttribute("title");
+
+  function place(el: HTMLElement, x: number, y: number) {
+    el.style.left = Math.max(root.scrollLeft, Math.min(x - 11, root.scrollLeft + root.clientWidth - 22)) + "px";
+    el.style.top = Math.max(0, Math.min(y - 11, table.offsetHeight - 22)) + "px";
+  }
+  function track(cell: Cell) {
+    if (menu || drag || !table.contains(cell)) return;
+    current = cell;
+    const row = rowOf(cell);
+    const right = cell.offsetLeft + cell.offsetWidth;
+    const bottom = cell.offsetTop + cell.offsetHeight;
+    const header = table.rows[0].cells[cell.cellIndex];
+    place(more, right - 17, cell.offsetTop + cell.offsetHeight - 11);
+    place(addRow, root.scrollLeft + root.clientWidth / 2, table.offsetHeight);
+    place(addColumn, root.scrollLeft + root.clientWidth, table.offsetHeight / 2);
+    place(insertRow, root.scrollLeft, bottom);
+    place(insertCol, right, 0);
+    insertRow.hidden = row === table.rows.length - 1;
+    insertCol.hidden = cell.cellIndex === table.rows[0].cells.length - 1;
+    grip.style.left = header.offsetLeft + header.offsetWidth - 4 + "px";
+    grip.style.top = "21px";
+    grip.style.height = Math.max(12, table.rows[0].offsetHeight - 21) + "px";
+  }
+  function close(focus = false) {
+    dismiss?.abort();
+    menu?.remove();
+    menu = undefined;
+    more.setAttribute("aria-expanded", "false");
+    if (focus && current.isConnected) current.focus({ preventScroll: true });
+  }
+  function resize(col: number, width: number) {
+    const header = table.rows[0];
+    if (!table.style.width) {
+      const widths = Array.from(header.cells, h => h.offsetWidth);
+      widths.forEach((w, i) => header.cells[i].style.width = w + "px");
+    }
+    header.cells[col].style.width = Math.round(Math.max(60, Math.min(2400, width))) + "px";
+    table.style.width = Array.from(header.cells).reduce((sum, h) => sum + parseInt(h.style.width), 0) + "px";
+    table.style.minWidth = "100%";
+  }
+  function reset() {
+    table.style.removeProperty("width");
+    table.style.removeProperty("min-width");
+    for (const h of Array.from(table.rows[0].cells)) h.style.removeProperty("width");
+    track(current);
+  }
+  function open(cell: Cell, x?: number, y?: number) {
+    close();
+    track(cell);
+    const row = rowOf(cell), col = cell.cellIndex;
+    menu = document.createElement("div");
+    menu.className = "onyx-table-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Table actions");
+    more.setAttribute("aria-expanded", "true");
+    const label = document.createElement("div");
+    label.textContent = (row ? "Row " + row : "Header") + "  ·  Column " + (col + 1);
+    menu.append(label);
+    const action = (name: string, cmd: TableCommand, disabled = false) => {
+      const item = button(name, name, () => { close(); act(cmd, row, col); });
+      item.disabled = disabled;
+      item.setAttribute("role", "menuitem");
+      item.dataset.command = cmd;
+      menu!.append(item);
+    };
+    if (row) action("Insert row above", "row-before");
+    action("Insert row below", "row-after");
+    action("Duplicate row", "row-copy");
+    action("Insert column left", "column-before");
+    action("Insert column right", "column-after");
+    action("Duplicate column", "column-copy");
+    action("Align left", "align-left");
+    action("Center", "align-center");
+    action("Align right", "align-right");
+    const fit = button("Reset column widths", "Reset widths", () => { close(true); reset(); });
+    fit.setAttribute("role", "menuitem");
+    fit.disabled = !table.style.width;
+    menu.append(fit);
+    action(row ? "Delete row" : "Delete header and promote first row", "row-delete", !row && table.rows.length < 2);
+    action("Delete column", "column-delete", table.rows[0].cells.length < 2);
+    const rect = cell.getBoundingClientRect();
+    document.body.append(menu);
+    menu.style.left = Math.max(6, Math.min(x ?? rect.right - 18, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(6, Math.min(y ?? rect.bottom, innerHeight - menu.offsetHeight - 8)) + "px";
+    const items = Array.from(menu.querySelectorAll("button:not(:disabled)")) as HTMLButtonElement[];
+    menu.onkeydown = e => {
+      e.stopPropagation();
+      if (["Tab", "Escape"].includes(e.key)) { e.preventDefault(); close(true); return; }
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+        e.preventDefault();
+        const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next].focus();
+      }
+    };
+    dismiss = new AbortController();
+    const opts = { capture: true, signal: dismiss.signal };
+    const outside = (e: Event) => { if (!menu?.contains(e.target as Node)) close(); };
+    document.addEventListener("pointerdown", outside, opts);
+    document.addEventListener("scroll", outside, opts);
+    document.addEventListener("focusin", outside, opts);
+    window.addEventListener("resize", () => close(), opts);
+    items[0]?.focus({ preventScroll: true });
+  }
+  const hit = (e: Event) => (e.target as Element)?.closest<Cell>("td,th");
+  table.addEventListener("pointerover", e => { const cell = hit(e); if (cell) track(cell); }, { signal });
+  table.addEventListener("focusin", e => { const cell = hit(e); if (cell) track(cell); }, { signal });
+  root.addEventListener("scroll", () => track(current), { signal });
+  table.addEventListener("contextmenu", e => {
+    const cell = hit(e);
+    if (!cell || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    open(cell, e.clientX, e.clientY);
+  }, { signal });
+  table.addEventListener("keydown", e => {
+    if (e.isComposing || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+    const cell = hit(e);
+    if (cell) { e.preventDefault(); e.stopPropagation(); open(cell); }
+  }, { capture: true, signal });
+  grip.onpointerdown = e => {
+    e.preventDefault();
+    const col = current.cellIndex;
+    drag = { x: e.clientX, width: table.rows[0].cells[col].offsetWidth, col };
+    grip.setPointerCapture(e.pointerId);
+  };
+  grip.onpointermove = e => {
+    if (!drag) return;
+    resize(drag.col, drag.width + e.clientX - drag.x);
+    const header = table.rows[0].cells[drag.col];
+    grip.style.left = header.offsetLeft + header.offsetWidth - 4 + "px";
+  };
+  grip.onlostpointercapture = () => { drag = undefined; track(current); };
+  grip.ondblclick = reset;
+  controls.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === "Escape" || (e.key === "Tab" && e.shiftKey && e.target === more)) {
+      e.preventDefault();
+      current.focus();
+    }
+    if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      resize(current.cellIndex, current.offsetWidth + (e.key === "ArrowLeft" ? -16 : 16));
+      track(current);
+    }
+  };
+  const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => track(current)) : null;
+  observer?.observe(table);
+  observer?.observe(root);
+  cleanups.set(root, () => { lifetime.abort(); observer?.disconnect(); close(); });
+}

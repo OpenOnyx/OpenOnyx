@@ -46,6 +46,8 @@ import { normalizeCommentAnchors, resolveCommentSourceRange } from "../../utils/
 import { estimatePreviewSourceOffset, resolveInlineAISelection } from "../../utils/inline-ai-selection";
 import { computeInlineAIDiff, getInlineAIReviewSegments } from "../../utils/inline-ai-diff";
 import { cleanInlineAIResponse } from "../../utils/inline-ai-response";
+import { editTable, type TableCommand } from "../../editor/tableCommands";
+import { installTableTools, removeTableTools } from "./tableTools";
 import { replaceTableCell, splitTableRow } from "../../utils/markdown-table-boundaries";
 import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection, type Range as CMRange, type Text } from "@codemirror/state";
 import {
@@ -64,6 +66,7 @@ import {
   defaultKeymap,
   history,
   historyKeymap,
+  undo,
   isolateHistory,
   indentWithTab,
 } from "@codemirror/commands";
@@ -1776,6 +1779,8 @@ class MarkdownCalloutWidget extends WidgetType {
   }
 }
 
+const editingCells = new WeakSet<HTMLElement>();
+
 class MarkdownTableWidget extends WidgetType {
   constructor(
     private readonly rows: string[],
@@ -1831,13 +1836,17 @@ class MarkdownTableWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "cm-live-table-wrapper";
-    wrapper.title = "Edit table";
-    
-    wrapper.addEventListener("mousedown", (e) => {
-      e.stopPropagation();
-    });
+    this.renderTable(wrapper, view);
+    return wrapper;
+  }
 
-    wrapper.addEventListener("click", (e) => {
+  private renderTable(wrapper: HTMLElement, view: EditorView) {
+    removeTableTools(wrapper);
+    wrapper.replaceChildren();
+
+    wrapper.onmousedown = e => e.stopPropagation();
+
+    wrapper.onclick = (e) => {
       const target = e.target as HTMLElement | null;
       const highlight = target?.closest(".cm-comment-highlight") as HTMLElement | null;
       if (highlight) {
@@ -1853,52 +1862,66 @@ class MarkdownTableWidget extends WidgetType {
           );
         }
       }
-    });
+    };
 
     const table = document.createElement("table");
     table.className = "cm-live-table";
     wrapper.appendChild(table);
 
-    const saveTable = (edited?: HTMLTableCellElement) => {
+    const startLine = () => {
       if (!view.dom.contains(wrapper) || view.state.readOnly) return;
-      const pos = view.posAtDOM(wrapper);
-      if (pos < 0) return;
       const doc = view.state.doc;
-      const start = doc.lineAt(pos);
-      if (start.number >= doc.lines || !isTableSeparator(doc.line(start.number + 1).text)) return;
-
-      if (edited) {
-        // Patch only this cell. Replacing the table disconnects the browser's active selection.
-        const row = edited.closest("tr");
-        if (!row || row.rowIndex < 0 || edited.cellIndex < 0) return;
-        const source = row.rowIndex === 0 ? start : doc.line(start.number + row.rowIndex + 1);
-        const value = cellMarkdown(edited);
-        const updated = replaceTableCell(source.text, edited.cellIndex, value);
-        if (updated !== source.text) {
-          view.dispatch({ changes: tableLineChange(source, updated), userEvent: "input.table" });
-        }
-        return;
+      const start = doc.lineAt(view.posAtDOM(wrapper));
+      if (start.number < doc.lines && isTableSeparator(doc.line(start.number + 1).text)) return start;
+    };
+    const apply = (command: TableCommand, row: number, col: number) => {
+      const start = startLine();
+      if (!start) return;
+      const doc = view.state.doc;
+      const count = table.rows.length + 1;
+      if (start.number + count - 1 > doc.lines) return;
+      const source = Array.from({ length: count }, (_, i) => doc.line(start.number + i));
+      const next = editTable(source.map(line => line.text), row, col, command);
+      if (!next) return;
+      const changes = next.lines.length === count
+        ? source.flatMap((line, i) => line.text === next.lines[i] ? [] : [tableLineChange(line, next.lines[i])])
+        : [tableLineChange({ from: start.from, text: source.map(l => l.text).join("\n") }, next.lines.join("\n"))];
+      const widths = Array.from(table.rows[0].cells, h => h.style.width);
+      if (command === "column-delete") widths.splice(col, 1);
+      if (next.lines[0] && splitTableRow(next.lines[0]).length > widths.length) widths.splice(next.col, 0, widths[col]);
+      const scroll = wrapper.scrollLeft;
+      if (changes.length) view.dispatch({ changes, annotations: isolateHistory.of("full"), userEvent: "input.table" });
+      const live = view.dom.contains(wrapper) ? wrapper :
+        Array.from(view.dom.querySelectorAll<HTMLElement>(".cm-live-table-wrapper")).find(w => view.posAtDOM(w) === start.from);
+      if (!live) return;
+      const updated = live.querySelector("table");
+      if (!updated) return;
+      if (widths.every(Boolean) && widths.length === updated.rows[0].cells.length) {
+        widths.forEach((width, i) => updated.rows[0].cells[i].style.width = width);
+        updated.style.width = widths.reduce((total, value) => total + parseFloat(value), 0) + "px";
+        updated.style.minWidth = "100%";
       }
-
-      // Resize from the original Markdown so adding a row never reformats existing cells.
-      let end = start.number + 1;
-      while (end < doc.lines && isTableRow(doc.line(end + 1).text)) end++;
-      const width = table.rows[0].cells.length;
-      const last = doc.line(end);
-      const changes = [];
-      if (start.number + table.rows.length > end) {
-        changes.push({ from: last.to, insert: "\n" + formatTableRow(Array(width).fill("")) });
-      } else if (start.number + table.rows.length < end) {
-        changes.push({ from: last.from - 1, to: last.to, insert: "" });
-      } else {
-        for (let i = start.number; i <= end; i++) {
-          const line = doc.line(i);
-          const cells = parseTableCells(line.text).slice(0, width);
-          while (cells.length < width) cells.push(i === start.number + 1 ? "---" : "");
-          changes.push(tableLineChange(line, formatTableRow(cells)));
-        }
+      live.scrollLeft = scroll;
+      const cell = updated.rows[next.row]?.cells[next.col];
+      if (cell) {
+        focusTableCell(cell);
+        if (changes.length) cell.dataset.tableUndo = "true";
       }
-      view.dispatch({ changes, userEvent: "input.table" });
+    };
+    const saveTable = (edited: HTMLTableCellElement) => {
+      const start = startLine();
+      const row = edited.closest("tr");
+      if (!start || !row || row.rowIndex < 0 || edited.cellIndex < 0) return;
+      const source = row.rowIndex === 0 ? start : view.state.doc.line(start.number + row.rowIndex + 1);
+      const updated = replaceTableCell(source.text, edited.cellIndex, cellMarkdown(edited));
+      if (updated === source.text) return;
+      // Only a native cell input owns the DOM selection. Structural edits and undo must redraw.
+      editingCells.add(wrapper);
+      try {
+        view.dispatch({ changes: tableLineChange(source, updated), userEvent: "input.table" });
+      } finally {
+        editingCells.delete(wrapper);
+      }
     };
 
     // The live decoration always starts with one header and its separator.
@@ -1942,7 +1965,7 @@ class MarkdownTableWidget extends WidgetType {
           th.style.textAlign = alignments[column] || "";
           renderTableCellMarkdown(th, cell, rowComments, this.activeCommentId);
           tr.appendChild(th);
-          setupEditableCell(th, view, saveTable, wrapper);
+          setupEditableCell(th, view, saveTable, wrapper, apply);
         }
       });
     }
@@ -1959,114 +1982,20 @@ class MarkdownTableWidget extends WidgetType {
         td.style.textAlign = alignments[column] || "";
         renderTableCellMarkdown(td, cell, rowComments, this.activeCommentId);
         tr.appendChild(td);
-        setupEditableCell(td, view, saveTable, wrapper);
+        setupEditableCell(td, view, saveTable, wrapper, apply);
       }
     });
 
-    if (view.state.readOnly) return wrapper;
-
-    const controls = document.createElement("div");
-    controls.className = "cm-live-table-controls";
-    controls.setAttribute("contenteditable", "false");
-    controls.setAttribute("role", "group");
-    controls.setAttribute("aria-label", "Edit table");
-
-    const addRowBtn = document.createElement("button");
-    addRowBtn.type = "button";
-    addRowBtn.className = "cm-live-table-control";
-    addRowBtn.textContent = "+ Row";
-    addRowBtn.title = "Add row below";
-    addRowBtn.setAttribute("aria-label", addRowBtn.title);
-    addRowBtn.addEventListener("mousedown", event => event.preventDefault());
-    addRowBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      appendTableRow(table, 0, view, saveTable, wrapper);
-    });
-    controls.appendChild(addRowBtn);
-
-    const deleteRowBtn = document.createElement("button");
-    deleteRowBtn.type = "button";
-    deleteRowBtn.className = "cm-live-table-control";
-    deleteRowBtn.textContent = "− Row";
-    deleteRowBtn.title = "Delete last row";
-    deleteRowBtn.setAttribute("aria-label", deleteRowBtn.title);
-    deleteRowBtn.addEventListener("mousedown", event => event.preventDefault());
-    deleteRowBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const tBody = table.querySelector("tbody");
-      if (tBody && tBody.rows.length > 1) {
-        tBody.deleteRow(tBody.rows.length - 1);
-        saveTable();
-      }
-    });
-    controls.appendChild(deleteRowBtn);
-
-    const addColBtn = document.createElement("button");
-    addColBtn.type = "button";
-    addColBtn.className = "cm-live-table-control";
-    addColBtn.textContent = "+ Column";
-    addColBtn.title = "Add column to the right";
-    addColBtn.setAttribute("aria-label", addColBtn.title);
-    addColBtn.addEventListener("mousedown", event => event.preventDefault());
-    addColBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      const theadTrs = table.querySelectorAll("thead tr");
-      theadTrs.forEach((tr) => {
-        const th = document.createElement("th");
-        tr.appendChild(th);
-        setupEditableCell(th, view, saveTable, wrapper);
-      });
-      
-      const tbodyTrs = table.querySelectorAll("tbody tr");
-      tbodyTrs.forEach((tr) => {
-        const td = document.createElement("td");
-        tr.appendChild(td);
-        setupEditableCell(td, view, saveTable, wrapper);
-      });
-      
-      const firstRow = table.rows[0];
-      if (firstRow) {
-        (firstRow.cells[firstRow.cells.length - 1] as HTMLElement).focus();
-      }
-      saveTable();
-    });
-    controls.appendChild(addColBtn);
-
-    const deleteColBtn = document.createElement("button");
-    deleteColBtn.type = "button";
-    deleteColBtn.className = "cm-live-table-control";
-    deleteColBtn.textContent = "− Column";
-    deleteColBtn.title = "Delete last column";
-    deleteColBtn.setAttribute("aria-label", deleteColBtn.title);
-    deleteColBtn.addEventListener("mousedown", event => event.preventDefault());
-    deleteColBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const rows = table.rows;
-      if (rows.length > 0 && rows[0].cells.length > 1) {
-        for (let r = 0; r < rows.length; r++) {
-          rows[r].deleteCell(rows[r].cells.length - 1);
-        }
-        saveTable();
-      }
-    });
-    controls.appendChild(deleteColBtn);
-
-    wrapper.appendChild(controls);
-
-    return wrapper;
+    if (!view.state.readOnly) installTableTools(wrapper, table, apply);
   }
 
   updateDOM(dom: HTMLElement, view: EditorView): boolean {
-    const activeEl = document.activeElement;
-    if (activeEl && dom.contains(activeEl)) {
-      return true;
-    }
-    return false;
+    if (!editingCells.has(dom)) this.renderTable(dom, view);
+    return true;
+  }
+
+  destroy(dom: HTMLElement) {
+    removeTableTools(dom);
   }
 }
 
@@ -2107,40 +2036,6 @@ function renderTableCellMarkdown(
   }
 
   cell.innerHTML = html;
-}
-
-type TableAction = "add-row-below" | "add-column-right";
-
-class MarkdownTableControlsWidget extends WidgetType {
-  constructor(private readonly lineNumber: number) {
-    super();
-  }
-
-  eq(other: MarkdownTableControlsWidget): boolean {
-    return this.lineNumber === other.lineNumber;
-  }
-
-  toDOM(): HTMLElement {
-    const root = document.createElement("div");
-    root.className = "cm-live-table-controls";
-    root.setAttribute("contenteditable", "false");
-
-    const addButton = (action: TableAction, label: string, title: string) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "cm-live-table-control";
-      button.dataset.tableAction = action;
-      button.dataset.tableLine = String(this.lineNumber);
-      button.title = title;
-      button.textContent = label;
-      root.appendChild(button);
-    };
-
-    addButton("add-row-below", "+ Row", "Add row below");
-    addButton("add-column-right", "+ Column", "Add column to the right");
-
-    return root;
-  }
 }
 
 function parseTableCells(row: string): string[] {
@@ -2191,25 +2086,12 @@ function focusTableCell(cell: HTMLTableCellElement, selectAll = false) {
   selection?.addRange(range);
 }
 
-function appendTableRow(
-  table: HTMLTableElement, column: number, view: EditorView,
-  saveTable: (cell?: HTMLTableCellElement) => void, wrapper: HTMLElement,
-) {
-  const row = table.tBodies[0].insertRow();
-  for (const header of Array.from(table.rows[0].cells)) {
-    const cell = row.insertCell();
-    cell.style.textAlign = header.style.textAlign;
-    setupEditableCell(cell, view, saveTable, wrapper);
-  }
-  focusTableCell(row.cells[column]);
-  saveTable();
-}
-
 function setupEditableCell(
   cell: HTMLTableCellElement,
   view: EditorView,
-  saveTable: (cell?: HTMLTableCellElement) => void,
+  saveTable: (cell: HTMLTableCellElement) => void,
   wrapper: HTMLElement,
+  apply: (action: TableCommand, row: number, col: number) => void,
 ) {
   if (view.state.readOnly) return;
   cell.setAttribute("contenteditable", "true");
@@ -2219,6 +2101,12 @@ function setupEditableCell(
     e.stopPropagation();
     if (e.isComposing || e.keyCode === 229 || e.altKey) return;
     if (e.ctrlKey || e.metaKey) {
+      if (cell.dataset.tableUndo && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undo(view);
+        view.focus();
+        return;
+      }
       if (e.key.toLowerCase() === "a" && !e.shiftKey) {
         e.preventDefault();
         focusTableCell(cell, true);
@@ -2242,7 +2130,7 @@ function setupEditableCell(
     if (e.key !== "Escape" && target) {
       focusTableCell(target);
     } else if (e.key === "Enter" && !backwards) {
-      appendTableRow(table, column, view, saveTable, wrapper);
+      apply("row-after", row.rowIndex, column);
     } else if (e.key === "Tab" && !backwards) {
       wrapper.querySelector<HTMLButtonElement>(".cm-live-table-control")?.focus();
     } else {
@@ -2269,7 +2157,9 @@ function setupEditableCell(
     if (text) document.execCommand("insertText", false, text.replace(/[\r\n\t]+/g, " "));
   });
 
+  cell.addEventListener("blur", () => { delete cell.dataset.tableUndo; });
   cell.addEventListener("input", event => {
+    delete cell.dataset.tableUndo;
     if (!(event as InputEvent).isComposing) saveTable(cell);
   });
   cell.addEventListener("compositionend", () => saveTable(cell));
@@ -2287,10 +2177,6 @@ function isTableSeparator(text: string): boolean {
   return parseTableCells(text).every((cell) => /^:?-+:?$/.test(cell.trim()));
 }
 
-function formatTableRow(cells: string[]): string {
-  return `| ${cells.join(" | ")} |`;
-}
-
 function getTableRange(doc: EditorState["doc"], lineNumber: number): { start: number; end: number } | null {
   if (lineNumber < 1 || lineNumber > doc.lines || !isTableRow(doc.line(lineNumber).text)) return null;
 
@@ -2304,57 +2190,6 @@ function getTableRange(doc: EditorState["doc"], lineNumber: number): { start: nu
   const hasSeparator = Array.from({ length: end - start + 1 }, (_, index) => start + index)
     .some((line) => isTableSeparator(doc.line(line).text));
   return hasSeparator ? { start, end } : null;
-}
-
-function normalizeTableRows(rows: string[]): string[] {
-  const maxColumns = Math.max(1, ...rows.map((row) => parseTableCells(row).length));
-  return rows.map((row) => {
-    const cells = parseTableCells(row);
-    while (cells.length < maxColumns) {
-      cells.push(isTableSeparator(row) ? "---" : "");
-    }
-    return formatTableRow(cells);
-  });
-}
-
-function applyTableAction(view: EditorView, action: TableAction, lineNumber: number) {
-  const tableRange = getTableRange(view.state.doc, lineNumber);
-  if (!tableRange) return;
-
-  const rows = Array.from({ length: tableRange.end - tableRange.start + 1 }, (_, index) =>
-    view.state.doc.line(tableRange.start + index).text,
-  );
-  const normalizedRows = normalizeTableRows(rows);
-  const activeRowIndex = Math.max(0, Math.min(lineNumber - tableRange.start, normalizedRows.length - 1));
-  const columnCount = Math.max(1, ...normalizedRows.map((row) => parseTableCells(row).length));
-
-  let nextRows = normalizedRows;
-  if (action === "add-row-below") {
-    const insertIndex = activeRowIndex + 1;
-    const nextRow = formatTableRow(Array.from({ length: columnCount }, () => ""));
-    nextRows = [
-      ...normalizedRows.slice(0, insertIndex),
-      nextRow,
-      ...normalizedRows.slice(insertIndex),
-    ];
-  } else if (action === "add-column-right") {
-    nextRows = normalizedRows.map((row) => {
-      const cells = parseTableCells(row);
-      const insertAt = Math.max(1, cells.length);
-      cells.splice(insertAt, 0, isTableSeparator(row) ? "---" : "");
-      return formatTableRow(cells);
-    });
-  }
-
-  const startLine = view.state.doc.line(tableRange.start);
-  const endLine = view.state.doc.line(tableRange.end);
-  const nextText = nextRows.join("\n");
-  view.dispatch({
-    changes: { from: startLine.from, to: endLine.to, insert: nextText },
-    selection: { anchor: startLine.from },
-    userEvent: "input",
-  });
-  view.focus();
 }
 
 const hiddenSyntax = Decoration.replace({ widget: new EmptyInlineWidget(), inclusive: false });
@@ -6282,20 +6117,6 @@ export const Editor = React.memo(function Editor({
           contextmenu(event, _view) {
             handleContextMenuRef.current?.(event);
             return true;
-          },
-          click(event, view) {
-            const target = event.target as HTMLElement | null;
-            const button = target?.closest<HTMLButtonElement>("[data-table-action][data-table-line]");
-            if (!button) return false;
-            event.preventDefault();
-            event.stopPropagation();
-            const action = button.dataset.tableAction as TableAction | undefined;
-            const lineNumber = Number(button.dataset.tableLine);
-            if ((action === "add-row-below" || action === "add-column-right") && Number.isFinite(lineNumber)) {
-              applyTableAction(view, action, lineNumber);
-              return true;
-            }
-            return false;
           },
         }),
         EditorView.editable.of(!readOnly),
