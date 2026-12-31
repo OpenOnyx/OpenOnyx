@@ -53,7 +53,6 @@ interface FileOperationsOptions {
   openFile: (path: string) => Promise<void>;
   skipTabSyncRef: React.MutableRefObject<boolean>;
   handleRenameFile: (oldPath: string, newName: string) => Promise<void>;
-  handleMoveFile: (oldPath: string, newPath: string) => Promise<void>;
   allNoteNames: { name: string; path: string }[];
   noteContentCache: Map<string, string>;
   setNoteContentCache: React.Dispatch<React.SetStateAction<Map<string, string>>>;
@@ -90,7 +89,6 @@ export function useFileOperations({
   openFile,
   skipTabSyncRef,
   handleRenameFile,
-  handleMoveFile,
   allNoteNames,
   noteContentCache,
   setNoteContentCache,
@@ -260,21 +258,6 @@ export function useFileOperations({
     [handleRenameFile, promptForInput, showToast],
   );
 
-  const handleNoteMenuMove = useCallback(
-    async (path: string) => {
-      const nextPathInput = await promptForInput("Move file to", "Enter a vault-relative destination path:", path);
-      if (!nextPathInput) return;
-
-      const trimmed = nextPathInput.replace(/^[/\\]+/, "").trim();
-      if (!trimmed || trimmed === path) return;
-
-      const oldExt = path.match(/\.[a-z0-9]+$/i)?.[0] || "";
-      const nextPath = /\.[a-z0-9]+$/i.test(trimmed) || !oldExt ? trimmed : `${trimmed}${oldExt}`;
-      await handleMoveFile(path, nextPath);
-    },
-    [handleMoveFile, promptForInput],
-  );
-
   const handleCopyNoteRelativePath = useCallback(
     (path: string) => {
       void api.writeClipboardText(path);
@@ -436,7 +419,6 @@ export function useFileOperations({
     handleNoteMenuToggleBacklinks,
     handleSplitNotePane,
     handleNoteMenuRename,
-    handleNoteMenuMove,
     handleCopyNoteRelativePath,
     handleCopyNoteAbsolutePath,
     handleOpenNoteInDefaultApp,

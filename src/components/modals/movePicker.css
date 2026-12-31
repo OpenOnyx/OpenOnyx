@@ -1,0 +1,32 @@
+.move-picker {
+  width: min(452px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  margin: auto; padding: 0; border: 1px solid var(--border-medium); border-radius: 18px;
+  color: var(--text-primary); background: var(--bg-elevated); box-shadow: var(--shadow-lg);
+  font: 400 14px/1.45 var(--font-interface, system-ui); overflow: auto;
+}
+.move-picker::backdrop { background: rgb(0 0 0 / .44); }
+.move-picker form { display: flex; flex-direction: column; gap: 12px; padding: 18px; max-height: calc(100dvh - 28px); }
+.move-picker :is(header, footer, label, button, .move-row) { display: flex; align-items: center; gap: 8px; }
+.move-picker h2 { font-size: 17px; font-weight: 600; letter-spacing: -.025em; flex: 1; }
+.move-picker :is(h2, span, .move-location) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.move-picker button { cursor: pointer; border-radius: 8px; padding: 7px 9px; color: var(--text-secondary); }
+.move-picker button:enabled:hover { background: var(--bg-hover); color: var(--text-primary); }
+.move-picker button:disabled { cursor: default; opacity: .55; }
+.move-picker button:focus-visible { outline: 2px solid var(--accent-primary); }
+.move-picker svg { flex: none; }
+.move-picker :is(label, form > input) { border: 1px solid var(--border-medium); background: var(--bg-tertiary); color: var(--text-secondary); border-radius: 10px; padding: 9px 12px; }
+.move-picker input { flex: 1; min-width: 0; color: var(--text-primary); outline: none; }
+.move-picker :is(label:focus-within, form > input:focus) { border-color: var(--accent-primary); }
+.move-destinations { max-height: min(40dvh, 350px); min-height: 80px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.move-picker .move-row { gap: 0; }
+.move-row > i, .move-row button:first-child { width: 25px; padding: 6px; }
+.move-row button[role=option] { flex: 1; min-width: 0; text-align: left; }
+.move-row span { margin-right: auto; }
+.move-row button[aria-selected=true] { color: var(--accent-primary); background: var(--studio-selection, var(--bg-active)); }
+.move-picker :is(small, p) { font-size: 12px; color: var(--text-secondary); }
+.move-destinations > small { display: block; font-weight: 500; padding: 7px 6px; }
+.move-picker [role=alert] { color: var(--danger); }
+.move-picker footer { border-top: 1px solid var(--border-medium); padding-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
+.move-picker footer button:first-child:nth-last-child(3) { margin-right: auto; }
+.move-picker footer button[type=submit] { color: var(--text-on-accent); background: var(--accent-primary); padding-inline: 15px; font-weight: 550; }
+.move-picker footer button[type=submit]:hover { filter: brightness(1.06); }

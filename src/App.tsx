@@ -52,6 +52,7 @@ const GraphView = React.lazy(() => import("./components/graph/GraphView").then((
 const AIKnowledgeGraph = React.lazy(() => import("./components/graph/AIKnowledgeGraph").then((m) => ({ default: m.AIKnowledgeGraph })));
 const CanvasView = React.lazy(() => import("./components/canvas/CanvasView").then((m) => ({ default: m.CanvasView })));
 const SearchModal = React.lazy(() => import("./components/modals/SearchModal").then((m) => ({ default: m.SearchModal })));
+const MovePicker = React.lazy(() => import("./components/modals/MovePicker").then(m => ({ default: m.MovePicker })));
 const BookmarkModal = React.lazy(() => import("./components/modals/BookmarkModal").then((m) => ({ default: m.BookmarkModal })));
 const CommandPalette = React.lazy(() => import("./components/modals/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const VaultManager = React.lazy(() => import("./components/settings/VaultManager").then((m) => ({ default: m.VaultManager })));
@@ -4407,6 +4408,11 @@ export default function App() {
     setModal,
   });
 
+  const [moveRequest, setMoveRequest] = useState<{ path: string; owner: VaultSelection } | null>(null);
+  const handleNoteMenuMove = useCallback((path: string) => {
+    if (ownsSelection(selection) && path && !path.startsWith("__")) setMoveRequest({ path, owner: selection });
+  }, [ownsSelection, selection]);
+
   const revealNoteInLibrary = useCallback((path: string) => {
     if (!path || path.startsWith("__")) return;
     const slash = path.lastIndexOf("/");
@@ -4424,7 +4430,6 @@ export default function App() {
     handleNoteMenuToggleBacklinks,
     handleSplitNotePane,
     handleNoteMenuRename,
-    handleNoteMenuMove,
     handleCopyNoteRelativePath,
     handleCopyNoteAbsolutePath,
     handleOpenNoteInDefaultApp,
@@ -4464,7 +4469,6 @@ export default function App() {
     openFile,
     skipTabSyncRef,
     handleRenameFile,
-    handleMoveFile,
     allNoteNames,
     noteContentCache,
     setNoteContentCache,
@@ -5900,6 +5904,7 @@ export default function App() {
                   onDeleteFile={handleDeleteFile}
                   onRenameFile={handleRenameFile}
                   onMoveFile={handleMoveFile}
+                  onPickDestination={handleNoteMenuMove}
                   onRefresh={refreshFileTree}
                   onCollapse={handleCloseSidebar}
                   onToggleStar={handleToggleSidebarStar}
@@ -6381,6 +6386,19 @@ export default function App() {
             dateFormat={settings.templateDateFormat}
             timeFormat={settings.templateTimeFormat}
           />
+        </React.Suspense>
+      )}
+
+      {moveRequest && vaultPath && moveRequest.owner === selection && (
+        <React.Suspense fallback={null}>
+          <MovePicker vault={vaultPath} source={moveRequest.path} entries={fileTree}
+            exists={path => api.fileExists(path)} current={() => ownsSelection(moveRequest.owner)}
+            create={async path => {
+              await api.createDirectory(path);
+              if (ownsSelection(moveRequest.owner)) await refreshFileTree();
+            }}
+            move={(from, to) => handleMoveFile(from, to, true)}
+            close={() => setMoveRequest(null)} />
         </React.Suspense>
       )}
 

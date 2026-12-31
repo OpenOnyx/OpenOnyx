@@ -62,6 +62,7 @@ interface SidebarProps {
   onNewFolder: (parentPath: string) => void;
   onDeleteFile: (path: string, isDir: boolean) => void;
   onRenameFile: (oldPath: string, newName: string) => void;
+  onPickDestination?: (path: string) => void;
   onMoveFile: (oldPath: string, newPath: string) => void | Promise<void>;
   onRefresh: () => void;
   onToggleStar: (path: string) => void;
@@ -397,6 +398,7 @@ function SidebarComponent({
   onDeleteFile,
   onRenameFile,
   onMoveFile,
+  onPickDestination,
   onRefresh,
   onToggleStar,
   onCollapse,
@@ -465,10 +467,6 @@ function SidebarComponent({
   const [renameValue, setRenameValue] = useState("");
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const [draggingPath, setDraggingPath] = useState<string | null>(null);
-  const [moveModal, setMoveModal] = useState<{
-    path: string;
-    isDir: boolean;
-  } | null>(null);
   const [showStarred, setShowStarred] = useState(true);
   const [showGroups, setShowGroups] = useState(true);
   const [groupContextMenu, setGroupContextMenu] = useState<{
@@ -532,34 +530,6 @@ function SidebarComponent({
     if (keepRows && listRef.current) listRef.current.scrollTop = scrollTop.current;
   }, [keepRows]);
 
-  const availableDirectories = useMemo(() => {
-    if (!explorerOpen || !moveModal) return [];
-    
-    const dirs: Array<{ path: string; name: string; depth: number }> = [
-      { path: "", name: "Root Directory ( / )", depth: 0 }
-    ];
-    
-    const walk = (items: FileEntry[], depth: number) => {
-      for (const entry of items) {
-        if (entry.isDirectory) {
-          // Do not include the folder itself or any subfolder of the folder being moved
-          if (moveModal.isDir && (entry.path === moveModal.path || entry.path.startsWith(moveModal.path + "/"))) {
-            continue;
-          }
-          dirs.push({
-            path: entry.path,
-            name: entry.name,
-            depth: depth + 1
-          });
-          if (entry.children) {
-            walk(entry.children, depth + 1);
-          }
-        }
-      }
-    };
-    walk(fileTree, 0);
-    return dirs;
-  }, [explorerOpen, fileTree, moveModal]);
   const [showVaultMenu, setShowVaultMenu] = useState(false);
   const vaultMenuRef = useRef<HTMLDivElement>(null);
   const vaultButtonRef = useRef<HTMLButtonElement>(null);
@@ -1785,7 +1755,7 @@ function SidebarComponent({
           else onCreateGroupFromFile(path);
         }}
         rename={() => startRename(contextMenu.path)}
-        move={() => setMoveModal({ path: contextMenu.path, isDir: contextMenu.isDir })}
+        move={() => onPickDestination?.(contextMenu.path)}
         subfolder={() => onNewFolder(contextMenu.path)}
         remove={() => onDeleteFile(contextMenu.path, contextMenu.isDir)}
       />}
@@ -1863,85 +1833,6 @@ function SidebarComponent({
             })()}
           </div>
         </>
-      )}
-      {moveModal && (
-        <div className="motion-dialog-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="absolute inset-0" onClick={() => setMoveModal(null)} />
-          <div className="motion-dialog relative flex flex-col w-[min(90vw,440px)] max-h-[75vh] rounded-xl border border-[var(--border-medium)] bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-xl overflow-hidden z-10">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Move {moveModal.isDir ? "Folder" : "Note"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setMoveModal(null)}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-1 max-h-[40vh]">
-              <div className="px-2 pb-1.5 text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Select Destination Folder
-              </div>
-              {availableDirectories.map((dir) => {
-                const displayName = dir.name;
-                const currentParent = moveModal.path.substring(0, moveModal.path.lastIndexOf("/"));
-                const isCurrentParent = currentParent === dir.path;
-                
-                return (
-                  <button
-                    key={dir.path}
-                    type="button"
-                    onClick={async () => {
-                      if (isCurrentParent) {
-                        setMoveModal(null);
-                        return;
-                      }
-                      const parts = moveModal.path.split("/");
-                      const fileName = parts.pop() || moveModal.path;
-                      const nextPath = dir.path ? `${dir.path}/${fileName}` : fileName;
-                      
-                      try {
-                        await onMoveFile(moveModal.path, nextPath);
-                      } catch (err) {
-                        console.error("Move failed:", err);
-                      }
-                      setMoveModal(null);
-                    }}
-                    className={cx(
-                      "flex items-center gap-2 rounded-md py-1.5 px-3 text-left transition-colors duration-150 text-xs w-full",
-                      isCurrentParent 
-                        ? "text-[var(--text-muted)] bg-[var(--bg-secondary)] cursor-not-allowed opacity-60" 
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                    )}
-                    style={{ paddingLeft: `${dir.depth * 16 + 12}px` }}
-                    disabled={isCurrentParent}
-                  >
-                    <Folder size={14} className="shrink-0 opacity-70" />
-                    <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                      {displayName}
-                    </span>
-                    {isCurrentParent && (
-                      <span className="text-[10px] italic text-[var(--text-muted)] ml-auto shrink-0">
-                        Current Parent
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex justify-end gap-2 px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-              <button
-                type="button"
-                onClick={() => setMoveModal(null)}
-                className="rounded-md border border-[var(--border-medium)] bg-[var(--bg-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </>
   );

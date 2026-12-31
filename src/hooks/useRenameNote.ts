@@ -148,7 +148,7 @@ export function useRenameNote({
     refreshFileTree,
   ]);
 
-  const handleMoveFile = useCallback(async (oldPath: string, newPath: string) => {
+  const handleMoveFile = useCallback(async (oldPath: string, newPath: string, reportInline = false) => {
     if (oldPath === newPath) return;
 
     clearAutoSaveTimer();
@@ -197,7 +197,11 @@ export function useRenameNote({
         await app.vault.rename(vaultEntry, newPath);
       } else {
         await api.renameFile(oldPath, newPath);
-        await app?.vault.refreshFiles?.();
+        // The rename has already committed. A stale plugin cache must not invite a second move.
+        if (window.electronAPI) {
+          try { await app?.vault.refreshFiles?.(); }
+          catch (error) { console.warn("Unable to refresh vault cache after move", error); }
+        }
       }
 
       updateEmbeddingsAfterRename(oldPath, newPath, isDirectory);
@@ -206,6 +210,7 @@ export function useRenameNote({
 
       await refreshFileTree();
     } catch (err) {
+      if (reportInline) throw err;
       console.error("Move failed:", err);
       setModal({
         type: "confirm",
