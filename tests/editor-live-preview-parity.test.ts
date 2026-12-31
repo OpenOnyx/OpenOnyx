@@ -473,3 +473,25 @@ it('maps existing inline formatting for plain prefix and trailing edits and rest
     host.remove();
   }
 });
+
+it('leaves Ctrl/Cmd+Shift+F to vault search and keeps Ctrl+F local', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(Editor, {
+      tabs: [{ id: 'find', path: 'note.md', name: 'Note', isModified: false }],
+      activeTabId: 'find', documentPath: 'note.md', content: 'Find me', viewMode: 'editor',
+      onAdjustFontSize: vi.fn(), onTabSelect: vi.fn(), onTabClose: vi.fn(),
+      onContentChange: vi.fn(), onViewModeChange: vi.fn(), onLinkClick: vi.fn(),
+    })));
+    const press = (modifiers: KeyboardEventInit) => act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, ...modifiers }));
+    });
+    press({ ctrlKey: true, shiftKey: true });
+    press({ metaKey: true, shiftKey: true });
+    expect(host.querySelector('input[placeholder="Find"]')).toBeNull();
+    press({ ctrlKey: true });
+    expect(host.querySelector('input[placeholder="Find"]')).not.toBeNull();
+  } finally { act(() => root.unmount()); host.remove(); }
+});
