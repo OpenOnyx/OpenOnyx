@@ -1,0 +1,72 @@
+.studio-note-location {
+  display: flex;
+  align-items: center;
+  gap: .32em;
+  height: 21px;
+  z-index: 1;
+}
+.studio-note-location button, .note-directory button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.studio-note-location button, .note-directory span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-note-location button {
+  border-radius: 4px;
+  height: 100%;
+}
+.studio-note-location button:is(:hover, [aria-expanded="true"]) {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.studio-note-location button:focus-visible, .note-directory button:focus-visible {
+  outline: 1px solid var(--editor-caret);
+  outline-offset: -1px;
+}
+.note-directory {
+  position: fixed;
+  z-index: 5001;
+  width: min(290px, 100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  max-height: min(380px, 100vh - 16px);
+  padding: 5px;
+  background: var(--bg-elevated, var(--bg-secondary));
+  border: 1px solid var(--border-medium);
+  border-radius: 15px;
+  box-shadow: 0 12px 36px #0003;
+  color: var(--text-primary);
+  font: 500 13px/1.4 var(--font-interface, system-ui);
+}
+.note-directory-list { overflow-y: auto; overscroll-behavior: contain; }
+.note-directory :is(header, button, .note-directory-row) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.note-directory :is(header, p) {
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding-bottom: 4px;
+  margin: 0 0 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.note-directory p { padding: 10px; border: none; }
+.note-directory header span:first-child { padding-left: 10px; }
+.note-directory span { text-align: start; flex: 1; }
+.note-directory button { border-radius: 9px; min-height: 33px; width: 33px; justify-content: center; }
+.note-directory button[data-entry] { flex: 1; min-width: 0; padding-inline: 10px; gap: 9px; }
+.note-directory svg { flex: none; opacity: .85; }
+.note-directory button[aria-current] { color: var(--accent-primary); background: var(--bg-active); }
+.note-directory button:is(:hover, :focus-visible) { background: var(--bg-hover); }
+.note-directory-row button + button { color: var(--text-secondary); }

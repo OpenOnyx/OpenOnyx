@@ -4439,6 +4439,23 @@ export default function App() {
     onRevealNoteInNavigation: revealNoteInLibrary,
   });
 
+  // Breadcrumbs and note previews can open known notes next to the current
+  // leaf without replacing it or changing the source tab's reading mode.
+  useEffect(() => {
+    const openBeside = (event: Event) => {
+      const { path } = (event as CustomEvent<{ path?: string }>).detail ?? {};
+      if (!path || !focusedLeafId || activeSelection.current !== selection ||
+          !isHostEditableMarkdownPath(path) || !allNoteNames.some(note => note.path === path)) return;
+      const existing = tabs.find(tab => tab.path === path);
+      handleSplitNotePane(focusedLeafId, {
+        id: existing?.id ?? generateId(), path, name: getNoteName(path),
+        isModified: false, groupId: activeGroupId ?? undefined,
+      }, "right");
+    };
+    document.addEventListener("studio:open-beside", openBeside);
+    return () => document.removeEventListener("studio:open-beside", openBeside);
+  }, [activeGroupId, allNoteNames, focusedLeafId, handleSplitNotePane, selection, tabs]);
+
   const handleRevealFolderInNavigation = useCallback((path: string) => {
     setShowSidebar(true);
     setShowSearch(false);

@@ -81,6 +81,7 @@ import { codeFolding, foldedRanges, syntaxHighlighting, HighlightStyle, syntaxTr
 import { tags as t } from "@lezer/highlight";
 import { Tab, ViewMode } from "../../types";
 import { ImageViewer, type ImageGallery } from "./ImageViewer";
+import { NoteLocation, noteLocation } from "./NoteLocation";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { Marked, marked } from "marked";
@@ -302,17 +303,6 @@ interface MarkdownEditorBinding {
 function releaseMarkdownEditor(view: MarkdownEditorBinding | null, editor: ObsidianEditor) {
   // The public editor and sourceMode getters can fall back to the workspace's active editor.
   if (view?._editor === editor) view.editor = null;
-}
-
-// Note paths are vault-relative. Never display an absolute path or the filename.
-function noteLocation(vaultName: string | undefined, path: string | undefined) {
-  if (!vaultName || !path || !/\.md$/i.test(path) || /\.excalidraw\.md$/i.test(path)) return null;
-  const vault = vaultName.split(/[/\\]/).filter(Boolean).pop();
-  if (!vault) return null;
-  const parts = path.split(/[/\\]/);
-  parts.pop();
-  if (/^(?:[/\\]|[a-z]+:)/i.test(path) || parts.includes("..")) return vault;
-  return [vault, ...parts.filter(part => part && part !== ".")].join(" / ");
 }
 
 interface EditorProps {
@@ -5791,7 +5781,7 @@ export const Editor = React.memo(function Editor({
     ? viewRef.current : null;
   const referenceHost = referenceView?.state.field(noteReferencesField, false)?.slot.host;
   const breadcrumb = location && (
-    <div className="studio-note-location" title={location} contentEditable={false}>{location}</div>
+    <NoteLocation key={"location:" + location.path} location={location} notes={availableNotes} onOpen={onOpenNote} />
   );
 
   // Initialize CodeMirror only while the editing surface is visible. Reading

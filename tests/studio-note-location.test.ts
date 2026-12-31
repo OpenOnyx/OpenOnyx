@@ -105,3 +105,57 @@ it("mounts independent collapsed references in split view and keeps the Markdown
   })));
   expect(host.querySelector(".note-references-toggle")).toBeNull();
 });
+
+it("navigates folders and opens exact note paths from a live editor without changing its source", async () => {
+  const onOpenNote = vi.fn();
+  const beside = vi.fn();
+  const notes = ["Bay/Log.md", "Bay/A/Log.md", "Bay/A/B/More.md", "Bay/Plan.canvas", "Bay/../Bad.md", "Bays/Other.md"]
+    .map(path => ({ name: path, path }));
+  const press = (key: string) => act(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  document.addEventListener("studio:open-beside", beside);
+  try {
+    await act(async () => root.render(pane("id", "Bay/Log.md", { onOpenNote, availableNotes: notes })));
+    const crumb = host.querySelector<HTMLButtonElement>('.studio-note-location [data-folder="Bay"]')!;
+    act(() => crumb.click());
+    const dialog = () => document.querySelector(".note-directory");
+    expect(Array.from(dialog()!.querySelectorAll("[data-entry]"), n => n.textContent)).toEqual(["A", "Log"]);
+    expect(document.activeElement?.textContent).toBe("A");
+    press("ArrowRight");
+    expect(dialog()?.getAttribute("aria-label")).toBe("Bay/A");
+    press("ArrowLeft");
+    press("Escape");
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(crumb);
+    press("ArrowDown");
+    press("ArrowRight");
+    press("End");
+    press("ArrowRight");
+    expect(beside.mock.calls[0][0].detail).toEqual({ path: "Bay/A/Log.md" });
+    expect(onOpenNote).not.toHaveBeenCalled();
+    act(() => crumb.click());
+    act(() => dialog()!.querySelector<HTMLButtonElement>("[aria-current]")!.click());
+    expect(onOpenNote).toHaveBeenCalledWith("Bay/Log.md");
+    expect(dialog()).toBeNull();
+    expect(change).not.toHaveBeenCalled();
+  } finally { document.removeEventListener("studio:open-beside", beside); }
+});
+
+it("copies only a relative note path from Read and closes its menu when switching notes", async () => {
+  const { getAPI } = await import("../src/utils/api");
+  const copy = vi.spyOn(getAPI(), "writeClipboardText").mockResolvedValue(undefined);
+  const settings = { viewMode: "preview" as const, onOpenNote: vi.fn() };
+  try {
+    await act(async () => root.render(pane("id", "Bay/Study log.md", settings)));
+    const crumb = host.querySelector<HTMLButtonElement>('.studio-note-location [data-folder="Bay"]')!;
+    await act(async () => {
+      crumb.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    expect(copy).toHaveBeenCalledWith("Bay/Study log.md");
+    expect(document.querySelector(".note-directory [role=status]")?.textContent).toBe("Note path copied");
+    await act(async () => root.render(pane("id", "/private/Log.md", settings)));
+    expect(document.querySelector(".note-directory")).toBeNull();
+    expect(host.querySelector(".studio-note-location button")).toBeNull();
+  } finally { copy.mockRestore(); }
+});
