@@ -23,7 +23,6 @@ type Props = {
   onLinkClick: (path: string, heading?: string) => void;
 };
 export function ReadingGuide({ scroller, positionKey, initial, content, focused, onLinkClick }: Props) {
-  const progress = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLButtonElement>(null);
   const [section, setSection] = useState("");
   const [back, setBack] = useState<number>();
@@ -42,12 +41,6 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
     let timer = 0;
     const update = () => {
       frame = 0;
-      const range = scroller.scrollHeight - scroller.clientHeight;
-      const y = scroller.scrollTop;
-      if (progress.current) {
-        progress.current.hidden = range < 80;
-        progress.current.style.transform = "scaleX(" + Math.min(1, y / Math.max(1, range)) + ")";
-      }
       const top = scroller.getBoundingClientRect().top + 90;
       let low = 0, high = headings.length;
       while (low < high) {
@@ -116,7 +109,6 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
     if (section && !dialog.current?.open) dialog.current?.showModal?.();
   }, [section]);
   return <>
-    <div ref={progress} className="read-progress" aria-hidden="true" />
     <button ref={marker} type="button" className="read-marker" aria-label="Focus current section"
       title="Focus current section" onClick={() => setSection(readingSection(content,current.current))}><Scan size={15}/></button>
     {back !== undefined && <button className="read-back" onClick={() => {

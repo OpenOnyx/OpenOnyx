@@ -27,7 +27,7 @@ const entries: Preference[] = [
   ["editor", "Line Numbers"],
   ["editor", "Strict Line Breaks"],
   ["editor", "Vim Key Bindings", "keybindings"],
-  ["focus", "Focus timer", "mode F8 deep writing paragraph reading progress layout workspace session summary distraction free work Pomodoro short long breaks forest grow tree countdown stopwatch rounds"],
+  ["focus", "Focus timer", "mode F8 deep writing paragraph reading outline headings layout workspace session summary distraction free work Pomodoro short long breaks forest grow tree countdown stopwatch rounds"],
   ["appearance", "Themes and colors", "wallpaper blur opacity background accent"],
   ["appearance", "Display Vertical Ribbon"],
   ["appearance", "Application Zoom Scale"],

@@ -6,7 +6,7 @@ import "./focus.css";
 
 const layouts = {
   deep: ["Deep", "Keep only your notes and the focus bar visible."],
-  reading: ["Reading", "Follow your progress and jump between headings from the outline."],
+  reading: ["Reading", "The outline highlights your current section. Select a heading to jump to it."],
   writing: ["Writing", "Gently highlight the paragraph you’re editing."],
 };
 

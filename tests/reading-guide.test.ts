@@ -17,6 +17,7 @@ it("includes nested headings, ignores fenced examples and stops at the next sibl
 it("keeps the previous position for the focused reader and remembers it in the same vault", async () => {
   const host = document.createElement("div");
   const scroller = document.createElement("div");
+  scroller.innerHTML = '<div class="markdown-preview"><h1>Heading</h1></div>';
   document.body.append(host,scroller);
   const root = createRoot(host);
   const render = async (positionKey: string, focused = true) => {
@@ -32,6 +33,9 @@ it("keeps the previous position for the focused reader and remembers it in the s
     await new Promise(requestAnimationFrame);
     scroller.scrollTop = 525;
     scroller.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+    expect(host.querySelector(".read-marker")?.getAttribute("data-heading")).toBe("Heading");
+    expect(host.querySelector(".read-progress, [role=progressbar]")).toBeNull();
     await act(async () => { document.dispatchEvent(new CustomEvent("editor:goto-line")); });
     scroller.scrollTop = 1405;
     await act(async () => host.querySelector<HTMLButtonElement>(".read-back")!.click());
