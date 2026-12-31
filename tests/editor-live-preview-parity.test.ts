@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot } from 'react-dom/client';
-import { Decoration, EditorView } from '@codemirror/view';
+import { Decoration, EditorView, runScopeHandlers } from '@codemirror/view';
 import { expect, it, vi } from 'vitest';
 import { Editor } from '../src/components/editor/Editor';
 
@@ -194,6 +194,39 @@ it('keeps a text-height table caret and edits only the active cell across keyboa
     expect(document.activeElement).toBe(wrapper.querySelector('th:last-child'));
     expect(view!.state.doc.toString()).toContain('| :---: | ---: | --- |');
     expect(view!.state.doc.toString()).toContain('__two__');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it('keeps underline tags paired on Enter in a rendered heading and leaves code examples alone', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  let view!: EditorView;
+  const title = '# <u>Prepositions</u>';
+  const content = title + '\n\n## <u>North Sea</u>\n\n~~~\n' + title + '\n~~~';
+  try {
+    await act(async () => root.render(React.createElement(Editor, {
+      tabs: [{ id: 'h', path: 'h.md', name: 'Heading', isModified: false }],
+      activeTabId: 'h', documentPath: 'h.md', content, viewMode: 'editor',
+      onAdjustFontSize: vi.fn(), onTabSelect: vi.fn(), onTabClose: vi.fn(),
+      onContentChange: vi.fn(), onViewModeChange: vi.fn(), onLinkClick: vi.fn(),
+      onEditorViewReady: (editor: EditorView | null) => { if (editor) view = editor; },
+    })));
+    const enter = (anchor: number) => act(() => {
+      view.dispatch({ selection: { anchor } });
+      expect(runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')).toBe(true);
+    });
+    enter(title.indexOf('</u>'));
+    expect(view.state.doc.line(1).text).toBe(title);
+    expect(view.state.selection.main.head).toBe(title.length + 1);
+    enter(view.state.doc.toString().indexOf(' Sea'));
+    expect(view.state.doc.toString()).toContain('## <u>North</u>\n<u> Sea</u>');
+    expect(view.state.sliceDoc(view.state.selection.main.head, view.state.selection.main.head + 4)).toBe(' Sea');
+    enter(view.state.doc.toString().lastIndexOf('</u>'));
+    expect(view.state.doc.toString()).toContain('~~~\n# <u>Prepositions\n</u>');
   } finally {
     await act(async () => root.unmount());
     host.remove();

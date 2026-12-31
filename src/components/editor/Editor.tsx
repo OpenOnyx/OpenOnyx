@@ -530,6 +530,37 @@ const handleDelete = (view: EditorView): boolean => {
   return false;
 };
 
+// The visible end of an underlined heading can be just before its hidden </u>.
+// Keep the tags paired when splitting the text, and leave source mode and code alone.
+function enterUnderlinedHeading(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly || state.selection.ranges.length !== 1 || !state.selection.main.empty) return false;
+  const { head } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  if (!/^ {0,3}(?:<u>)?#{1,6}\s/.test(line.text)) return false;
+  for (let node = syntaxTree(state).resolve(head, -1); node.parent; node = node.parent) {
+    if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") return false;
+  }
+  for (const match of line.text.matchAll(/<u>([^<]+)<\/u>/g)) {
+    const start = line.from + match.index! + 3;
+    const end = start + match[1].length;
+    if (head < start || head > end) continue;
+    let hidden = false;
+    for (const ranges of state.facet(EditorView.atomicRanges)) {
+      ranges(view).between(end, end + 4, (from, to) => {
+        if (from === end && to === end + 4) hidden = true;
+      });
+    }
+    if (!hidden) return false;
+    const from = head === end ? end + 4 : head === start ? start - 3 : head;
+    const insert = head > start && head < end ? "</u>\n<u>" : "\n";
+    const anchor = from + insert.length + (head === start ? 3 : 0);
+    view.dispatch({ changes: { from, insert }, selection: { anchor }, scrollIntoView: true, userEvent: "input.type" });
+    return true;
+  }
+  return false;
+}
+
 function getEditorKeymapExtensions(settings?: AppSettings) {
   return keymap.of([
     { key: "Mod-b", run: toggleBold },
@@ -537,6 +568,7 @@ function getEditorKeymapExtensions(settings?: AppSettings) {
     { key: "Mod-e", run: toggleCode },
     { key: "Mod-`", run: toggleCode },
     { key: "Mod-Shift-x", run: toggleStrikethrough },
+    { key: "Enter", run: enterUnderlinedHeading },
     { key: "Backspace", run: handleBackspace },
     { key: "Delete", run: handleDelete },
     ...defaultKeymap,
