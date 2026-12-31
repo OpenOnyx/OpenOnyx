@@ -4,6 +4,8 @@
   scrollbar-width: thin;
   overscroll-behavior-inline: contain;
 }
+/* Leave a separate track for platforms with overlay scrollbars. */
+.studio-app .cm-live-table-wrapper[data-table-overflow] { padding-bottom: 12px; }
 .studio-app .cm-live-table-wrapper .cm-live-table-controls.table-edges {
   position: absolute;
   inset: 0;

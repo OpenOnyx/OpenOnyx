@@ -55,6 +55,12 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
     el.style.left = Math.max(root.scrollLeft, Math.min(x - 11, root.scrollLeft + root.clientWidth - 22)) + "px";
     el.style.top = Math.max(0, Math.min(y - 11, table.offsetHeight - 22)) + "px";
   }
+  function positionGrip(header: Cell) {
+    // A handle centered on the outside border creates a scrollbar on a table
+    // that already fits. Keep its full hit area inside the last column.
+    const edge = header.offsetLeft + header.offsetWidth;
+    grip.style.left = Math.min(edge - 4, table.offsetWidth - 8) + "px";
+  }
   function track(cell: Cell) {
     if (menu || drag || !table.contains(cell)) return;
     current = cell;
@@ -62,14 +68,26 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
     const right = cell.offsetLeft + cell.offsetWidth;
     const bottom = cell.offsetTop + cell.offsetHeight;
     const header = table.rows[0].cells[cell.cellIndex];
-    place(more, right - 17, cell.offsetTop + cell.offsetHeight - 11);
-    place(addRow, root.scrollLeft + root.clientWidth / 2, table.offsetHeight);
-    place(addColumn, root.scrollLeft + root.clientWidth, table.offsetHeight / 2);
+    const end = root.scrollLeft + root.clientWidth;
+    const mid = root.scrollLeft + root.clientWidth / 2;
+    const addX = end - 21, addY = table.offsetHeight / 2;
+    // Keep the middle of the cell free for placing the text cursor.
+    const singleHeader = table.rows.length === 1 && cell.offsetWidth >= 130;
+    const y = singleHeader ? addY : row === 0 ? cell.offsetTop + 12 : bottom - 12;
+    // Separate the 22px buttons, especially when the header is the only row.
+    const lastColumn = cell.cellIndex === table.rows[0].cells.length - 1;
+    let x = lastColumn ? addX : Math.min(right - 25, end - 21);
+    if (Math.abs(y - addY) < 24) x = Math.min(x, addX - 25);
+    if (y > table.offsetHeight - 35 && Math.abs(x - mid) < 24) x = mid - 25;
+    root.toggleAttribute("data-table-overflow", table.offsetWidth > root.clientWidth);
+    place(more, x, y);
+    place(addRow, mid, table.offsetHeight);
+    place(addColumn, addX, addY);
     place(insertRow, root.scrollLeft, bottom);
     place(insertCol, right, 0);
     insertRow.hidden = row === table.rows.length - 1;
-    insertCol.hidden = cell.cellIndex === table.rows[0].cells.length - 1;
-    grip.style.left = header.offsetLeft + header.offsetWidth - 4 + "px";
+    insertCol.hidden = lastColumn || right > end - 11 || right < root.scrollLeft + 11;
+    positionGrip(header);
     grip.style.top = "21px";
     grip.style.height = Math.max(12, table.rows[0].offsetHeight - 21) + "px";
   }
@@ -180,7 +198,7 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
     if (!drag) return;
     resize(drag.col, drag.width + e.clientX - drag.x);
     const header = table.rows[0].cells[drag.col];
-    grip.style.left = header.offsetLeft + header.offsetWidth - 4 + "px";
+    positionGrip(header);
   };
   grip.onlostpointercapture = () => { drag = undefined; track(current); };
   grip.ondblclick = reset;
