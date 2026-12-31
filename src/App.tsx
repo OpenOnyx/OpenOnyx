@@ -462,6 +462,8 @@ export default function App() {
   const setVaultPath = useCallback((path: string | null) => {
     const next = { path, generation: activeSelection.current.generation + 1, nativeGeneration: nativeGeneration(api) };
     setAskContext(null);
+    setStarredNotes([]);
+    setRecentFiles([]);
     activeSelection.current = next;
     setVault({ selection: next, tree: null });
     return next;
@@ -3547,31 +3549,46 @@ export default function App() {
   };
 
   const handleCreateNamedNote = useCallback(
-    async (rawName?: string) => {
+    async (rawName?: string, fromNewTab = false) => {
       if (!vaultPath) return;
 
       const trimmed = (rawName || "").trim();
-      if (!trimmed) {
+      if (!trimmed && !fromNewTab) {
         await handleNewNote();
         return;
       }
 
-      const fileName = /\.(md|canvas)$/i.test(trimmed)
+      let fileName = /\.(md|canvas)$/i.test(trimmed)
         ? trimmed
         : `${trimmed}.md`;
-      const content = isCanvasFile(fileName)
+      if (fromNewTab) {
+        if (!ownsSelection(selection)) return;
+        if (!trimmed) {
+          let suffix = 1;
+          fileName = "Untitled.md";
+          while (await api.fileExists(fileName)) {
+            if (!ownsSelection(selection)) return;
+            fileName = `Untitled ${++suffix}.md`;
+          }
+        } else if (await api.fileExists(fileName)) {
+          throw new Error("A note with this name already exists.");
+        }
+        if (!ownsSelection(selection)) return;
+      }
+      const content = !trimmed ? "" : isCanvasFile(fileName)
         ? JSON.stringify({ nodes: [], edges: [] }, null, 2)
         : `# ${trimmed.replace(/\.md$/i, "")}` + "\n\n";
 
       await api.createFile(fileName, content);
+      if (!ownsSelection(selection)) return;
       if (collaborationEngine.activeSpaceId && !isCanvasFile(fileName)) {
         await collaborationEngine.persistNoteEdit(fileName, content);
         syncEngine.triggerPush();
       }
       await refreshFileTree();
-      await openFile(fileName);
+      if (ownsSelection(selection)) await openFile(fileName);
     },
-    [vaultPath, handleNewNote, refreshFileTree, openFile],
+    [vaultPath, selection, ownsSelection, handleNewNote, refreshFileTree, openFile],
   );
 
   // ── Inline suggestions (appear inside editor) ──────────────────────────
@@ -5165,6 +5182,26 @@ export default function App() {
     prevRightViewsRef.current = currentTypes;
   }, [rightPluginViews]);
 
+  const renderNewTab = useCallback((leaf: PaneLeaf) => (
+    <NewTabView
+      key={selection.generation}
+      vaultName={getPathLeafName(vaultPath ?? "")}
+      notes={allNoteNames}
+      recentFiles={recentFiles}
+      starredNotes={starredNotes}
+      isFocused={focusedLeafId === leaf.id}
+      onFocusPane={() => handleFocusLeaf(leaf.id)}
+      quickSwitcherEnabled={settings.coreQuickSwitcher !== false}
+      onNewNote={name => handleCreateNamedNote(name, true)}
+      onOpen={async path => {
+        if (!ownsSelection(selection)) return;
+        if (!await api.fileExists(path)) throw new Error("This note is no longer available.");
+        if (ownsSelection(selection)) await openFile(path);
+      }}
+    />
+  ), [selection, vaultPath, allNoteNames, recentFiles, starredNotes, focusedLeafId,
+    handleFocusLeaf, settings.coreQuickSwitcher, handleCreateNamedNote, ownsSelection, openFile]);
+
   // Helper to render regular active tabs (canvas, database, plugin, editor)
   const renderActiveTabContent = useCallback((leafActiveTab: Tab, leaf: PaneLeaf): React.ReactNode => {
     const isThisFocused = leaf.id === focusedLeafId;
@@ -5256,6 +5293,7 @@ export default function App() {
 
     return (
       <LeafPaneEditor
+        newTab={leafActiveTab.path === "__new_tab__" ? renderNewTab(leaf) : null}
         locationPath={locationPath}
         vaultName={vaultPath?.split(/[/\\]/).filter(Boolean).pop()}
         vaultGeneration={selection.generation}
@@ -5309,7 +5347,7 @@ export default function App() {
     focusedLeafId, theme, vaultPath, fileTree, viewMode, selection, handleContentChangeGlobal,
     inlineSuggestions, nextStepSuggestions, inlineSuggestionsByPath, nextStepSuggestionsByPath,
     activeTabId, tabs, inlineAnnotationByPath, showInlineInsightByTab,
-    mainPluginViews, recentCanvasFiles, allNoteNames, handlePaneTabSelect, handleFocusLeaf, activeUsers,
+    renderNewTab, mainPluginViews, recentCanvasFiles, allNoteNames, handlePaneTabSelect, handleFocusLeaf, activeUsers,
     getViewState, handleScrollAndCursorChange, handleGenerateInsight,
     generatingInsightPaths, handleNoteMenuToggleBacklinks, handleSplitNotePane,
     handleNoteMenuRename, handleNoteMenuMove, handleCopyNoteRelativePath,
@@ -5404,16 +5442,7 @@ export default function App() {
   // Render content for a single leaf pane in the split system
   const renderPaneContent = useCallback((leaf: PaneLeaf): React.ReactNode => {
     const leafActiveTab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
-    if (!leafActiveTab) {
-      return (
-        <NewTabView
-          onNewNote={() => {
-            window.dispatchEvent(new CustomEvent("oo:new-note"));
-          }}
-          quickSwitcherEnabled={settings.coreQuickSwitcher !== false}
-        />
-      );
-    }
+    if (!leafActiveTab) return renderNewTab(leaf);
 
     const spacesTab = leaf.tabs.find((t) => t.path === SPACES_TAB_PATH);
     const graphTab = leaf.tabs.find((t) => t.path === GRAPH_TAB_PATH);
@@ -5483,7 +5512,7 @@ export default function App() {
       </div>
     );
   }, [
-    tabs, fileTree, closeTab, openFile, settings.coreQuickSwitcher,
+    tabs, fileTree, closeTab, openFile, renderNewTab,
     renderActiveTabContent, handleLinkClick, renderGraphShell, focusedLeafId, showRightSidebar, rightSidebarTab
   ]);
 

@@ -1,42 +1,167 @@
-import React from 'react';
-import { Plus, Search } from 'lucide-react';
-import { quickSwitcherCommand } from '../../keybindings/fileCommands';
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowUpDown, Clock, CornerDownLeft, FileText, FolderOpen, Plus, Search, Star, X } from "lucide-react";
+import { quickSwitcherCommand } from "../../keybindings/fileCommands";
+import "./NewTabView.css";
+
+type Note = { name: string; path: string };
 
 interface NewTabViewProps {
-  onNewNote: () => void;
+  vaultName: string;
+  notes: Note[];
+  recentFiles: string[];
+  starredNotes: string[];
+  isFocused: boolean;
   quickSwitcherEnabled: boolean;
-  onClose?: () => void;
+  onFocusPane: () => void;
+  onOpen: (path: string) => Promise<void>;
+  onNewNote: (name?: string) => Promise<void>;
 }
 
-export function NewTabView({ onNewNote, quickSwitcherEnabled }: NewTabViewProps) {
-  return (
-    <div className="onyx-new-tab-view flex items-center justify-center h-full w-full bg-[var(--bg-primary)] select-none">
-      <div className="flex flex-col items-center gap-6">
-        <div className="flex flex-col gap-2.5 w-full max-w-[320px]">
-          <button
-            type="button"
-            onClick={onNewNote}
-            className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer transition-all duration-150 hover:bg-[var(--bg-hover)] hover:border-[var(--border-medium)] active:scale-[0.98]"
-          >
-            <span className="text-[var(--text-muted)]"><Plus size={18} /></span>
-            <span className="text-sm font-medium flex-1 text-left">Create new note</span>
-            <span className="text-[11px] text-[var(--text-muted)] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-active)]">Ctrl + N</span>
-          </button>
+function validTitle(title: string) {
+  return !!title && !/^[.]|[.]$|[\\/:*?"<>|\u0000-\u001f]|\.canvas$/i.test(title)
+    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(title)
+    && new TextEncoder().encode(title).length <= 252;
+}
 
-          {quickSwitcherEnabled && (
-            <button
-              type="button"
-              onClick={quickSwitcherCommand.action}
-              className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer transition-all duration-150 hover:bg-[var(--bg-hover)] hover:border-[var(--border-medium)] active:scale-[0.98]"
-            >
-              <span className="text-[var(--text-muted)]"><Search size={18} /></span>
-              <span className="text-sm font-medium flex-1 text-left">{quickSwitcherCommand.label}</span>
-              <span className="text-[11px] text-[var(--text-muted)] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-active)]">{quickSwitcherCommand.shortcut}</span>
-            </button>
-          )}
+export function NewTabView({
+  vaultName, notes, recentFiles, starredNotes, isFocused, quickSwitcherEnabled,
+  onFocusPane, onOpen, onNewNote,
+}: NewTabViewProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const pending = useRef(false);
+  const listId = useId();
+  const [query, setQuery] = useState("");
+  const [stars, setStars] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const [error, setError] = useState("");
+  const term = query.trim();
+  const title = term.replace(/\.md$/i, "").trim();
+  const byPath = useMemo(() => new Map(notes.map(note => [note.path, note])), [notes]);
+  const matches = useMemo(() => {
+    if (!term) {
+      const items = (stars ? starredNotes : recentFiles).flatMap(path => byPath.get(path) ?? []);
+      return stars ? items : items.slice(0, 5);
+    }
+    const words = term.toLowerCase().split(/\s+/);
+    return notes.filter(note => {
+      const path = note.path.toLowerCase();
+      return words.every(word => path.includes(word));
+    });
+  }, [term, notes, byPath, stars, starredNotes, recentFiles]);
+  const canCreate = validTitle(title) && !matches.some(note =>
+    note.name.toLowerCase() === title.toLowerCase());
+  // Only an explicit click or arrow selection can arm creation. A failed search
+  // followed by Enter must never write, even if the file tree changes.
+  const selected = cursor === -1 ? (canCreate ? matches.length : -1)
+    : matches.length ? Math.min(cursor, matches.length - 1) : -1;
+  const count = matches.length + Number(canCreate);
+  const activeId = selected < 0 ? undefined : listId + "-" + selected;
+
+  useEffect(() => {
+    if (isFocused) input.current?.focus({ preventScroll: true });
+  }, [isFocused]);
+
+  function reset(value: string) {
+    setQuery(value);
+    setCursor(0);
+    setError("");
+  }
+
+  async function choose(note?: Note, name?: string) {
+    if (pending.current) return;
+    pending.current = true;
+    setError("");
+    try {
+      if (note) await onOpen(note.path);
+      else await onNewNote(name);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not open this note.");
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  function navigate(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape" && query) reset("");
+    else if (event.key === "Enter" && selected >= 0) {
+      if (!event.repeat) void choose(matches[selected], title);
+    } else if (count && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      const next = selected < 0 ? 0 : (selected + (event.key === "ArrowUp" ? -1 : 1) + count) % count;
+      setCursor(next === matches.length ? -1 : next);
+      document.getElementById(listId + "-" + next)?.scrollIntoView?.({ block: "nearest" });
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function row(note: Note | undefined, index: number) {
+    const folder = note?.path.split("/").slice(0, -1).join(" / ") || vaultName;
+    return (
+      <button key={note?.path ?? "create"} className="nt-row" type="button" role="option"
+        id={listId + "-" + index} tabIndex={-1} aria-selected={selected === index}
+        title={note?.path ?? "Create in " + vaultName}
+        onMouseDown={event => event.preventDefault()} onClick={() => void choose(note, title)}>
+        {note ? <FileText size={17} /> : <Plus size={17} />}
+        <span>{note ? note.name : "Create “" + title + "”"}</span>
+        <span className="nt-folder">{folder}</span>
+        <CornerDownLeft size={16} />
+      </button>
+    );
+  }
+
+  return (
+    <div className="onyx-new-tab-view" onFocusCapture={isFocused ? undefined : onFocusPane}
+      onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
+          event.key === "n" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) void choose();
+        }
+      }}>
+      <section aria-label="New tab">
+        <div className="nt-header">
+          <h1><FolderOpen size={28} strokeWidth={1.45} /><span title={vaultName}>{vaultName}</span></h1>
+          <button type="button" onClick={() => void choose()}><Plus size={17} />New note <kbd>Ctrl N</kbd></button>
         </div>
-      </div>
+        <div className="nt-field">
+          {quickSwitcherEnabled ? (
+            <button type="button" aria-label={quickSwitcherCommand.label}
+              title={quickSwitcherCommand.label + " (" + quickSwitcherCommand.shortcut + ")"}
+              onClick={quickSwitcherCommand.action}>
+              <Search size={19} /><span className="sr-only">{quickSwitcherCommand.shortcut}</span>
+            </button>
+          ) : <Search size={19} />}
+          <input ref={input} role="combobox" aria-label="Find a note or type a new title"
+            placeholder="Find a note or type a new title…" autoComplete="off" spellCheck={false}
+            aria-autocomplete="list" aria-expanded="true" aria-controls={listId}
+            aria-activedescendant={activeId} value={query} onChange={event => reset(event.target.value)}
+            onKeyDown={navigate} />
+          {query && <button type="button" aria-label="Clear search" onClick={() => {
+            reset(""); input.current?.focus();
+          }}><X size={17} /></button>}
+        </div>
+        <div className="nt-filter">
+          {term ? <span role="status">{matches.length} {matches.length === 1 ? "match" : "matches"}</span>
+            : [false, true].map(showStars => (
+              <button type="button" key={String(showStars)} aria-pressed={stars === showStars}
+                onClick={() => { setStars(showStars); reset(""); input.current?.focus(); }}>
+                {showStars ? <Star size={15} /> : <Clock size={15} />}{showStars ? "Starred" : "Recent"}
+              </button>
+            ))}
+          {!!matches.length && <span className="nt-keys" aria-hidden="true">
+            <ArrowUpDown size={13} /> to move <CornerDownLeft size={13} /> to open
+          </span>}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!matches.length && <p role="status">{term ? "No notes match this search."
+          : stars ? "Star a note to keep it here." : "No recent notes. Start with a new note above."}</p>}
+        <div id={listId} role="listbox" aria-label={term ? "Matching notes" : stars ? "Starred notes" : "Recent notes"}>
+          {matches.map(row)}
+          {canCreate && row(undefined, matches.length)}
+        </div>
+      </section>
     </div>
   );
 }
-

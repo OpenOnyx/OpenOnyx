@@ -7,7 +7,6 @@ import { restoreEditorScroll } from "../../utils/editorScroll";
 import { EditorHeader } from "../editor/EditorHeader";
 import { Tab, ViewMode, Theme, PaneLeaf } from "../../types";
 import type { AppSettings } from "../settings/SettingsPage";
-import { NewTabView } from "./NewTabView";
 import { getAPI } from "../../utils/api";
 import { updateFrontmatter } from "../../utils/frontmatter";
 import { type LinkType } from "../ai/SuggestionBanner";
@@ -32,6 +31,7 @@ const api = getAPI();
 
 
 interface LeafPaneEditorProps {
+  newTab?: React.ReactNode;
   vaultName?: string;
   locationPath?: string;
   vaultGeneration?: number;
@@ -90,6 +90,7 @@ export const LeafPaneEditor = React.memo(function LeafPaneEditor(props: LeafPane
 });
 
 const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
+  newTab,
   vaultGeneration,
   vaultName,
   locationPath,
@@ -1492,13 +1493,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         isFocused={isFocused}
       />
       {activeTab.path === "__new_tab__" ? (
-        <NewTabView
-          onNewNote={() => {
-            window.dispatchEvent(new CustomEvent("oo:new-note"));
-          }}
-          quickSwitcherEnabled={settings.coreQuickSwitcher !== false}
-          onClose={() => onTabClose(activeTab.id)}
-        />
+        newTab
       ) : (
         <>
         {collabFailSafe && (

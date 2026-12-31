@@ -161,7 +161,7 @@ it("opens Quick Switcher from a new tab even when Bookmarks was selected", async
   await mount();
   act(() => document.querySelector<HTMLButtonElement>('.studio-dock-button[aria-label="Bookmarks"]')!.click());
   expect(find(".left-sidebar-shell .studio-panel-header")?.textContent).toContain("Bookmarks");
-  const button = find(".onyx-new-tab-view button:last-child")!;
+  const button = find('.onyx-new-tab-view button[aria-label="Open Quick Switcher"]')!;
   expect(button.textContent?.replace(/\s/g, "")).toContain("Ctrl+Shift+O");
   await act(async () => button.click());
   await act(async () => vi.dynamicImportSettled());
@@ -172,7 +172,7 @@ it("opens Quick Switcher from a new tab even when Bookmarks was selected", async
 
 it("hides the disabled action and rejects direct events without blocking imports or vault search", async () => {
   await mount(false);
-  expect(host.querySelectorAll(".onyx-new-tab-view button")).toHaveLength(1);
+  expect(find('.onyx-new-tab-view button[aria-label="Open Quick Switcher"]')).toBeNull();
   await press("O", { ctrlKey: true, shiftKey: true });
   expect(fuzzy).not.toHaveBeenCalled();
   await act(async () => { window.dispatchEvent(new CustomEvent("oo:fuzzy-search")); });
