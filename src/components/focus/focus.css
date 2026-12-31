@@ -7,10 +7,13 @@ body[data-writing-focus="quiet"] > .studio-dock {
 body[data-writing-focus="quiet"] .studio-app :is(.studio-panel, .studio-editor-chrome) {
   display: none !important;
 }
+/* Keep the note scrollport below the timer, including when tabs reappear. */
+body[data-writing-focus] .studio-app .onyx-titlebar { margin-block-end: 64px; }
+body[data-writing-focus] .studio-app [data-studio-note] { --note-top: clamp(12px, 2vh, 24px); }
 .focus-session {
   --focus-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
   position: fixed;
-  inset-block-start: 3px;
+  inset-block-start: clamp(14px, 2.2vh, 24px);
   inset-inline-start: 50%;
   transform: translateX(-50%);
   z-index: 3300;
@@ -18,19 +21,21 @@ body[data-writing-focus="quiet"] .studio-app :is(.studio-panel, .studio-editor-c
   align-items: center;
   justify-content: center;
   max-width: calc(100% - 12px);
-  padding: 1px 4px;
-  gap: 2px;
+  padding: 6px 8px;
+  gap: 3px;
   border: 1px solid var(--border-medium);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--bg-elevated);
-  font: 500 13px/1.25 var(--font-interface, system-ui);
+  box-shadow: 0 4px 16px #00000014, 0 1px 3px #0000000a;
+  font: 500 14px/1.25 var(--font-interface, system-ui);
   color: var(--text-secondary);
   user-select: none;
 }
-body[data-writing-focus="tools"] .focus-session { inset-block-start: calc(var(--titlebar-height) + 5px); }
+body[data-writing-focus="tools"] .focus-session { inset-block-start: calc(var(--titlebar-height) + 8px); }
 .focus-session button {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
   display: grid;
   place-items: center;
@@ -41,20 +46,35 @@ body[data-writing-focus="tools"] .focus-session { inset-block-start: calc(var(--
 }
 .focus-session button:hover { color: var(--text-primary); background: var(--bg-hover); }
 .focus-session button:focus-visible { outline: 2px solid var(--focus-accent); outline-offset: -1px; }
-.focus-session time { font-variant-numeric: tabular-nums; color: var(--text-primary); margin: 0 3px; }
+.focus-session time {
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  color: var(--text-primary);
+  margin-inline: 3px 9px;
+}
+.focus-session time + button {
+  background: color-mix(in srgb, var(--focus-accent) 12%, transparent);
+  color: var(--focus-accent);
+}
+.focus-session time + button:hover {
+  background: color-mix(in srgb, var(--focus-accent) 20%, transparent);
+}
 .focus-phase { margin: 0 6px; white-space: nowrap; }
 .focus-session .focus-progress, .focus-session .focus-tree {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   margin-left: 5px;
   color: var(--focus-accent);
 }
-.focus-session .focus-tree { width: 27px; height: 27px; }
-@media (max-width: 470px) {
+.focus-session .focus-tree { width: 34px; height: 34px; }
+@media (max-width: 535px) {
   .focus-phase { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }
-  .focus-session { gap: 0; }
-  .focus-session button { width: 27px; }
+  .focus-session { gap: 1px; padding-inline: 5px; }
+  .focus-session button { width: 31px; }
+  .focus-session time { margin-inline: 3px 6px; font-size: 17px; }
 }
 .focus-settings { margin: auto; max-width: 660px; padding-block: 8px 24px; }
 .focus-settings h2 { font-size: 25px; letter-spacing: -.04em; font-weight: 640; }
