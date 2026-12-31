@@ -1,3 +1,5 @@
+import { defaultFocus, type FocusPreferences } from "../utils/focusTimer";
+
 export type ThemeSetting =
   | "dark"
   | "onyx"
@@ -31,6 +33,7 @@ export interface AppSettings {
   wordWrap: boolean;
   spellcheck: boolean;
   vimMode: boolean;
+  focusTimer?: FocusPreferences;
   useWikiLinks: boolean;
 
   autoUpdates: boolean;
@@ -191,6 +194,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   wordWrap: true,
   spellcheck: false,
   vimMode: false,
+  focusTimer: defaultFocus,
   useWikiLinks: true,
 
   autoUpdates: true,

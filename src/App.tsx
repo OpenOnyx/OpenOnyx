@@ -16,6 +16,7 @@ import React, {
 } from "react";
 // Patch HTMLElement.prototype with Obsidian DOM helpers (must be before any plugin code)
 import './lib/obsidian-api/dom-extensions';
+import { FocusSession } from "./components/focus/FocusSession";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Sidebar } from "./components/layout/Sidebar";
 import { Editor } from "./components/editor/Editor";
@@ -512,6 +513,9 @@ export default function App() {
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [showTags, setShowTags] = useState(false);
   const [showProperties, setShowProperties] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const toggleFocusMode = useCallback(() => setFocusMode(value => !value), []);
+  useEffect(() => setFocusMode(false), [vaultPath]);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState<string>("home");
 
@@ -2477,13 +2481,19 @@ export default function App() {
     };
   }, [settings.coreCommandPalette]);
 
+  const canFocus = Boolean(vaultPath) && ftuxState.notesCount > 0;
+
   // ── Keyboard Shortcuts ──────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const ctrl = e.ctrlKey || e.metaKey;
       const shift = e.shiftKey;
 
-      if (ctrl && e.key === "p" && settings.coreCommandPalette !== false) {
+      if (e.key === "F8" && !ctrl && !shift && !e.altKey && canFocus) {
+        if (e.repeat || e.defaultPrevented || e.isComposing || document.querySelector(".motion-dialog-backdrop, [aria-modal=true]")) return;
+        e.preventDefault();
+        toggleFocusMode();
+      } else if (ctrl && e.key === "p" && settings.coreCommandPalette !== false) {
         e.preventDefault();
         setShowCommandPalette(true);
       } else if (ctrl && !shift && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === "f") {
@@ -2582,7 +2592,7 @@ export default function App() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener('oo:open-database', handleOpenDatabase as EventListener);
     };
-  }, [activeTabId, tabs, paneTree, settings.coreCommandPalette, settings.coreQuickSwitcher, settings.coreCanvas]);
+  }, [activeTabId, tabs, paneTree, settings.coreCommandPalette, settings.coreQuickSwitcher, settings.coreCanvas, canFocus, toggleFocusMode]);
 
 
   const refreshTreeFor = useCallback(async (owner: VaultSelection) => {
@@ -4526,6 +4536,7 @@ export default function App() {
 
   // ── Commands (for Command Palette) ──────────────────
   const commands = useAppCommands({
+    toggleFocusMode: canFocus ? toggleFocusMode : undefined,
     handleNewNote,
     handleOpenVault,
     handleSave,
@@ -4892,10 +4903,11 @@ export default function App() {
     () => [
       ...(showSidebar ? [showSearch ? "search" : showBookmarks ? "bookmarks" : "library"] : []),
       ...(showRightSidebar ? [rightSidebarTab] : []),
+      ...(focusMode ? ["focus"] : []),
       ...(activeTabIsGraph ? ["graph"] : []),
       ...(activeTabIsCanvas ? ["canvas"] : []),
     ],
-    [showSidebar, showSearch, showBookmarks, showRightSidebar, rightSidebarTab, activeTabIsGraph, activeTabIsCanvas],
+    [showSidebar, showSearch, showBookmarks, showRightSidebar, rightSidebarTab, activeTabIsGraph, activeTabIsCanvas, focusMode],
   );
   const ribbonExtraTools = useMemo(
     () => [
@@ -4911,6 +4923,13 @@ export default function App() {
           setShowRightSidebar(true);
         },
       })),
+      {
+        id: "focus",
+        label: focusMode ? "Exit focus mode" : "Focus mode",
+        icon: "focus",
+        category: "Workspace",
+        run: toggleFocusMode,
+      },
       {
         id: "formatting",
         label: "Formatting toolbar",
@@ -4944,7 +4963,7 @@ export default function App() {
         run: () => runPluginTool(command, ooAppRef.current?.workspace.activeEditor),
       })),
     ],
-    [rightPluginViews, pluginCommands],
+    [rightPluginViews, pluginCommands, focusMode, toggleFocusMode],
   );
 
   // Sync active file path to plugin API
@@ -5458,7 +5477,7 @@ export default function App() {
     const activeIsGraph = activePath === GRAPH_TAB_PATH;
 
     return (
-      <div className="studio-leaf-outline-host" style={{ width: "100%", height: "100%", position: "relative" }}>
+      <div className="studio-leaf-outline-host" data-focused-leaf={leaf.id === focusedLeafId || undefined} style={{ width: "100%", height: "100%", position: "relative" }}>
         {leaf.id === focusedLeafId && activePath && !activePath.startsWith("__") && !activeIsSpaces && !activeIsGraph && !(showRightSidebar && rightSidebarTab === "outline") && <OutlinePane compact content={currentContentPathRef.current === activePath ? currentContentRef.current : ""} documentPath={activePath} visible onHeadingClick={line => document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: line }))} />}
         {/* Render active tab content (only if not special persistent tabs) */}
         {!activeIsSpaces && !activeIsGraph && (
@@ -5561,6 +5580,13 @@ export default function App() {
               filter: settings.backgroundBlur ? `blur(${settings.backgroundBlur}px)` : undefined,
               opacity: (settings.backgroundOpacity ?? 40) / 100,
             }}
+          />
+        )}
+        {focusMode && canFocus && (
+          <FocusSession preferences={settings.focusTimer}
+            panels={`${showSidebar}:${showSearch}:${showBookmarks}:${showRightSidebar}:${rightSidebarTab}`}
+            onExit={toggleFocusMode}
+            onSettings={() => { setSettingsSection("focus"); setShowSettings(true); }}
           />
         )}
             <TitleBar

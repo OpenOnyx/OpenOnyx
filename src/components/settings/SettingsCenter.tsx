@@ -5,6 +5,7 @@ import "./preferences.css";
 import type { AppSettings } from "./SettingsPage";
 import type { PluginRegistration, PluginSettingTabRegistration } from "../../types/plugin";
 import type { Command as AppCommand } from "../../types";
+import { FocusSettings } from "../focus/FocusSettings";
 import { SettingsHome } from "./components/SettingsHome";
 import { LiveTypographyStudio } from "./components/LiveTypographyStudio";
 import { LiveThemeStudio } from "./components/LiveThemeStudio";
@@ -26,6 +27,7 @@ export type StudioTab =
   | "home"
   | "workspace"
   | "editor"
+  | "focus"
   | "appearance"
   | "ai"
   | "sync"
@@ -56,6 +58,7 @@ const STUDIOS = [
   { id: "home" as const, label: "Settings Home", desc: "Quick tweaks, favorites & search" },
   { id: "workspace" as const, label: "Workspace", desc: "Default folders, views & file rules" },
   { id: "editor" as const, label: "Editor", desc: "Typography, [[Wikilinks]] & line width" },
+  { id: "focus" as const, label: "Focus mode", desc: "Writing sessions and timers" },
   { id: "appearance" as const, label: "Appearance", desc: "Themes, font scale & zoom" },
   { id: "ai" as const, label: "AI", desc: "Providers, models & note indexer" },
   { id: "sync" as const, label: "Sync", desc: "Cloud database & storage connection" },
@@ -399,6 +402,10 @@ export function SettingsCenter({
                   {/* 2. Editor */}
                   {activeTab === "editor" && (
                     <LiveTypographyStudio settings={settings} onUpdateSetting={updateSetting} />
+                  )}
+
+                  {activeTab === "focus" && (
+                    <FocusSettings value={settings.focusTimer} onChange={next => updateSetting("focusTimer", next)} />
                   )}
 
                   {/* 3. Appearance */}

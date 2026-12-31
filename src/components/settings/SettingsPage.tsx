@@ -12,6 +12,7 @@ export type SettingsSection =
   | "home"
   | "general"
   | "editor"
+  | "focus"
   | "files"
   | "appearance"
   | "hotkeys"
@@ -67,6 +68,8 @@ function mapSectionToStudioTab(section?: SettingsSection): StudioTab {
       return "system";
     case "editor":
       return "editor";
+    case "focus":
+      return "focus";
     case "files":
       return "workspace";
     case "appearance":

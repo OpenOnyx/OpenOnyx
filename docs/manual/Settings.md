@@ -15,6 +15,19 @@ OpenOnyx settings commonly affect:
 - Sync configuration.
 - Vault startup behavior.
 
+## Focus mode
+
+With a vault open, press **F8** or choose **More tools → Focus mode**. Move the pointer to the top or bottom edge to reveal the workspace. Click the note or resume writing to hide the controls again. Use **Shift+F8** to reach the focus bar by keyboard.
+
+Choose a timer in **Settings → Focus mode** or from the timer button on the focus bar. No timer is selected by default.
+
+- **Pomodoro** alternates writing intervals with short breaks and ends the cycle with one long break. Set the durations and number of rounds.
+- **Forest** grows a tree as you work toward a time goal.
+- **Countdown** counts down from a chosen duration.
+- **Stopwatch** measures time without a deadline.
+
+Start, pause, resume or stop from the focus bar. Changes in Settings apply to the next timer. Pressing **F8** again exits focus mode and ends the session.
+
 ## Change settings safely
 
 For visual settings, open a long note, a code block, a link-heavy note, and a graph view before deciding. For vault or plugin settings, test in a copy if the setting can rename, move, or rewrite files.

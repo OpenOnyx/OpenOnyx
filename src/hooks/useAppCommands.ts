@@ -4,6 +4,7 @@ import { Command } from "../types";
 import { getNoteName } from "../utils/helpers";
 
 interface AppCommandsOptions {
+  toggleFocusMode?: () => void;
   handleNewNote: () => void;
   handleOpenVault: () => void;
   handleSave: () => void;
@@ -33,6 +34,7 @@ interface AppCommandsOptions {
 }
 
 export function useAppCommands({
+  toggleFocusMode,
   handleNewNote,
   handleOpenVault,
   handleSave,
@@ -120,6 +122,13 @@ export function useAppCommands({
         },
         category: "View",
       },
+      ...(toggleFocusMode ? [{
+        id: "focus-mode",
+        label: "Toggle Focus Mode",
+        action: toggleFocusMode,
+        shortcut: "F8",
+        category: "View",
+      }] : []),
       {
         id: "sidebar",
         label: "Toggle Sidebar",
@@ -257,6 +266,7 @@ export function useAppCommands({
       },
     ];
   }, [
+    toggleFocusMode,
     handleNewNote,
     handleOpenVault,
     handleSave,
