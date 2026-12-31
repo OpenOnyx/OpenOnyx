@@ -18,6 +18,8 @@ import { attachNoteWheel } from "../../utils/noteWheel";
 import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
 import { createEditorScrollTracker, restoreEditorScroll } from "../../utils/editorScroll";
 import { caretMotion } from "../../editor/caretMotion";
+import { recordFocusEdit } from "../focus/focusActivity";
+import { writingParagraph } from "../focus/writingParagraph";
 import { NoteReferences, noteReferencesField } from "./NoteReferences";
 import { takeAdjacentHeading } from "../../utils/adjacentHeading";
 import { LinkPreview } from "../panels/LinkPreview";
@@ -370,6 +372,7 @@ interface EditorProps {
 
 function getEditorSettingsExtensions(settings?: AppSettings) {
   return [
+    settings?.focusTimer?.layout === "writing" ? writingParagraph : [],
     settings?.showLineNumbers ? lineNumbers() : [],
     settings?.wordWrap !== false ? EditorView.lineWrapping : [],
     EditorState.tabSize.of(settings?.tabSize ?? 2),
@@ -6025,6 +6028,7 @@ export const Editor = React.memo(function Editor({
               onContentChangeRef.current(sourceString(update.state), isUserEdit, activePath || undefined);
             }
             if (isUserEdit) {
+              recordFocusEdit(update.state.doc.length - update.startState.doc.length);
               // Record that a local edit just happened, so the content-sync
               // effect knows not to overwrite the CM doc with stale content.
               lastLocalEditTsRef.current = Date.now();
@@ -6887,6 +6891,7 @@ export const Editor = React.memo(function Editor({
   }, [
     isSpecialTab,
     settings?.showLineNumbers,
+    settings?.focusTimer?.layout,
     settings?.wordWrap,
     settings?.tabSize,
     settings?.rightToLeft,

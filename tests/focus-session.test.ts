@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FocusSession } from "../src/components/focus/FocusSession";
+import { recordFocusEdit } from "../src/components/focus/focusActivity";
 import { FocusSettings } from "../src/components/focus/FocusSettings";
 import { focusPreferences, type FocusPreferences } from "../src/utils/focusTimer";
 
@@ -143,4 +144,63 @@ it("steps timer settings within their limits and keeps the number editable", () 
   const input = host.querySelector<HTMLInputElement>(".focus-stepper input")!;
   act(() => { input.focus(); input.value = "45"; input.blur(); });
   expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ minutes: 45 }));
+});
+
+it("stops at each manual interval even after sleep and reports only writing activity", () => {
+  mount(focusPreferences({ mode: "pomodoro", layout: "reading", work: 1, shortBreak: 1, longBreak: 2, rounds: 2, autoAdvance: false }));
+  expect(document.body.dataset.focusLayout).toBe("reading");
+  click("Start timer");
+  recordFocusEdit(8);
+  act(() => vi.advanceTimersByTime(240_000));
+  expect(clock()).toBe("01:00");
+  expect(host.textContent).toContain("Short break · Ready");
+  expect(vi.getTimerCount()).toBe(0);
+  recordFocusEdit(11);
+  click("Start break");
+  recordFocusEdit(7);
+  act(() => vi.advanceTimersByTime(70_000));
+  expect(host.textContent).toContain("Focus 2 / 2 · Ready");
+  click("Start next round");
+  recordFocusEdit(-3);
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(host.textContent).toContain("Long break · Ready");
+  expect(clock()).toBe("02:00");
+  click("Start break");
+  act(() => vi.advanceTimersByTime(120_000));
+  expect(clock()).toBe("00:00");
+  expect(host.querySelector(".focus-summary")?.textContent).toContain("02:00 focused");
+  expect(host.querySelector(".focus-summary")?.textContent).toContain("2 edits · +5 characters");
+  click("Dismiss session summary");
+  expect(host.querySelector(".focus-summary")).toBeNull();
+  click("Restart timer");
+  click("Stop timer");
+  expect(host.querySelector(".focus-summary")?.textContent).toContain("No edits");
+});
+
+it("lets workspace style change without restarting the clock and keeps summary optional", () => {
+  const prefs = focusPreferences({ mode: "forest", minutes: 1, summary: false });
+  mount(prefs);
+  expect(host.querySelector(".focus-tree")?.getAttribute("data-stage")).toBe("sprout");
+  expect(document.body.dataset.focusLayout).toBe("deep");
+  click("Start timer");
+  act(() => vi.advanceTimersByTime(30_000));
+  mount({ ...prefs, layout: "writing" });
+  expect(document.body.dataset.focusLayout).toBe("writing");
+  expect(clock()).toBe("00:30");
+  expect(host.querySelector(".focus-tree")?.getAttribute("data-stage")).toBe("sapling");
+  act(() => vi.advanceTimersByTime(30_000));
+  expect(host.querySelector(".focus-tree")?.getAttribute("data-stage")).toBe("bloom");
+  expect(host.querySelector(".focus-summary")).toBeNull();
+  act(() => root.render(null));
+  expect(document.body.dataset.focusLayout).toBeUndefined();
+});
+
+it("changes the workspace and automatic transitions separately in settings", () => {
+  const update = vi.fn();
+  const value = focusPreferences({ mode: "pomodoro" });
+  act(() => root.render(React.createElement(FocusSettings, { value, onChange: update })));
+  act(() => host.querySelectorAll<HTMLButtonElement>(".focus-layouts button")[2].click());
+  expect(update).toHaveBeenLastCalledWith({ ...value, layout: "writing" });
+  act(() => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(update).toHaveBeenLastCalledWith({ ...value, autoAdvance: false });
 });

@@ -19,14 +19,16 @@ OpenOnyx settings commonly affect:
 
 With a vault open, press **F8** or choose **More tools → Focus mode**. Move the pointer to the top or bottom edge to reveal the workspace. Click the note or resume writing to hide the controls again. Use **Shift+F8** to reach the focus bar by keyboard.
 
+In **Settings → Focus mode**, choose a workspace. **Deep** shows just the note panes and focus bar. **Reading** keeps the outline available. **Writing** gently highlights the paragraph at the cursor in Edit. Switching workspaces leaves the timer running.
+
 Choose a timer in **Settings → Focus mode** or from the timer button on the focus bar. No timer is selected by default.
 
-- **Pomodoro** alternates writing intervals with short breaks and ends the cycle with one long break. Set the durations and number of rounds.
+- **Pomodoro** alternates writing intervals with short breaks and ends the cycle with one long break. Set the durations and number of rounds. Turn off **Start each interval automatically** to start each break and round yourself.
 - **Forest** grows a tree as you work toward a time goal.
 - **Countdown** counts down from a chosen duration.
 - **Stopwatch** measures time without a deadline.
 
-Start, pause, resume or stop from the focus bar. Changes in Settings apply to the next timer. Pressing **F8** again exits focus mode and ends the session.
+Start, pause, resume or stop from the focus bar. The optional summary shows focused time, local editing actions and net character changes. It excludes breaks and pauses. No note text or session history is stored by the timer. Changes in Settings apply to the next timer. Pressing **F8** again exits focus mode and ends the session.
 
 ## Change settings safely
 

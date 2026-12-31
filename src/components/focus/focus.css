@@ -1,5 +1,6 @@
 /* Keep the hidden tabs mounted and measurable without reserving a row. */
-body[data-writing-focus="quiet"] .studio-app :is(.onyx-titlebar, .onyx-statusbar, .studio-outline, .studio-outline-preview, .studio-bottom-veil),
+body[data-writing-focus="quiet"] .studio-app :is(.onyx-titlebar, .onyx-statusbar, .studio-bottom-veil),
+body[data-writing-focus="quiet"]:not([data-focus-layout="reading"]) .studio-app :is(.studio-outline, .studio-outline-preview),
 body[data-writing-focus="quiet"] > .studio-dock {
   visibility: hidden;
   pointer-events: none;
@@ -165,3 +166,59 @@ body[data-writing-focus="tools"] .focus-session { margin-top: 8px; }
 .focus-growth p { margin: 0; flex: 1 1 200px; }
 .focus-growth svg { width: 52px; height: 52px; color: var(--pref-accent); }
 .focus-settings .focus-footnote { font-size: 13px; margin-top: 18px; }
+.focus-layouts {
+  display: flex;
+  gap: 3px;
+  margin: 10px 0;
+  padding: 4px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: 13px;
+}
+.focus-layouts button {
+  min-width: 0;
+  flex: 1;
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1.4 var(--font-interface, system-ui);
+  cursor: pointer;
+}
+.focus-layouts button:hover { color: var(--text-primary); }
+.focus-layouts button[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+.focus-layouts button:focus-visible {
+  outline: 2px solid var(--pref-accent);
+  outline-offset: -1px;
+}
+.focus-field input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--pref-accent); }
+body[data-writing-focus="quiet"][data-focus-layout="writing"] [data-focused-leaf]
+  .cm-focused .cm-writing-paragraph {
+  background-color: color-mix(in srgb, var(--note-accent, var(--accent-primary)) 6%, transparent);
+  /* Override the studio-wide shadow reset only on this writing marker. */
+  box-shadow: -3px 0 var(--note-accent, var(--accent-primary)) !important;
+}
+.focus-summary {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 16px;
+  margin-inline: auto;
+  max-width: calc(100vw - 20px);
+  width: max-content;
+  display: flex;
+  gap: 12px;
+  padding: 10px 8px 10px 15px;
+  align-items: center;
+  font-size: 13px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: 15px;
+  box-shadow: var(--shadow-md);
+}
+.focus-summary strong { display: block; margin-bottom: 3px; color: var(--text-primary); }
+body[data-writing-focus="tools"] .focus-summary { bottom: calc(var(--dock-bottom, 20px) + 80px); }

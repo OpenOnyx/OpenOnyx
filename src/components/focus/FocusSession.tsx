@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PanelTop, PanelTopClose, Pause, Play, RotateCcw, Settings2, Square, Timer, X } from "lucide-react";
-import { clockText, focusPhase, focusPreferences, type FocusPreferences } from "../../utils/focusTimer";
+import { clockText, focusedSeconds, focusPhase, focusPreferences, nextFocusBoundary, type FocusPreferences } from "../../utils/focusTimer";
+import { watchFocusEdits } from "./focusActivity";
 import { FocusTree } from "./FocusTree";
 import "./focus.css";
 
@@ -11,15 +12,37 @@ interface Session {
 }
 
 function elapsedTime(session: Session, at: number) {
-  return session.elapsed + (session.started === null ? 0 : Math.max(0, at - session.started));
+  return Math.min(nextFocusBoundary(session.config, session.elapsed),
+    session.elapsed + (session.started === null ? 0 : Math.max(0, at - session.started)));
 }
+
+interface Activity { edits: number; characters: number }
 
 function FocusClock({ preferences }: { preferences?: FocusPreferences }) {
   const [session, setSession] = useState<Session | null>(null);
   const [now, setNow] = useState(Date.now);
+  const activity = useRef<Activity>({ edits: 0, characters: 0 });
+  const [summary, setSummary] = useState<(Activity & { seconds: number }) | null>(null);
   const config = session?.config ?? focusPreferences(preferences);
-  const phase = focusPhase(config, session ? elapsedTime(session, now) : 0);
-  const running = !!session && session.started !== null && !phase.done;
+  const elapsed = session ? elapsedTime(session, now) : 0;
+  const phase = focusPhase(config, elapsed);
+  const waiting = !!session && elapsed >= nextFocusBoundary(config, session.elapsed) && !phase.done;
+  const running = !!session && session.started !== null && !phase.done && !waiting;
+  const working = running && !phase.resting && config.summary;
+
+  useEffect(() => {
+    if (!working) return;
+    return watchFocusEdits(delta => {
+      activity.current.edits++;
+      activity.current.characters += delta;
+    });
+  }, [working]);
+
+  useEffect(() => {
+    if (session && phase.done && config.summary) {
+      setSummary({ ...activity.current, seconds: focusedSeconds(config, elapsed) });
+    }
+  }, [session, phase.done, config, elapsed]);
 
   // Keep clock updates local to the small timer, never the editor or pane tree.
   useEffect(() => {
@@ -39,15 +62,24 @@ function FocusClock({ preferences }: { preferences?: FocusPreferences }) {
     const at = Date.now();
     setNow(at);
     if (!session || phase.done) {
+      activity.current = { edits: 0, characters: 0 };
+      setSummary(null);
       const next = focusPreferences(preferences);
       setSession(next.mode === "off" ? null : { config: next, started: at, elapsed: 0 });
     } else {
       setSession({ config, started: running ? null : at, elapsed: elapsedTime(session, at) });
     }
   };
-  const label = phase.done ? "Restart timer" : running ? "Pause timer" : session ? "Resume timer" : "Start timer";
+  const stop = () => {
+    if (session && !phase.done && config.summary) {
+      setSummary({ ...activity.current, seconds: focusedSeconds(config, elapsedTime(session, Date.now())) });
+    }
+    setSession(null);
+  };
+  const label = phase.done ? "Restart timer" : running ? "Pause timer" :
+    waiting ? (phase.resting ? "Start break" : "Start next round") : session ? "Resume timer" : "Start timer";
   const Action = phase.done ? RotateCcw : running ? Pause : Play;
-  const paused = session && !phase.done && !running;
+  const paused = session && !phase.done && !running && !waiting;
   return <>
     {config.mode === "forest" ? <FocusTree progress={phase.progress}/> :
       <svg className="focus-progress" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
@@ -55,12 +87,22 @@ function FocusClock({ preferences }: { preferences?: FocusPreferences }) {
         <circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={phase.progress * 100 + " 100"}
           transform="rotate(-90 10 10)"/>
       </svg>}
-    <span className="focus-phase" role="status">{phase.label}{paused && " · Paused"}</span>
+    <span className="focus-phase" role="status">{phase.label}{paused && " · Paused"}{waiting && " · Ready"}</span>
     <time role="timer" aria-label={phase.label} title={phase.label}>{clockText(phase.seconds)}</time>
     <button type="button" aria-label={label} title={label} onClick={toggle}><Action size={18}/></button>
-    {session && <button type="button" aria-label="Stop timer" title="Stop timer" onClick={() => setSession(null)}>
+    {session && <button type="button" aria-label="Stop timer" title="Stop timer" onClick={stop}>
       <Square size={14}/>
     </button>}
+    {summary && <div className="focus-summary" role="status">
+      <span><strong>{clockText(summary.seconds)} focused</strong>
+        {summary.edits ? summary.edits + (summary.edits === 1 ? " edit" : " edits") + " · " +
+          (summary.characters > 0 ? "+" : "") + summary.characters + " characters" : "No edits"}
+      </span>
+      <button type="button" aria-label="Dismiss session summary" onClick={() => {
+        setSummary(null);
+        focusWritingArea();
+      }}><X size={15}/></button>
+    </div>}
   </>;
 }
 
@@ -84,8 +126,12 @@ export function FocusSession({ preferences, panels, onExit, onSettings }: Props)
     // The dock is a body portal. Keep it mounted to preserve pinned tools,
     // sidebar state and the user's workspace when leaving focus mode.
     document.body.dataset.writingFocus = revealed ? "tools" : "quiet";
-    return () => { delete document.body.dataset.writingFocus; };
-  }, [revealed]);
+    document.body.dataset.focusLayout = preferences?.layout ?? "deep";
+    return () => {
+      delete document.body.dataset.writingFocus;
+      delete document.body.dataset.focusLayout;
+    };
+  }, [revealed, preferences?.layout]);
 
   useLayoutEffect(() => {
     if (previousPanels.current !== panels) setRevealed(true);
