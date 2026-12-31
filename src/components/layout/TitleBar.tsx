@@ -187,7 +187,7 @@ const titlebarTabTitleClass =
 const titlebarTabCloseClass =
   "flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--text-secondary)] opacity-100 transition-colors duration-75 hover:bg-[var(--bg-hover)] hover:text-[var(--tab-text-color-focused-active-current)]";
 const titlebarNewTabClass =
-  "titlebar-new-tab titlebar-btn ml-0.5 !h-7 !w-7 shrink-0 !rounded-[8px]";
+  "titlebar-new-tab titlebar-btn ml-0.5 flex !h-7 !w-7 shrink-0 cursor-pointer items-center justify-center !rounded-[8px] p-0 [-webkit-app-region:no-drag]";
 const titlebarNewTabSlotClass =
   "flex h-full shrink-0 items-center";
 const titlebarRightControlsClass =
