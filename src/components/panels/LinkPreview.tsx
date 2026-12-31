@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Pin, SplitSquareHorizontal, X } from "lucide-react";
 import type { WikiNoteInfo } from "../../utils/wikiLinks";
 import { getAPI } from "../../utils/api";
 import "./linkPreview.css";
@@ -72,7 +72,9 @@ type Preview = { anchor: HTMLElement; note: WikiNoteInfo; heading?: string; text
 
 export function LinkPreview({ host, notes, path, vaultName, reading, editing, requireCtrl, onOpen }: PreviewProps) {
   const [preview, setPreview] = useState<Preview | null>(null);
-  const card = useRef<HTMLButtonElement>(null);
+  const [pinned, setPinned] = useState<Preview | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => { setPinned(null); }, [path, vaultName]);
   const timer = useRef<number | undefined>(undefined);
   const close = useRef<() => void>(() => {});
 
@@ -138,6 +140,11 @@ export function LinkPreview({ host, notes, path, vaultName, reading, editing, re
       if (event.target instanceof Element && event.target.closest(selector)) leave();
     };
     const key = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && !event.shiftKey && card.current && event.target instanceof Element && event.target.closest(selector)) {
+        event.preventDefault();
+        card.current.querySelector("button")?.focus();
+        return;
+      }
       if (event.key === "Alt" || event.key === "Control" || event.key === "Meta") {
         const node = document.getSelection()?.anchorNode;
         const anchor = node instanceof Element ? node : node?.parentElement;
@@ -191,25 +198,38 @@ export function LinkPreview({ host, notes, path, vaultName, reading, editing, re
     };
   }, [preview]);
 
-  if (!preview) return null;
-  const { note, heading, text } = preview;
-  const folder = [vaultName?.split(/[/\\]/).pop(), ...note.path.split("/").slice(0, -1)].filter(Boolean).join(" / ");
-  return createPortal(
-    <button type="button" className="note-link-peek" ref={card} aria-label={"Open " + note.name}
+  const render = (item: Preview, fixed: boolean) => {
+    const { note, heading, text } = item;
+    const folder = [vaultName?.split(/[/\\]/).pop(), ...note.path.split("/").slice(0, -1)].filter(Boolean).join(" / ");
+    const dismiss = () => fixed ? setPinned(null) : close.current();
+    return <div className={"note-link-card" + (fixed ? " pinned" : "")} ref={fixed ? undefined : card}
+      role="group" aria-label={fixed ? "Pinned reference" : "Note preview"}
       onMouseEnter={() => window.clearTimeout(timer.current)}
-      onMouseLeave={() => close.current()}
+      onMouseLeave={e => { if (!fixed && !e.currentTarget.contains(document.activeElement)) dismiss(); }}
       onFocus={() => window.clearTimeout(timer.current)}
-      onBlur={() => close.current()}
-      onClick={event => {
-        // A portal click would bubble back to the pane and reselect the source tab.
-        event.stopPropagation();
-        close.current();
-        onOpen(encodeURIComponent(note.path), heading);
-      }}>
-      <span>{folder || "Vault root"} <ArrowUpRight size={16} aria-hidden /></span>
-      <strong>{note.name}{heading && " › " + heading}</strong>
-      <span aria-live="polite">{text}</span>
-    </button>,
-    document.body,
-  );
+      onBlur={e => { if (!fixed && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) dismiss(); }}
+      onKeyDown={e => { if (e.key === "Escape") { dismiss(); item.anchor.focus({preventScroll:true}); } }}
+      onClick={e => e.stopPropagation()}>
+      <button type="button" className="note-link-peek" aria-label={"Open " + note.name}
+        onClick={() => { dismiss(); onOpen(encodeURIComponent(note.path), heading); }}>
+        <span>{folder || "Vault root"} <ArrowUpRight size={16} aria-hidden /></span>
+        <strong>{note.name}{heading && " › " + heading}</strong>
+        <span aria-live="polite">{text}</span>
+      </button>
+      <div className="note-link-actions">
+        <button type="button" onClick={() => {
+          dismiss();
+          document.dispatchEvent(new CustomEvent("studio:open-beside", {detail:{path:note.path, heading}}));
+        }}><SplitSquareHorizontal size={14}/>Open beside</button>
+        <button type="button" disabled={!fixed && text === "Loading…"} onClick={() => {
+          dismiss();
+          if (!fixed) setPinned(item);
+        }}>{fixed ? <><X size={14}/>Unpin</> : <><Pin size={14}/>Pin preview</>}</button>
+      </div>
+    </div>;
+  };
+  return pinned || preview ? createPortal(<>
+    {pinned && render(pinned,true)}
+    {preview && render(preview,false)}
+  </>, document.body) : null;
 }

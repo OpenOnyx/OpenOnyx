@@ -1,4 +1,4 @@
-.note-link-peek {
+.note-link-card {
   position: fixed;
   z-index: 4500;
   display: flex;
@@ -16,9 +16,9 @@
   color: var(--text-secondary);
   box-shadow: var(--shadow-lg);
   font: 400 14px/1.55 var(--font-interface, system-ui);
-  cursor: pointer;
+  cursor: default;
 }
-.note-link-peek:hover, .note-link-peek:focus-visible { border-color: var(--accent-primary); }
+.note-link-card:hover, .note-link-card:focus-within { border-color: var(--accent-primary); }
 .note-link-peek > :first-child {
   width: 100%;
   display: flex;
@@ -36,3 +36,10 @@
   overflow: hidden;
 }
 .note-link-peek > :last-child { -webkit-line-clamp: 5; }
+
+.note-link-peek { display:flex; flex-direction:column; gap:7px; text-align:left; width:100%; font:inherit; cursor:pointer; overflow:hidden; }
+.note-link-card.pinned { inset: auto 18px 94px auto; z-index: 110; }
+.note-link-actions { display:flex; border-top:1px solid var(--border-medium); gap:6px; padding-top:7px; margin:3px -4px -6px; }
+.note-link-actions button { display:flex; flex:1; align-items:center; justify-content:center; gap:6px; padding:6px; font:500 13px/1.4 var(--font-interface,system-ui); border-radius:8px; cursor:pointer; }
+.note-link-actions button:hover { background:var(--bg-hover); color:var(--text-primary); }
+.note-link-card button:focus-visible { outline:2px solid var(--accent-primary); outline-offset:-2px; }

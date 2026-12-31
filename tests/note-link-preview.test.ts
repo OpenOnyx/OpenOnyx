@@ -56,6 +56,22 @@ it("reads only on sustained hover or link focus, and rejects stale reads across 
     await act(async () => complete("Old"));
     expect(preview()?.textContent).toContain("Fresh");
     expect(preview()?.querySelector("img")).toBeNull();
+    const clickAction = (text: string) => act(async () => {
+      Array.from(document.querySelectorAll<HTMLButtonElement>(".note-link-actions button"))
+        .find(button => button.textContent === text)!.click();
+    });
+    await clickAction("Pin preview");
+    await act(async () => { host.dispatchEvent(new Event("scroll")); });
+    expect(document.querySelector(".note-link-card.pinned")?.textContent).toContain("Fresh");
+    const beside = vi.fn();
+    document.addEventListener("studio:open-beside", beside, { once: true });
+    await clickAction("Open beside");
+    expect(beside.mock.calls[0][0].detail.path).toBe("Sea.md");
+    expect(onOpen).not.toHaveBeenCalled();
+    await act(async () => {
+      second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(400);
+    });
     await act(async () => preview()?.click());
     expect(onOpen).toHaveBeenCalledWith("Sea.md", undefined);
     expect(reactivateSource).not.toHaveBeenCalled();

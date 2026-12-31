@@ -19,6 +19,7 @@ import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
 import { createEditorScrollTracker, restoreEditorScroll } from "../../utils/editorScroll";
 import { caretMotion } from "../../editor/caretMotion";
 import { NoteReferences, noteReferencesField } from "./NoteReferences";
+import { takeAdjacentHeading } from "../../utils/adjacentHeading";
 import { LinkPreview } from "../panels/LinkPreview";
 import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
 import { FormattingToolbar } from "../layout/FormattingToolbar";
@@ -7340,6 +7341,22 @@ export const Editor = React.memo(function Editor({
       );
     };
   }, [isSpecialTab, focusedLeaf]);
+
+  useEffect(() => {
+    if (!activeTabId || !isFocused || !content || isSpecialTab) return;
+    if (viewMode === "preview" ? !previewEl : !viewRef.current) return;
+    const target = takeAdjacentHeading(activeTabId);
+    if (!target) return;
+    const heading = extractMarkdownHeadings(content).find(h => h.text.toLowerCase() === target);
+    if (!heading) return;
+    const view = viewRef.current;
+    if (viewMode === "preview") {
+      document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: heading.line }));
+    } else if (view && heading.line <= view.state.doc.lines) {
+      const anchor = view.state.doc.line(heading.line).from;
+      view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+    }
+  }, [activeTabId, isFocused, content, isSpecialTab, viewMode, previewEl, editorMountTick]);
 
   useEffect(() => {
     if (isSpecialTab || !activeTabId) return;

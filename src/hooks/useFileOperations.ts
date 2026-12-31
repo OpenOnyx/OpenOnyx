@@ -241,6 +241,7 @@ export function useFileOperations({
       );
       setActiveTabId(splitTab.id);
       if (splitLeafTarget) setFocusedLeafId(splitLeafTarget.id);
+      return splitTab.id;
     },
     [activeGroupId, drafts, groups, paneTree, skipTabSyncRef, setPaneTree, setTabs, setActiveTabId, setFocusedLeafId],
   );

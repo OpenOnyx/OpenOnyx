@@ -16,6 +16,7 @@ import React, {
 } from "react";
 // Patch HTMLElement.prototype with Obsidian DOM helpers (must be before any plugin code)
 import './lib/obsidian-api/dom-extensions';
+import { requestAdjacentHeading } from "./utils/adjacentHeading";
 import { FocusSession } from "./components/focus/FocusSession";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Sidebar } from "./components/layout/Sidebar";
@@ -4443,14 +4444,15 @@ export default function App() {
   // leaf without replacing it or changing the source tab's reading mode.
   useEffect(() => {
     const openBeside = (event: Event) => {
-      const { path } = (event as CustomEvent<{ path?: string }>).detail ?? {};
+      const { path, heading } = (event as CustomEvent<{ path?: string; heading?: string }>).detail ?? {};
       if (!path || !focusedLeafId || activeSelection.current !== selection ||
           !isHostEditableMarkdownPath(path) || !allNoteNames.some(note => note.path === path)) return;
       const existing = tabs.find(tab => tab.path === path);
-      handleSplitNotePane(focusedLeafId, {
+      const opened = handleSplitNotePane(focusedLeafId, {
         id: existing?.id ?? generateId(), path, name: getNoteName(path),
         isModified: false, groupId: activeGroupId ?? undefined,
       }, "right");
+      if (opened && typeof heading === "string") requestAdjacentHeading(opened, heading);
     };
     document.addEventListener("studio:open-beside", openBeside);
     return () => document.removeEventListener("studio:open-beside", openBeside);
