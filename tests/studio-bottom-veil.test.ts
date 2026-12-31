@@ -40,5 +40,5 @@ it('clears the stacked status labels without filtering panels or split boundarie
       .toContain('--dock-fade-end: var(--bg-primary) calc(100% - var(--dock-bottom))');
   }
   expect(css).toMatch(/\.studio-app\.has-wallpaper \.editor-container [^{]*\{[^}]*--dock-ink-mask:[^}]*transparent calc\(100% - var\(--dock-bottom\)\)/s);
-  expect(css).toMatch(/\.editor-column:is\(:not\(:has\(> \.studio-bottom-veil\)\), :has\(\.editor-container > \.resizer\)\)[^{]+\{[^}]*max-height: calc\(100% - var\(--dock-bottom\) - 62px - 10px\);/s);
+  expect(css).toMatch(/body:not\(\[data-writing-focus="quiet"\]\):has\(> \.studio-dock\) \.editor-column:is\(:not\(:has\(> \.studio-bottom-veil\)\), :has\(\.editor-container > \.resizer\)\)[^{]+\{[^}]*max-height: calc\(100% - var\(--dock-bottom\) - 62px - 10px\);/s);
 });

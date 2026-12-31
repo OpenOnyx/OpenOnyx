@@ -1988,7 +1988,7 @@ body:has(> .studio-dock[data-stacked]) .studio-app {
     --dock-fade-end: var(--bg-primary) calc(100% - var(--dock-bottom));
   }
 }
-body:has(> .studio-dock) .editor-column:has(> .studio-bottom-veil):not(:has(.editor-container > .resizer)) {
+body:not([data-writing-focus="quiet"]):has(> .studio-dock) .editor-column:has(> .studio-bottom-veil):not(:has(.editor-container > .resizer)) {
   --note-dock-clearance: calc(var(--dock-bottom) + 62px + 22px);
 }
 /* Finish fading before the status labels under a raised dock. Wallpaper
@@ -2000,7 +2000,7 @@ body:has(> .studio-dock) .editor-column:has(> .studio-bottom-veil):not(:has(.edi
 }
 /* A divider or auxiliary surface can intersect the dock. Keep the
    original protected scrollports there instead of painting across panes. */
-body:has(> .studio-dock) .editor-column:is(:not(:has(> .studio-bottom-veil)), :has(.editor-container > .resizer))
+body:not([data-writing-focus="quiet"]):has(> .studio-dock) .editor-column:is(:not(:has(> .studio-bottom-veil)), :has(.editor-container > .resizer))
   .editor-container :is([data-studio-note="edit"] > .cm-editor > .cm-scroller, [data-studio-note="read"]) {
   max-height: calc(100% - var(--dock-bottom) - 62px - 10px);
 }

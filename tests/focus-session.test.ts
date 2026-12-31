@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -60,6 +61,30 @@ it("reveals the workspace on demand and hides tools on writing, without replacin
     expect(document.body.dataset.writingFocus).toBeUndefined();
   } finally {
     note.remove();
+  }
+});
+
+it("gives quiet notes the space reserved for hidden tabs while keeping the timer in flow", () => {
+  const style = document.createElement("style");
+  style.textContent = readFileSync("src/components/focus/focus.css", "utf8");
+  const titlebar = document.createElement("div");
+  titlebar.className = "onyx-titlebar";
+  host.className = "studio-app";
+  document.head.append(style);
+  try {
+    mount(focusPreferences({ mode: "forest" }));
+    host.append(titlebar);
+    const timer = host.querySelector(".focus-session")!;
+    expect(getComputedStyle(titlebar).position).toBe("absolute");
+    expect(getComputedStyle(timer).position).toBe("relative");
+    expect(getComputedStyle(timer).marginTop).toBe("14px");
+    expect(getComputedStyle(timer).marginBottom).toBe("6px");
+    click("Show workspace tools");
+    expect(getComputedStyle(titlebar).position).not.toBe("absolute");
+    expect(getComputedStyle(titlebar).order).toBe("-1");
+  } finally {
+    titlebar.remove();
+    style.remove();
   }
 });
 
