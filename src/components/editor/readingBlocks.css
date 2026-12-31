@@ -99,6 +99,10 @@
   left: 0;
 }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table :is(td,th):not([align]) { text-align: left; }
+/* Marked emits align attributes, which the preview's default cell styles override. */
+.studio-app .markdown-preview table :is(td,th)[align="left"] { text-align: left; }
+.studio-app .markdown-preview table :is(td,th)[align="center"] { text-align: center; }
+.studio-app .markdown-preview table :is(td,th)[align="right"] { text-align: right; }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table th { color: var(--text-primary); font-weight: 600; }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table tr:last-child td { border-bottom: none !important; }
 .studio-app :is(.reading-block, .cm-live-table-wrapper) table tr:is(:hover,:focus-within) td {

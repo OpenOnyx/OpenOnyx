@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import { marked } from "marked";
 import { expect, it, vi } from "vitest";
 import { enhanceReadingBlocks } from "../src/components/editor/readingBlocks";
+import { sanitizePreviewHtml } from "../src/utils/previewSanitize";
 
 const write = vi.hoisted(() => vi.fn(async (_text: string) => {}));
 vi.mock("../src/utils/api", () => ({ getAPI: () => ({ writeClipboardText: write }) }));
@@ -38,6 +40,33 @@ it("copies table cells in order and opens an embed using the existing link route
   const opener = root.querySelector<HTMLButtonElement>(".embed-title .wiki-link")!;
   expect(opener.dataset.link).toBe("North");
   expect(opener.dataset.heading).toBe("Tides");
+});
+
+it("honors Markdown column alignment in Read headers and body cells", () => {
+  const style = document.createElement("style");
+  // The document's Tailwind utilities center preview cells by default.
+  style.textContent = ".markdown-preview th, .markdown-preview td { text-align: center; }\n" +
+    readFileSync("src/components/editor/readingBlocks.css", "utf8");
+  const root = document.createElement("div");
+  root.className = "studio-app";
+  const preview = document.createElement("div");
+  preview.className = "markdown-preview";
+  const markdown = "| Left | Center | Right | Default |\n| :--- | :---: | ---: | --- |\n| A | **B** | C | D |";
+  preview.innerHTML = sanitizePreviewHtml(marked.parse(markdown, { async: false }));
+  root.append(preview);
+  document.head.append(style);
+  document.body.append(root);
+  try {
+    enhanceReadingBlocks(preview);
+    const rows = preview.querySelectorAll("tr");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(Array.from(row.cells, cell => getComputedStyle(cell).textAlign)).toEqual(["left", "center", "right", "left"]);
+    }
+  } finally {
+    root.remove();
+    style.remove();
+  }
 });
 
 it("keeps wide tables inside the note column and words intact in Read and Edit", () => {
