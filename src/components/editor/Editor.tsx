@@ -4205,9 +4205,10 @@ export const Editor = React.memo(function Editor({
   disableInlineAI = false,
   onGenerateInsight,
   isGeneratingInsight = false,
-  isFocused = false,
+  isFocused: focusedLeaf,
   yCollabExtension,
 }: EditorProps) {
+  const isFocused = focusedLeaf ?? false;
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activePath = documentPath ?? activeTab?.path;
   const matchesContent = (state: EditorState) =>
@@ -4341,7 +4342,8 @@ export const Editor = React.memo(function Editor({
   }, [yCollabExtension]);
 
   const [editorWidth, setEditorWidth] = useState(50); // percentage
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchRequest, setSearchRequest] = useState<{ replace: boolean } | null>(null);
+  useEffect(() => { setSearchRequest(null); }, [activeTabId, activePath, isFocused, viewMode]);
   const [editorMountTick, setEditorMountTick] = useState(0);
 
   // isActivelyTyping is stored as a ref to avoid re-rendering the entire
@@ -5933,7 +5935,12 @@ export const Editor = React.memo(function Editor({
             ? [yCollabExtensionRef.current]
             : [history(), remoteCursorsExtension()]
         ),
-        search(),
+        // CodeMirror owns the match decorations. The floating panel owns the controls.
+        search({ createPanel: () => {
+          const dom = document.createElement("div");
+          dom.hidden = true;
+          return { dom };
+        } }),
         drawSelection({ cursorBlinkRate: 1200 }),
         caretMotion,
         highlightSelectionMatches(),
@@ -7038,8 +7045,8 @@ export const Editor = React.memo(function Editor({
   // Handle custom search / format events from Ribbon, toolbar, or App
   useEffect(() => {
     if (isSpecialTab) return;
-    const handleOpenSearch = () => {
-      setIsSearchOpen(true);
+    const handleOpenSearch = (event: Event) => {
+      if (focusedLeaf !== false) setSearchRequest({ replace: !!(event as CustomEvent).detail?.replace });
     };
 
     const wrapSelection = (before: string, after: string = before, placeholder = "text") => {
@@ -7311,13 +7318,11 @@ export const Editor = React.memo(function Editor({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+      if (focusedLeaf === false || e.defaultPrevented || e.altKey || e.shiftKey || e.isComposing) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === "f" || key === "h")) {
         e.preventDefault();
-        setIsSearchOpen(true);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "h") {
-        e.preventDefault();
-        setIsSearchOpen(true);
+        setSearchRequest({ replace: key === "h" });
       }
     };
 
@@ -7371,7 +7376,7 @@ export const Editor = React.memo(function Editor({
         handleGotoLine as EventListener,
       );
     };
-  }, [isSpecialTab]);
+  }, [isSpecialTab, focusedLeaf]);
 
   useEffect(() => {
     if (isSpecialTab || !activeTabId) return;
@@ -8180,7 +8185,7 @@ export const Editor = React.memo(function Editor({
         containerRef.current || document.body
       )}
 
-      {isFocusedRef.current && !isSelecting && selectionRange && !pendingInlineEdit && !isInlineQuerying && !explanation && !pendingComment && createPortal(
+      {isFocusedRef.current && !searchRequest && !isSelecting && selectionRange && !pendingInlineEdit && !isInlineQuerying && !explanation && !pendingComment && createPortal(
         <div
           role="toolbar"
           aria-label="Selection tools"
@@ -8379,12 +8384,15 @@ export const Editor = React.memo(function Editor({
           </div>
         ) : (
           <>
-            {/* VS Code-style Search/Replace Panel */}
-            <SearchReplace
-              getView={() => viewRef.current}
-              isOpen={isSearchOpen}
-              onClose={() => setIsSearchOpen(false)}
-            />
+            {searchRequest && focusedLeaf !== false && (
+              <SearchReplace
+                view={viewMode === "preview" ? null : viewRef.current}
+                preview={viewMode === "preview" ? previewEl : null}
+                readOnly={readOnly}
+                request={searchRequest}
+                onClose={() => setSearchRequest(null)}
+              />
+            )}
 
             {(viewMode === "editor" || viewMode === "split") && (
               <EditorCommentsLayer

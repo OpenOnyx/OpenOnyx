@@ -1482,7 +1482,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         onAddProperty={handleAddFileProperty}
         onExportPdf={() => void handleExportPdf()}
         onFind={() => document.dispatchEvent(new CustomEvent("editor:open-search"))}
-        onReplace={() => document.dispatchEvent(new CustomEvent("editor:open-search"))}
+        onReplace={() => document.dispatchEvent(new CustomEvent("editor:open-search", { detail: { replace: true } }))}
         onCopyRelativePath={() => onCopyRelativePath?.(activeTab.path)}
         onCopyAbsolutePath={() => onCopyAbsolutePath?.(activeTab.path)}
         onOpenInDefaultApp={() => onOpenInDefaultApp?.(activeTab.path)}

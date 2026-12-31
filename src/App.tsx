@@ -2486,7 +2486,7 @@ export default function App() {
       if (ctrl && e.key === "p" && settings.coreCommandPalette !== false) {
         e.preventDefault();
         setShowCommandPalette(true);
-      } else if (ctrl && !shift && e.key.toLowerCase() === "f") {
+      } else if (ctrl && !shift && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === "f") {
         e.preventDefault();
         document.dispatchEvent(new CustomEvent("editor:open-search"));
       } else if (ctrl && shift && e.key.toLowerCase() === "f") {
@@ -5865,7 +5865,7 @@ export default function App() {
                       })}
                       <div className="mx-0 my-1 h-px bg-[var(--border-subtle)]" />
                       {renderGlobalFileMenuItem("Find...", Search, () => document.dispatchEvent(new CustomEvent("editor:open-search")))}
-                      {renderGlobalFileMenuItem("Replace...", Replace, () => document.dispatchEvent(new CustomEvent("editor:open-search")))}
+                      {renderGlobalFileMenuItem("Replace...", Replace, () => document.dispatchEvent(new CustomEvent("editor:open-search", { detail: { replace: true } })))}
                       <div className="mx-0 my-1 h-px bg-[var(--border-subtle)]" />
                       <div className="group/submenu relative">
                         <button type="button" className="group/menu-item flex min-h-[28px] w-full cursor-default items-center gap-2 border-0 bg-transparent px-3 py-0.5 text-left text-[13px] font-[inherit] leading-5 text-[var(--text-secondary)] outline-none transition-colors duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">

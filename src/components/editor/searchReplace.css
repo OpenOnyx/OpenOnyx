@@ -1,0 +1,41 @@
+.studio-app .onyx-find {
+  position: absolute;
+  z-index: 1050;
+  top: 12px;
+  right: 12px;
+  width: min(370px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-medium);
+  border-radius: 15px;
+  background: var(--bg-elevated, var(--bg-secondary));
+  color: var(--text-primary);
+  box-shadow: 0 10px 32px #0002;
+  font: 500 13px/1.45 var(--font-interface, system-ui);
+}
+.onyx-find-row { display: flex; gap: 3px; align-items: center; padding: 2px; }
+.onyx-find-row:first-child { background: var(--bg-tertiary); border-radius: 10px; }
+.onyx-find-row:first-child > svg { margin-left: 7px; flex: none; }
+.onyx-find-row:first-child:focus-within { box-shadow: 0 0 0 1px var(--border-medium); }
+.onyx-find input {
+  flex: 1; min-width: 0; padding: 4px 6px; font: inherit; color: inherit;
+  border: 1px solid transparent; border-radius: 7px; background: transparent;
+}
+.onyx-find input:focus-visible { outline: 1px solid var(--editor-caret); }
+.onyx-find button {
+  display: grid; align-items: center; justify-content: center;
+  border-radius: 8px; border: none; min-width: 29px; min-height: 29px;
+  padding-inline: 6px; font: inherit; cursor: pointer;
+  background: transparent; color: var(--text-secondary);
+}
+.onyx-find button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.onyx-find button:enabled:is(:hover,:focus-visible) { color: var(--text-primary); background: var(--bg-hover); }
+.onyx-find button:focus-visible { outline: 1px solid var(--editor-caret); }
+.onyx-find button:disabled { opacity: .48; cursor: default; }
+.onyx-find button[aria-pressed="true"] { background: color-mix(in srgb, var(--editor-caret) 16%, transparent); color: var(--text-primary); }
+.onyx-find [role=status] { margin-right: auto; padding-left: 8px; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+::highlight(onyx-found) { background-color: #d7a72159; }
+::highlight(onyx-current) { background-color: #fac962; color: #241b05; }
+.studio-app .cm-editor .cm-searchMatch { background-color: color-mix(in srgb, var(--editor-caret) 22%, transparent); }
+.studio-app .cm-editor .cm-searchMatch-selected { background-color: color-mix(in srgb, var(--editor-caret) 42%, transparent); }
