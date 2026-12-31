@@ -57,9 +57,9 @@ function FocusClock({ preferences }: { preferences?: FocusPreferences }) {
       </svg>}
     <span className="focus-phase" role="status">{phase.label}{paused && " · Paused"}</span>
     <time role="timer" aria-label={phase.label} title={phase.label}>{clockText(phase.seconds)}</time>
-    <button type="button" aria-label={label} title={label} onClick={toggle}><Action size={16}/></button>
+    <button type="button" aria-label={label} title={label} onClick={toggle}><Action size={18}/></button>
     {session && <button type="button" aria-label="Stop timer" title="Stop timer" onClick={() => setSession(null)}>
-      <Square size={13}/>
+      <Square size={14}/>
     </button>}
   </>;
 }
@@ -143,13 +143,13 @@ export function FocusSession({ preferences, panels, onExit, onSettings }: Props)
     }}>
     <FocusClock preferences={preferences}/>
     <button type="button" aria-label="Focus timer settings" title="Focus timer settings" onClick={onSettings}>
-      <SettingsIcon size={17}/>
+      <SettingsIcon size={18}/>
     </button>
     <button type="button" aria-label={revealLabel} title={revealLabel} onClick={() => setRevealed(!revealed)}>
-      <PanelIcon size={17}/>
+      <PanelIcon size={18}/>
     </button>
     <button type="button" aria-keyshortcuts="F8" aria-label="Exit focus mode" title="Exit focus mode (F8)" onClick={exit}>
-      <X size={17}/>
+      <X size={18}/>
     </button>
   </div>;
 }

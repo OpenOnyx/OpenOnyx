@@ -13,9 +13,11 @@ body[data-writing-focus] .studio-app [data-studio-note] { --note-top: clamp(12px
 .focus-session {
   --focus-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
   position: fixed;
-  inset-block-start: clamp(14px, 2.2vh, 24px);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  /* Center in layout so glyphs stay rasterized at their native scale. */
+  inset-block-start: 18px;
+  inset-inline: 0;
+  width: max-content;
+  margin-inline: auto;
   z-index: 3300;
   display: flex;
   align-items: center;
@@ -64,8 +66,8 @@ body[data-writing-focus="tools"] .focus-session { inset-block-start: calc(var(--
 .focus-phase { margin: 0 6px; white-space: nowrap; }
 .focus-session .focus-progress, .focus-session .focus-tree {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   margin-left: 5px;
   color: var(--focus-accent);
 }
@@ -73,7 +75,7 @@ body[data-writing-focus="tools"] .focus-session { inset-block-start: calc(var(--
 @media (max-width: 535px) {
   .focus-phase { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }
   .focus-session { gap: 1px; padding-inline: 5px; }
-  .focus-session button { width: 31px; }
+  .focus-session button { width: 30px; }
   .focus-session time { margin-inline: 3px 6px; font-size: 17px; }
 }
 .focus-settings { margin: auto; max-width: 660px; padding-block: 8px 24px; }
