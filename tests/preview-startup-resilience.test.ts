@@ -30,6 +30,29 @@ it("renders notes even when another consumer has repeatedly extended the shared 
   }
 });
 
+it("reads literal HTML tag examples in table cells without dropping alignment or inline formatting", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const tags = ["<h1>", "<p>", "<a>", "<img>", "<button>", "</div>", "<br/>"];
+  const content = ["| HTML | Meaning |", "| :---: | --- |",
+    ...tags.map(tag => "| " + tag + " | **Example** |"),
+    "| <u>Underlined</u> | <https://example.org> |"].join("\n");
+  try {
+    await act(async () => root.render(React.createElement(MarkdownPreview, { content, onLinkClick: vi.fn() })));
+    const first = Array.from(host.querySelectorAll("tbody td:first-child"));
+    expect(first.map(cell => cell.textContent)).toEqual([...tags, "Underlined"]);
+    expect(first[0].getAttribute("align")).toBe("center");
+    expect(host.querySelectorAll("tbody strong")).toHaveLength(tags.length);
+    expect(host.querySelector("tbody u")?.textContent).toBe("Underlined");
+    expect(host.querySelector("tbody a")?.textContent).toBe("https://example.org");
+    expect(host.querySelector("tbody img, tbody button, tbody h1")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("keeps a failed preview local and offers Edit view", async () => {
   const host = document.createElement("div");
   document.body.append(host);

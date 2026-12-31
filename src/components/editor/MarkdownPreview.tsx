@@ -73,6 +73,15 @@ function buildPreviewImgTag(
 // Intercept all markdown images (including reference links) to resolve local vault paths
 marked.use({
   renderer: {
+    tablecell(token) {
+      // A bare tag in a reference table is an example, not an empty HTML element.
+      // Leave Markdown, autolinks and paired formatting to the normal renderer.
+      if (/^<\/?[a-z][\w:-]*\s*\/?>$/i.test(token.text.trim())) {
+        const text = token.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        token.tokens = [{ type: "text", raw: token.text, text }];
+      }
+      return false;
+    },
     image(token) {
       const { href, title, text } = token;
       const resolvedSrc = resolveVaultImageSrc(href);
