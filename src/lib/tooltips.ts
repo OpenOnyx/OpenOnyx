@@ -143,8 +143,9 @@ function positionTooltip(target: Element, tooltip: HTMLDivElement) {
   const isRibbonItem = Boolean(target.closest(".ribbon"));
   const isGraphRailItem = Boolean(target.closest(".graph-tools-rail"));
   type Placement = "right" | "left" | "top" | "bottom";
-  const preferred = (target.getAttribute("data-tooltip-position") as Placement | undefined)
-    || (isTitlebarItem ? "bottom" : isRibbonItem ? "right" : isGraphRailItem ? "left" : "bottom");
+  const side = target.getAttribute("data-tooltip-position");
+  const preferred = side === "top" || side === "bottom" || side === "left" || side === "right"
+    ? side : isTitlebarItem ? "bottom" : isRibbonItem ? "right" : isGraphRailItem ? "left" : "bottom";
   const placementOrder: Record<Placement, Placement[]> = {
     bottom: ["bottom", "top", "right", "left"],
     top: ["top", "bottom", "right", "left"],
@@ -201,6 +202,12 @@ function positionTooltip(target: Element, tooltip: HTMLDivElement) {
     Math.min(top, window.innerHeight - tooltipRect.height - VIEWPORT_MARGIN),
   );
 
+  const horizontal = placement === "bottom" || placement === "top";
+  const offset = horizontal
+    ? targetRect.left + targetRect.width / 2 - left
+    : targetRect.top + targetRect.height / 2 - top;
+  const size = horizontal ? tooltipRect.width : tooltipRect.height;
+  tooltip.style.setProperty("--tip-anchor", Math.round(Math.max(10, Math.min(size - 10, offset))) + "px");
   tooltip.dataset.placement = placement;
   tooltip.style.left = `${Math.round(left)}px`;
   tooltip.style.top = `${Math.round(top)}px`;
@@ -209,7 +216,16 @@ function positionTooltip(target: Element, tooltip: HTMLDivElement) {
 function hideTooltip() {
   if (showTimer) clearTimeout(showTimer);
   showTimer = null;
+  if (activeTarget && tooltipEl) {
+    const ids = activeTarget.getAttribute("aria-describedby")?.split(/\s+/);
+    if (ids?.includes(tooltipEl.id)) {
+      const remaining = ids.filter(id => id !== tooltipEl!.id).join(" ");
+      if (remaining) activeTarget.setAttribute("aria-describedby", remaining);
+      else activeTarget.removeAttribute("aria-describedby");
+    }
+  }
   activeTarget = null;
+  tooltipEl?.setAttribute("aria-hidden", "true");
   tooltipEl?.classList.remove("is-visible");
 }
 
@@ -218,13 +234,27 @@ function queueTooltip(target: Element) {
   const text = getTooltipText(target).trim();
   if (!text) return;
 
-  if (showTimer) clearTimeout(showTimer);
+  hideTooltip();
   activeTarget = target;
   showTimer = setTimeout(() => {
     if (activeTarget !== target || !target.isConnected) return;
     const tooltip = ensureTooltip();
     tooltip.classList.toggle("studio-dock-tooltip", Boolean(target.closest(".studio-dock-button")));
-    tooltip.textContent = text;
+    const host = target.closest("dialog[open]") ?? document.body;
+    if (tooltip.parentElement !== host) host.append(tooltip);
+    const shortcut = text.match(/ \(((?:(?:Ctrl|Cmd|Alt|Shift|Meta)\+)+[^()]+|Esc|Enter|Tab|F\d{1,2})\)$/i);
+    if (shortcut) {
+      const key = document.createElement("kbd");
+      key.textContent = shortcut[1];
+      tooltip.replaceChildren(text.slice(0, shortcut.index) + " ", key);
+    } else {
+      tooltip.textContent = text;
+    }
+    if (target.getAttribute("aria-label") !== text) {
+      const ids = target.getAttribute("aria-describedby");
+      target.setAttribute("aria-describedby", ids ? ids + " " + tooltip.id : tooltip.id);
+    }
+    tooltip.removeAttribute("aria-hidden");
     tooltip.classList.add("is-visible");
     positionTooltip(target, tooltip);
   }, TOOLTIP_DELAY_MS);
@@ -243,6 +273,7 @@ export function installGlobalTooltips(): () => void {
   };
   migrateNativeTooltip(document.body);
   const titleObserver = new MutationObserver((mutations) => {
+    if (activeTarget && !activeTarget.isConnected) hideTooltip();
     for (const mutation of mutations) {
       if (mutation.type === "attributes") {
         suppressNativeTooltip(mutation.target as Element);
@@ -286,12 +317,17 @@ export function installGlobalTooltips(): () => void {
     }
   };
   const onFocusOut = () => hideTooltip();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") hideTooltip();
+  };
   const onViewportChange = () => {
     if (activeTarget && tooltipEl?.classList.contains("is-visible")) {
       positionTooltip(activeTarget, tooltipEl);
     }
   };
 
+  document.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("pointerdown", hideTooltip, true);
   document.addEventListener("pointerover", onPointerOver, true);
   document.addEventListener("pointerout", onPointerOut, true);
   document.addEventListener("focusin", onFocusIn, true);
@@ -302,6 +338,8 @@ export function installGlobalTooltips(): () => void {
   const cleanup = () => {
     hideTooltip();
     titleObserver.disconnect();
+    document.removeEventListener("keydown", onKeyDown, true);
+    document.removeEventListener("pointerdown", hideTooltip, true);
     document.removeEventListener("pointerover", onPointerOver, true);
     document.removeEventListener("pointerout", onPointerOut, true);
     document.removeEventListener("focusin", onFocusIn, true);

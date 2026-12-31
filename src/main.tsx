@@ -33,6 +33,7 @@ import "@fontsource/jetbrains-mono/500.css";
 import "./tailwind.css";
 import "./styles/motion.css";
 import "./styles/studio.css";
+import "./styles/floating.css";
 
 if ('__TAURI_INTERNALS__' in window) document.documentElement.classList.add('tauri-desktop');
 document.documentElement.className = compactDocumentClassNames(document.documentElement.className, documentTailwindClasses, themeClasses);

@@ -22,7 +22,7 @@ it('opens focused note actions beside the title-bar dots in a body portal', () =
   expect(item).toBeDefined();
   expect(container.contains(item)).toBe(false);
   const menu = item.parentElement as HTMLElement;
-  expect(menu.style.left).toBe('795px');
+  expect(menu.style.left).toBe('756px');
   expect(menu.style.top).toBe('55px');
   act(() => root.unmount());
   container.remove();

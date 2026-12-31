@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 interface BookmarkModalProps {
@@ -13,9 +13,19 @@ export function BookmarkModal({ path, initialTitle, groups, onClose }: BookmarkM
   const [group, setGroup] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    titleRef.current?.focus();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropPress = useRef(false);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    const opener = document.activeElement;
+    dialog.showModal();
+    titleRef.current?.focus({ preventScroll: true });
     titleRef.current?.select();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
 
   const save = () => {
@@ -24,21 +34,30 @@ export function BookmarkModal({ path, initialTitle, groups, onClose }: BookmarkM
   };
 
   return (
-    <div
-      className="motion-dialog-backdrop fixed inset-0 z-[5000] flex items-center justify-center bg-black/55 p-4"
-      onMouseDown={() => onClose(null)}
+    <dialog
+      ref={dialogRef}
+      className="studio-bookmark motion-dialog-backdrop"
+      aria-labelledby="bookmark-modal-title"
+      aria-modal="true"
+      onCancel={event => { event.preventDefault(); onClose(null); }}
+      onPointerDown={event => { backdropPress.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        if (backdropPress.current && event.target === event.currentTarget) onClose(null);
+        backdropPress.current = false;
+      }}
+      onKeyDown={event => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose(null);
+        } else if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+          event.preventDefault();
+          if (!event.repeat) save();
+        }
+      }}
     >
-      <div
-        className="motion-dialog w-full max-w-[544px] rounded-lg border border-[var(--border-medium)] bg-[var(--bg-elevated)] p-3 text-[var(--text-primary)] shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bookmark-modal-title"
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onClose(null);
-          if (event.key === "Enter") save();
-        }}
-      >
+      <div className="motion-dialog">
         <div className="mb-2 flex items-center justify-between">
           <h2 id="bookmark-modal-title" className="m-0 text-xl font-semibold">Add bookmark</h2>
           <button
@@ -99,6 +118,6 @@ export function BookmarkModal({ path, initialTitle, groups, onClose }: BookmarkM
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

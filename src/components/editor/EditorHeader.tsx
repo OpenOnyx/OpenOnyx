@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import "../layout/noteMenu.css";
 import {
   BookOpen,
   Bookmark,
   Check,
-  ChevronRight,
   CirclePlus,
   Clipboard,
   Code2,
@@ -84,21 +84,8 @@ const editorHeaderBtnClass =
   "flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent px-2 text-[var(--text-muted)] transition-all duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 const insightBtnClass =
   "h-8 gap-1.5 py-0 pl-2 pr-2 text-[13px] text-[var(--text-secondary)]";
-const menuBackdropClass = "fixed inset-0 z-[3600] bg-transparent";
-const menuClass =
-  "fixed z-[3601] w-[205px] overflow-visible rounded-lg border border-[var(--border-medium)] bg-[var(--bg-elevated)] py-[5px] text-[13px] text-[var(--text-secondary)] shadow-[var(--shadow-md)]";
-const menuItemClass =
-  "group/menu-item flex min-h-[28px] w-full items-center gap-2 border-0 bg-transparent px-3 py-0.5 text-left font-[inherit] leading-5 text-[var(--text-secondary)] outline-none transition-colors duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
-const menuItemDangerClass = "text-[var(--danger)] hover:text-[var(--danger)]";
-const menuItemDisabledClass =
-  "cursor-default opacity-45 hover:bg-transparent hover:text-[var(--text-secondary)]";
-const menuIconClass = "flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)]";
-const menuLabelClass = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
-const menuCheckClass = "ml-auto flex h-4 w-4 shrink-0 items-center justify-center";
-const menuSeparatorClass = "mx-0 my-1 h-px bg-[var(--border-subtle)]";
-const submenuContainerClass = "group/submenu relative";
-const submenuClass =
-  "absolute left-[calc(100%-2px)] top-[-5px] z-[3602] hidden w-[178px] rounded-lg border border-[var(--border-medium)] bg-[var(--bg-elevated)] py-[5px] shadow-[var(--shadow-md)] group-hover/submenu:block";
+const menuWidth = 244;
+const menuSeparatorClass = "mx-2 my-1 h-px bg-[var(--border-subtle)]";
 
 const noteTitleBandClass =
   "flex items-start gap-3 px-8 pt-6 pb-2 bg-[var(--bg-primary)]";
@@ -108,22 +95,6 @@ const noteTitleTextClass =
   "m-0 text-[1.65rem] font-semibold leading-tight tracking-[-0.01em] text-[var(--text-primary)]";
 const noteMetaClass =
   "mt-1 text-[12.5px] text-[var(--text-muted)]";
-
-function MenuIcon({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className={menuIconClass}>
-      <Icon size={15} strokeWidth={1.6} />
-    </span>
-  );
-}
-
-function clampMenuPosition(x: number, y: number, width = 205, height = 430) {
-  const margin = 8;
-  return {
-    x: Math.min(Math.max(margin, x), Math.max(margin, window.innerWidth - width - margin)),
-    y: Math.min(Math.max(margin, y), Math.max(margin, window.innerHeight - height - margin)),
-  };
-}
 
 function formatMetaDate(ts?: number | null): string | null {
   if (!ts) return null;
@@ -172,28 +143,55 @@ export function EditorHeader({
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   const chromeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menuPosition) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuPosition(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+
+  function dismiss() {
+    setMenuPosition(null);
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menuPosition || !menu) return;
+    const place = () => {
+      const rect = opener.current?.getBoundingClientRect();
+      const x = rect?.width ? rect.right : menuPosition.x;
+      const y = rect?.height ? rect.bottom : menuPosition.y;
+      const width = Math.min(menuWidth, window.innerWidth - 16);
+      menu.style.left = Math.max(8, Math.min(window.innerWidth - 8, x) - width) + "px";
+      menu.style.top = Math.max(8, Math.min(y + 4, window.innerHeight - menu.offsetHeight - 8)) + "px";
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    place();
+    menu.querySelector<HTMLElement>("button:enabled")?.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [menuPosition]);
+
+  function handleMenuKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+    event.stopPropagation();
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      dismiss();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+    const index = items.findIndex(item => item === document.activeElement);
+    const step = event.key === "ArrowUp" ? -1 : 1;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+      (index + step + items.length) % items.length;
+    items[next]?.focus();
+  }
 
   useEffect(() => {
     const handleFormat = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (isFocused && customEvent.detail?.command === "more") {
-        const anchor = customEvent.detail.anchor as { x: number; y: number } | undefined;
-        if (anchor) {
-          setMenuPosition(clampMenuPosition(anchor.x - 205, anchor.y + 4));
-          return;
-        }
-        const menuButton = document.querySelector<HTMLElement>('[aria-label="Document menu"]');
-        const rect = menuButton?.getBoundingClientRect();
-        setMenuPosition(clampMenuPosition((rect?.right ?? window.innerWidth - 20) - 205, (rect?.bottom ?? 51) + 4));
-      }
+      const detail = (e as CustomEvent).detail;
+      if (!isFocused || detail?.command !== "more") return;
+      opener.current = document.querySelector<HTMLElement>('[aria-label="Document menu"]');
+      const rect = opener.current?.getBoundingClientRect();
+      setMenuPosition(detail.anchor ?? { x: rect?.right ?? window.innerWidth - 20, y: rect?.bottom ?? 51 });
     };
     document.addEventListener("editor:format", handleFormat);
     return () => document.removeEventListener("editor:format", handleFormat);
@@ -210,31 +208,28 @@ export function EditorHeader({
 
   const runAction = (action?: () => void) => {
     if (!action) return;
-    setMenuPosition(null);
+    dismiss();
     action();
   };
 
   const renderItem = (
     label: string,
-    icon: LucideIcon,
+    Icon: LucideIcon,
     action?: () => void,
-    options: { danger?: boolean; disabled?: boolean; checked?: boolean; trailing?: React.ReactNode } = {},
+    options: { danger?: boolean; disabled?: boolean; checked?: boolean } = {},
   ) => (
     <button
       type="button"
-      className={`${menuItemClass} ${options.danger ? menuItemDangerClass : ""} ${options.disabled ? menuItemDisabledClass : "cursor-pointer"}`}
-      onClick={() => !options.disabled && runAction(action)}
-      disabled={options.disabled}
+      role={options.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={options.checked}
+      tabIndex={-1}
+      className={options.danger ? "destructive" : undefined}
+      onClick={() => runAction(action)}
+      disabled={options.disabled || !action}
     >
-      <MenuIcon icon={icon} />
-      <span className={menuLabelClass}>{label}</span>
-      {options.trailing ?? (
-        options.checked ? (
-          <span className={menuCheckClass}>
-            <Check size={14} strokeWidth={1.6} />
-          </span>
-        ) : null
-      )}
+      <Icon size={16} strokeWidth={1.65} aria-hidden />
+      <span>{label}</span>
+      {options.checked && <Check size={15} strokeWidth={1.8} aria-hidden />}
     </button>
   );
 
@@ -253,7 +248,14 @@ export function EditorHeader({
         </div>
 
         <div className={editorHeaderRightClass}>
-          <button type="button" className={editorHeaderBtnClass} title="Note actions" aria-label="Note actions" aria-haspopup="menu" onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenuPosition(clampMenuPosition(rect.right - 205, rect.bottom + 4)); }}><MoreVertical size={16} /></button>
+          <button type="button" className={editorHeaderBtnClass} title="Note actions" aria-label="Note actions" aria-haspopup="menu"
+            aria-expanded={!!menuPosition}
+            onClick={event => {
+              opener.current = event.currentTarget;
+              const rect = event.currentTarget.getBoundingClientRect();
+              setMenuPosition({ x: rect.right, y: rect.bottom });
+            }}
+          ><MoreVertical size={16} /></button>
           <button
             className={editorHeaderBtnClass}
             onClick={() =>
@@ -275,16 +277,20 @@ export function EditorHeader({
 
       {menuPosition && createPortal(
         <div
-          className={menuBackdropClass}
-          onClick={() => setMenuPosition(null)}
+          className="note-menu-backdrop"
+          onClick={dismiss}
           onContextMenu={(event) => {
             event.preventDefault();
-            setMenuPosition(null);
+            dismiss();
           }}
         >
           <div
-            className={menuClass}
-            style={{ left: menuPosition.x, top: menuPosition.y }}
+            ref={menuRef}
+            className="note-menu studio-document-menu"
+            style={{ width: "min(" + menuWidth + "px, 100vw - 16px)" }}
+            role="menu"
+            aria-label="Document actions"
+            onKeyDown={handleMenuKeys}
             onClick={(event) => event.stopPropagation()}
           >
             {renderItem("Backlinks in document", Link, onToggleBacklinks)}
@@ -307,19 +313,8 @@ export function EditorHeader({
             {renderItem("Find...", Search, onFind)}
             {renderItem("Replace...", Replace, onReplace)}
             <div className={menuSeparatorClass} />
-            <div className={submenuContainerClass}>
-              <button type="button" className={`${menuItemClass} cursor-default`}>
-                <MenuIcon icon={Clipboard} />
-                <span className={menuLabelClass}>Copy path</span>
-                <ChevronRight size={14} strokeWidth={1.6} />
-              </button>
-              <div className={submenuClass}>
-                {renderItem("Relative path", Copy, onCopyRelativePath)}
-                {renderItem("Absolute path", Copy, onCopyAbsolutePath, {
-                  disabled: !canCopyAbsolutePath,
-                })}
-              </div>
-            </div>
+            {renderItem("Copy relative path", Copy, onCopyRelativePath)}
+            {renderItem("Copy absolute path", Clipboard, onCopyAbsolutePath, { disabled: !canCopyAbsolutePath })}
             <div className={menuSeparatorClass} />
             {renderItem("Open in default app", ExternalLink, onOpenInDefaultApp)}
             {renderItem("Show in system explorer", FolderOpen, onShowInSystemExplorer)}

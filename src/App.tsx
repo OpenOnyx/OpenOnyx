@@ -18,6 +18,7 @@ import React, {
 import './lib/obsidian-api/dom-extensions';
 import { requestAdjacentHeading } from "./utils/adjacentHeading";
 import { FocusSession } from "./components/focus/FocusSession";
+import { Toast, type Notification as ToastNotification } from "./components/layout/Toast";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Sidebar } from "./components/layout/Sidebar";
 import { Editor } from "./components/editor/Editor";
@@ -1123,26 +1124,15 @@ export default function App() {
   }, []);
   
   // Toast notifications state
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
-  const [toastPhase, setToastPhase] = useState<"visible" | "exiting">("visible");
-  const toastTimersRef = useRef<number[]>([]);
-  const showToast = useCallback((message: string, type: "success" | "error" | "info" = "info") => {
-    toastTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-    toastTimersRef.current = [];
-    setToastPhase("visible");
-    setToast({ message, type });
-    const exitTimer = window.setTimeout(() => setToastPhase("exiting"), 2820);
-    const removeTimer = window.setTimeout(() => setToast(null), 3000);
-    toastTimersRef.current = [exitTimer, removeTimer];
-    return () => {
-      window.clearTimeout(exitTimer);
-      window.clearTimeout(removeTimer);
-    };
+  const [toast, setToast] = useState<ToastNotification | null>(null);
+  const dismissToast = useCallback((entry: ToastNotification) => {
+    setToast(current => current === entry ? null : current);
   }, []);
-
-  useEffect(() => () => {
-    toastTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-  }, []);
+  const showToast = useCallback((message: string, type: ToastNotification["type"] = "info") => {
+    const entry = { message, type };
+    setToast(entry);
+    return () => dismissToast(entry);
+  }, [dismissToast]);
 
   // ── Split Pane Tree ──
   const [initialLeaf] = useState(() => createLeaf([]));
@@ -6528,21 +6518,7 @@ export default function App() {
           />
         </React.Suspense>
       )}
-      {toast && (
-        <div className="fixed bottom-[var(--space-8)] right-[var(--space-8)] z-[300] flex flex-col gap-[var(--space-2)]">
-          <div
-            className={`motion-toast ${toastPhase === "exiting" ? "is-exiting" : ""} flex max-w-[360px] items-center gap-[var(--space-3)] rounded-[var(--radius-md)] border border-[var(--border-medium)] bg-[var(--bg-elevated)] px-[var(--space-4)] py-[var(--space-3)] text-[length:var(--text-sm)] text-[var(--text-secondary)] shadow-none ${
-              toast.type === "success"
-                ? "border-l-[3px] border-l-[var(--success)]"
-                : toast.type === "error"
-                  ? "border-l-[3px] border-l-[var(--danger)]"
-                  : "border-l-[3px] border-l-[var(--info)]"
-            }`}
-          >
-            {toast.message}
-          </div>
-        </div>
-      )}
+      {toast && <Toast notification={toast} onDismiss={dismissToast} />}
     </DragCtx.Provider>
     </DraftContext.Provider>
   );
