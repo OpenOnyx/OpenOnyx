@@ -1485,15 +1485,11 @@ export default function App() {
   // Handle focus change to a leaf pane
   const handleFocusLeaf = useCallback((leafId: string) => {
     setFocusedLeafId(leafId);
-    // Set the active tab to the focused leaf's active tab
-    setPaneTree((prev) => {
-      const leaf = findLeafById(prev, leafId);
-      if (leaf && leaf.activeTabId) {
-        setActiveTabId(leaf.activeTabId);
-      }
-      return prev;
-    });
-  }, []);
+    // Read the committed tree at click time. A queued pane updater may
+    // replay after close and reselect the tab that was just removed.
+    const leaf = findLeafById(paneTree, leafId);
+    if (leaf?.activeTabId) setActiveTabId(leaf.activeTabId);
+  }, [paneTree]);
 
   const adjustEditorFontSize = useCallback(
     (delta: number, scope: FontZoomScope = "both") => {
@@ -5355,7 +5351,7 @@ export default function App() {
     focusedLeafId, theme, vaultPath, fileTree, viewMode, selection, handleContentChangeGlobal,
     inlineSuggestions, nextStepSuggestions, inlineSuggestionsByPath, nextStepSuggestionsByPath,
     activeTabId, tabs, inlineAnnotationByPath, showInlineInsightByTab,
-    mainPluginViews, recentCanvasFiles, allNoteNames, handlePaneTabSelect, activeUsers,
+    mainPluginViews, recentCanvasFiles, allNoteNames, handlePaneTabSelect, handleFocusLeaf, activeUsers,
     getViewState, handleScrollAndCursorChange, handleGenerateInsight,
     generatingInsightPaths, handleNoteMenuToggleBacklinks, handleSplitNotePane,
     handleNoteMenuRename, handleNoteMenuMove, handleCopyNoteRelativePath,
