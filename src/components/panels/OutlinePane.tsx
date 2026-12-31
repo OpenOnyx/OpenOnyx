@@ -42,7 +42,6 @@ export function OutlinePane({
   onHeadingClick,
   visible,
 }: OutlinePaneProps) {
-  const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const activeLineRef = useRef(1);
@@ -343,112 +342,50 @@ export function OutlinePane({
     const isActive = activeId === node.id;
 
     return (
-      <div key={node.id} className="flex flex-col">
-        {/* Row Container */}
-        <div
-          ref={isActive ? element => { activeElementRef.current = element; } : undefined}
-          className={`flex items-center gap-1.5 px-2 py-0.5 rounded cursor-pointer transition-colors duration-100 select-none group relative
-            ${
-              isActive
-                ? "bg-[var(--bg-active)] text-[var(--text-primary)] font-medium"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-            }`}
-          onClick={() => {
-            setActiveLine(node.line);
-            onHeadingClick(node.line);
-          }}
-        >
-          {/* Collapse/Expand Chevron */}
-          <span
-            className={`w-4 h-4 flex items-center justify-center rounded hover:bg-neutral-700/30 text-neutral-400 group-hover:text-neutral-200 transition-colors ${
-              hasChildren ? "cursor-pointer" : "opacity-0 pointer-events-none"
-            }`}
-            onClick={(e) => {
-              if (!hasChildren) return;
-              e.stopPropagation();
-              toggleCollapse(node.id);
-            }}
-          >
-            {isCollapsed ? (
-              <ChevronRight size={12} strokeWidth={2.5} />
-            ) : (
-              <ChevronDown size={12} strokeWidth={2.5} />
-            )}
-          </span>
-
-          {/* Heading Text */}
-          <span className="text-[13px] truncate flex-1 leading-normal">
+      <div key={node.id}>
+        <div className="note-outline-row" data-current={isActive || undefined}>
+          {hasChildren ? <button type="button"
+            aria-label={(isCollapsed ? "Expand " : "Collapse ") + node.text}
+            aria-expanded={!isCollapsed} onClick={() => toggleCollapse(node.id)}>
+            {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+          </button> : <span aria-hidden="true" />}
+          <button type="button" title={node.text} aria-current={isActive ? "location" : undefined}
+            ref={isActive ? element => { activeElementRef.current = element; } : undefined}
+            onClick={() => { setActiveLine(node.line); onHeadingClick(node.line); }}>
             {node.text}
-          </span>
+          </button>
         </div>
-
-        {/* Children (Indented with a vertical guide line aligned with the parent chevron) */}
-        {!isCollapsed && hasChildren && (
-          <div className="ml-[7.5px] border-l border-neutral-700/30 dark:border-neutral-800/80 pl-[11.5px] flex flex-col gap-0.5 mt-0.5">
-            {node.children.map((child) => renderTreeNode(child, activeId))}
-          </div>
-        )}
+        {!isCollapsed && hasChildren && <div className="note-outline-children">
+          {node.children.map(child => renderTreeNode(child, activeId))}
+        </div>}
       </div>
     );
   };
 
   return (
-    <div className="flex flex-col h-full border-l border-(--border-subtle) bg-(--bg-secondary)">
-      {/* Top Header Actions */}
-      <div className="flex items-center justify-center gap-4 py-2 border-b border-(--border-subtle) bg-(--bg-secondary) shrink-0">
-        <button
-          onClick={() => {
-            setShowSearch(!showSearch);
-            if (showSearch) setSearchQuery("");
-          }}
-          className={`p-1 rounded hover:bg-(--bg-hover) text-(--text-muted) hover:text-(--text-primary) transition-colors ${
-            showSearch ? "text-(--text-primary) bg-(--bg-hover)" : ""
-          }`}
-          title="Search headings"
-        >
-          <Search size={16} strokeWidth={1.5} />
+    <div className="note-outline">
+      <div className="note-outline-controls">
+        <label className="note-tools-filter"><Search size={15}/>
+          <input type="search" aria-label="Filter headings" placeholder="Filter headings…"
+            value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === "Escape" && searchQuery) {
+                event.stopPropagation();
+                setSearchQuery("");
+              }
+            }}/>
+        </label>
+        <button type="button" onClick={handleCollapseAll} title="Collapse all" aria-label="Collapse all headings">
+          <ListCollapse size={16}/>
         </button>
-        <button
-          onClick={handleCollapseAll}
-          className="p-1 rounded hover:bg-(--bg-hover) text-(--text-muted) hover:text-(--text-primary) transition-colors"
-          title="Collapse all"
-        >
-          <ListCollapse size={16} strokeWidth={1.5} />
-        </button>
-        <button
-          onClick={handleExpandAll}
-          className="p-1 rounded hover:bg-(--bg-hover) text-(--text-muted) hover:text-(--text-primary) transition-colors"
-          title="Expand all"
-        >
-          <ChevronsUpDown size={16} strokeWidth={1.5} />
+        <button type="button" onClick={handleExpandAll} title="Expand all" aria-label="Expand all headings">
+          <ChevronsUpDown size={16}/>
         </button>
       </div>
-
-      {/* Dynamic Search Bar */}
-      {showSearch && (
-        <div className="px-3 py-1.5 border-b border-(--border-subtle) shrink-0">
-          <input
-            type="text"
-            placeholder="Filter headings..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-(--bg-primary) border border-(--border-subtle) rounded px-2.5 py-1 text-xs text-(--text-primary) placeholder:text-(--text-muted) outline-none focus:border-(--border-strong) transition-colors"
-            autoFocus
-          />
-        </div>
-      )}
-
-      {/* Heading Tree Body */}
-      <div className="flex-1 overflow-y-auto px-2 py-2">
-        {filteredTree.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-(--text-muted)">
-            {searchQuery ? "No matching headings" : "No headings found"}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-0.5">
-            {filteredTree.map((node) => renderTreeNode(node, activeNodeId))}
-          </div>
-        )}
+      <div className="note-outline-tree">
+        {!filteredTree.length ? <p className="note-tools-empty">
+          {searchQuery ? "No headings match this filter." : "Add headings to this note to build an outline."}
+        </p> : filteredTree.map(node => renderTreeNode(node, activeNodeId))}
       </div>
     </div>
   );

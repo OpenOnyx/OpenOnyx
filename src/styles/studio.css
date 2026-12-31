@@ -1761,6 +1761,7 @@ html.tauri-desktop .graph-mode-switch {
 :root[data-theme="openonyx"] :is(.studio-app, .studio-dock-items) { --studio-leaf: #82d4ac; }
 :root[data-theme="light"] :is(.studio-app, .studio-dock-items) { --studio-leaf: #19724e; }
 .studio-app .left-sidebar-shell.is-open[data-core-panel],
+.studio-app .right-sidebar-shell.is-open,
 .studio-dock-items {
   --studio-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
   --studio-detail: var(--studio-secondary, var(--text-secondary));
@@ -1790,7 +1791,7 @@ html.tauri-desktop .graph-mode-switch {
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
 }
-.left-sidebar-shell > .library-resizer {
+:is(.left-sidebar-shell, .right-sidebar-shell) > .library-resizer {
   position: absolute;
   z-index: 100;
   inset-block: 0;
@@ -1813,7 +1814,7 @@ html.tauri-desktop .graph-mode-switch {
   transform: translateX(-50%);
 }
 .library-resizer::before { width: 24px; height: 54px; }
-.left-sidebar-shell > .library-resizer::after {
+:is(.left-sidebar-shell, .right-sidebar-shell) > .library-resizer::after {
   width: 5px;
   height: 44px;
   background: var(--studio-detail);
@@ -1821,7 +1822,7 @@ html.tauri-desktop .graph-mode-switch {
   border-radius: 99px;
   box-shadow: 0 0 0 3px var(--studio-panel-surface, var(--bg-tree));
 }
-.left-sidebar-shell > .library-resizer:is(:focus-visible, :hover, :active)::after {
+:is(.left-sidebar-shell, .right-sidebar-shell) > .library-resizer:is(:focus-visible, :hover, :active)::after {
   opacity: 1;
   width: 6px;
   background: var(--studio-accent);

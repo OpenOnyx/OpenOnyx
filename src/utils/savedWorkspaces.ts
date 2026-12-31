@@ -1,4 +1,5 @@
 import type { PaneLeaf, PaneNode, Tab } from "../types";
+import { isNoteTool } from "./noteTools";
 import { generateId, getNoteName } from "./helpers";
 import { extractMarkdownHeadings, headingAtLine } from "./markdownHeadings";
 
@@ -16,7 +17,6 @@ export type WorkspacePanels = {
 
 export type SavedWorkspace = { name: string; layout: Layout; panels: WorkspacePanels };
 
-const supportedTools = ["outline", "backlinks", "outgoing", "ai"];
 const safeNote = (path: string) => typeof path === "string" && /\.md$/i.test(path)
   && !path.startsWith("__") && !/\.excalidraw\.md$/i.test(path)
   && !/[\\:\u0000-\u001f]/.test(path) && path.split("/").every(part => part && part !== "." && part !== "..");
@@ -42,7 +42,7 @@ export function captureWorkspace(
   const layout = capture(tree);
   if (!layout) throw new Error("Open a Markdown note before saving a workspace.");
   return { name, layout, panels: {
-    ...panels, rightSidebarTab: supportedTools.includes(panels.rightSidebarTab) ? panels.rightSidebarTab : "outline",
+    ...panels, rightSidebarTab: isNoteTool(panels.rightSidebarTab) ? panels.rightSidebarTab : "outline",
   } };
 }
 
@@ -69,7 +69,7 @@ export function restoreWorkspace(
   const paths = layoutNotes(workspace.layout);
   if (paths.some(path => !available.has(path))) throw new Error("Some notes are no longer in this vault.");
   const panels = workspace.panels;
-  if (!panels || !supportedTools.includes(panels.rightSidebarTab)
+  if (!panels || !isNoteTool(panels.rightSidebarTab)
     || ![panels.showSidebar, panels.libraryPinned, panels.showRightSidebar, panels.toolsPinned]
       .every(flag => typeof flag === "boolean")) throw new Error("This workspace is unavailable.");
 

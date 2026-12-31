@@ -1,0 +1,171 @@
+.studio-app .right-sidebar-shell.is-open.is-pinned {
+  margin: 16px 16px 16px 0;
+  height: calc(100% - 32px);
+  overflow: visible;
+}
+.studio-app .right-sidebar-shell.is-open > .studio-panel-content {
+  overflow: hidden;
+  border-radius: 0 0 17px 17px;
+}
+.studio-app .right-sidebar-shell > .library-resizer { left: -3px; right: auto; }
+.studio-app .right-sidebar-shell .right-sidebar-panel { background: transparent; }
+.studio-app .right-sidebar-shell > .studio-panel-header {
+  min-height: 49px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  gap: 4px;
+}
+.studio-app .right-sidebar-shell.is-pinned > .studio-panel-header { cursor: default; }
+.right-sidebar-shell .studio-panel-header > button { flex: none; color: var(--studio-detail); border-radius: 8px; }
+.right-sidebar-shell :is(.studio-panel-header, .note-tools-body) :is(button, summary):focus-visible {
+  outline: 2px solid var(--studio-accent) !important;
+  outline-offset: -2px;
+}
+.note-tools-switch { min-width: 0; flex: 1; }
+.note-tools-switch :is(.note-tools-trigger, .note-tools-menu button),
+.note-tools-body :is(button, summary) {
+  display: flex;
+  align-items: center;
+  height: auto;
+  width: auto;
+  min-width: 0;
+  min-height: 33px;
+  border: 0;
+  color: var(--text-primary);
+  background: transparent;
+  cursor: pointer;
+  border-radius: 8px;
+  text-align: left;
+  font: inherit;
+  gap: 8px;
+  padding: 5px 9px;
+}
+.studio-app .note-tools-switch .note-tools-trigger {
+  width: max-content;
+  max-width: 100%;
+  padding: 0 6px;
+  gap: 5px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -.65px;
+  color: var(--text-primary);
+}
+.note-tools-switch button span, .note-tools-body :is(.note-tools-link, summary) span,
+.note-outline-row button:last-child, .note-tools-body small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.note-tools-menu {
+  position: absolute;
+  z-index: 50;
+  inset: 43px 10px auto;
+  max-width: 300px;
+  max-height: calc(100% - 54px);
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 13px;
+  border: 1px solid var(--studio-edge);
+  background: var(--studio-panel-surface, var(--bg-elevated));
+  box-shadow: var(--shadow-lg, var(--studio-panel-shadow));
+  font-size: 13px;
+  cursor: default;
+}
+.studio-app .note-tools-menu button { width: 100%; min-height: 34px; gap: 10px; }
+.note-tools-menu button span { flex: 1; }
+.note-tools-body {
+  height: 100%;
+  padding: 0 10px 12px;
+  overflow: auto;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+  overscroll-behavior: contain;
+}
+.note-tools-body svg, .note-tools-switch svg { flex: none; color: var(--studio-detail); }
+.note-tools-body :is(button, summary):hover, .note-outline-row:hover { background: var(--bg-hover); }
+.note-tools-body .note-outline-row[data-current], .studio-app .note-tools-menu button[aria-checked=true] {
+  color: var(--studio-accent);
+  background: var(--studio-selection, color-mix(in srgb, var(--studio-accent) 10%, transparent));
+  font-weight: 500;
+}
+.note-outline-row[data-current] svg, .note-tools-menu button[aria-checked=true] svg { color: inherit; }
+.note-tools-body .note-tools-empty { margin: 0; padding: 12px 9px; color: var(--studio-detail); line-height: 1.6; }
+.note-tools-group { margin-bottom: 3px; }
+.note-tools-group summary { list-style: none; font-weight: 500; }
+.note-tools-group summary::-webkit-details-marker { display: none; }
+.note-tools-group[open] summary > svg:first-child { transform: rotate(90deg); }
+.note-tools-group summary span:first-of-type { flex: 1; }
+.note-tools-group summary span:last-child, .note-tools-body small {
+  color: var(--studio-detail);
+  font-size: 12px;
+  font-weight: 400;
+  flex: none;
+}
+.note-tools-body .note-tools-link, .note-tools-body .note-tools-snippet {
+  width: 100%;
+  padding-inline: 15px 10px;
+  gap: 10px;
+}
+.note-tools-link > span { flex: 1; }
+.note-tools-snippet > span:first-child {
+  color: var(--studio-detail);
+  align-self: start;
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.5em;
+}
+.note-tools-snippet > span:last-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--studio-detail);
+}
+.note-tools-snippet mark { color: var(--studio-accent); background: transparent; font-weight: 550; }
+.note-tools-properties { margin: 0 7px; user-select: text; }
+.note-tools-properties div {
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 35%) 1fr;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.note-tools-properties div + div { border-top: 1px solid var(--border-subtle); }
+.note-tools-properties dt { color: var(--studio-detail); }
+.note-tools-properties dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.note-tools-properties span { padding: 2px 7px; border-radius: 6px; background: var(--bg-hover); }
+.note-outline { height: 100%; display: flex; flex-direction: column; }
+.note-outline-controls, .note-tools-filter { display: flex; align-items: center; }
+.note-outline-controls { margin: 1px 3px 10px; gap: 2px; }
+.note-outline-controls button { flex: none; padding: 0 6px; }
+.note-tools-filter {
+  min-width: 0;
+  flex: 1;
+  gap: 7px;
+  height: 34px;
+  border: 1px solid var(--studio-edge);
+  border-radius: 9px;
+  background: var(--bg-hover);
+  margin-right: 3px;
+  padding-inline: 9px;
+}
+.note-tools-filter:focus-within { border-color: var(--studio-accent); }
+.note-tools-filter input {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+}
+.note-outline-tree { overflow-y: auto; }
+.note-outline-row { display: grid; grid-template-columns: 25px 1fr; border-radius: 8px; }
+.note-outline-row button:first-child { justify-content: center; padding: 0; }
+.note-outline-row button:last-child { padding-left: 1px; min-width: 0; }
+.note-outline-children { margin-left: 12px; padding-left: 6px; border-left: 1px solid var(--studio-edge); }

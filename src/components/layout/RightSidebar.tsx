@@ -3,13 +3,27 @@ import { BacklinksPanel } from "../panels/BacklinksPanel";
 import { OutgoingLinksPanel } from "../panels/OutgoingLinksPanel";
 import { OutlinePane } from "../panels/OutlinePane";
 import { UnlinkedMentionsPanel } from "../panels/UnlinkedMentionsPanel";
+import { TagPane } from "../panels/TagPane";
+import { parseFrontmatter } from "../../utils/frontmatter";
+import { isNoteTool, type NoteTool } from "../../utils/noteTools";
 import { getPluginScopeClass } from "../../lib/pluginStyles";
 import type { Theme, FileEntry } from "../../types";
 import { useLiveNoteContent } from "../../hooks/useLiveNoteContent";
 
 const AIPage = React.lazy(() => import("../ai/AIPage").then(m => ({ default: m.AIPage })));
 
-export type RightSidebarTabType = "backlinks" | "outgoing" | "outline" | "ai" | string;
+export type RightSidebarTabType = NoteTool | string;
+
+function NoteProperties({ content }: { content: string }) {
+  const { properties } = React.useMemo(() => parseFrontmatter(content), [content]);
+  if (!properties.length) return <p className="note-tools-empty">Add YAML frontmatter at the top of this note to see its properties here.</p>;
+  return <dl className="note-tools-properties" aria-label="Note properties">
+    {properties.map(({ key, value }, i) => <div key={i}>
+      <dt>{key}</dt>
+      <dd>{Array.isArray(value) ? value.map((item, index) => <span key={index}>{item}</span>) : value || "—"}</dd>
+    </div>)}
+  </dl>;
+}
 
 interface PluginViewHostProps {
   view: { containerEl: HTMLElement; pluginId?: string };
@@ -114,6 +128,13 @@ function RightSidebarComponent({
   const [hasOpenedAI, setHasOpenedAI] = React.useState(aiVisible);
   React.useEffect(() => { if (aiVisible) setHasOpenedAI(true); }, [aiVisible]);
   const activePluginView = rightPluginViews.find((v) => v.viewType === activeTab);
+  const note = visible && !!activeFilePath && !activeFilePath.startsWith("__") && /\.md$/i.test(activeFilePath);
+  const navigate = async (path: string, line?: number) => {
+    await openFile(path);
+    if (line) setTimeout(() => {
+      document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: line }));
+    }, 150);
+  };
 
   return (
     <div
@@ -122,69 +143,24 @@ function RightSidebarComponent({
     >
       {/* Active Tab Panel Body */}
       <div className="flex-1 overflow-hidden relative">
-        {activeTab === "outline" && (
-          <div className="right-sidebar-view h-full">
-            <OutlinePane
-              content={deferredContent}
-              onHeadingClick={(line) => {
-                document.dispatchEvent(
-                  new CustomEvent("editor:goto-line", { detail: line })
-                );
-              }}
-              visible={true}
-            />
-          </div>
-        )}
-
-        {activeTab === "outgoing" && (
-          <div className="right-sidebar-view h-full">
-            <OutgoingLinksPanel
-              content={deferredContent}
-              allNoteNames={allNoteNames}
-              activeFileName={activeFileName}
-              onLinkClick={handleLinkClick}
-              visible={true}
-            />
-          </div>
-        )}
-
-        {activeTab === "backlinks" && (
-          <div className="right-sidebar-view flex flex-col h-full overflow-y-auto">
-            {/* Linked Mentions */}
-            <div className="shrink-0">
-              <BacklinksPanel
-                backlinks={backlinks}
-                currentNoteName={activeFileName}
-                onBacklinkClick={async (path, line) => {
-                  await openFile(path);
-                  if (line) {
-                    setTimeout(() => {
-                      document.dispatchEvent(
-                        new CustomEvent("editor:goto-line", { detail: line })
-                      );
-                    }, 150);
-                  }
-                }}
-              />
-            </div>
-            {showUnlinkedMentions && (
-              <div className="flex-1 border-t border-(--border-subtle)">
-                <UnlinkedMentionsPanel
-                  currentNotePath={activeFilePath}
-                  currentNoteName={activeFileName}
-                  visible={true}
-                  onNavigate={async (path, line) => {
-                    await openFile(path);
-                    if (line) {
-                      setTimeout(() => {
-                        document.dispatchEvent(
-                          new CustomEvent("editor:goto-line", { detail: line })
-                        );
-                      }, 150);
-                    }
-                  }}
-                />
-              </div>
+        {visible && isNoteTool(activeTab) && activeTab !== "ai" && (
+          <div className="right-sidebar-view note-tools-body" key={vaultGeneration + ":" + activeTab}>
+            {activeTab === "tags" ? (
+              <TagPane visible onTagClick={path => void openFile(path)} />
+            ) : !note ? (
+              <p className="note-tools-empty">Open a Markdown note to see this section.</p>
+            ) : (
+              <React.Fragment key={activeFilePath}>
+                {activeTab === "outline" && <OutlinePane content={deferredContent} visible
+                  onHeadingClick={line => document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: line }))} />}
+                {activeTab === "properties" && <NoteProperties content={deferredContent} />}
+                {activeTab === "outgoing" && <OutgoingLinksPanel content={deferredContent}
+                  allNoteNames={allNoteNames} activeFileName={activeFileName} onLinkClick={handleLinkClick} visible />}
+                {activeTab === "backlinks" && <BacklinksPanel backlinks={backlinks}
+                  currentNoteName={activeFileName} onBacklinkClick={navigate} />}
+                {showUnlinkedMentions && activeTab === "unlinked" && <UnlinkedMentionsPanel
+                  currentNotePath={activeFilePath} currentNoteName={activeFileName} visible onNavigate={navigate} />}
+              </React.Fragment>
             )}
           </div>
         )}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Link as LinkIcon, ChevronRight, ChevronDown } from "lucide-react";
+import { Link as LinkIcon, ChevronRight, FilePlus2 } from "lucide-react";
 
 interface OutgoingLinksPanelProps {
   content: string;
@@ -16,7 +16,6 @@ export function OutgoingLinksPanel({
   onLinkClick,
   visible,
 }: OutgoingLinksPanelProps) {
-  const [linksExpanded, setLinksExpanded] = useState(true);
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
 
   // Extract wiki-links from content
@@ -36,11 +35,12 @@ export function OutgoingLinksPanel({
     allNoteNames.forEach((n) => {
       const cleanName = n.name.replace(/\.md$/, "");
       existingNotesMap.set(cleanName.toLowerCase(), n.path);
+      existingNotesMap.set(n.path.replace(/\.md$/i, "").toLowerCase(), n.path);
     });
 
     return Array.from(found)
       .map((name) => {
-        const cleanName = name.toLowerCase();
+        const cleanName = name.replace(/\.md$/i, "").toLowerCase();
         const path = existingNotesMap.get(cleanName);
         const exists = !!path;
 
@@ -65,7 +65,7 @@ export function OutgoingLinksPanel({
 
   // Find unlinked outgoing mentions
   const unlinkedMentions = useMemo(() => {
-    if (!content || !allNoteNames || !activeFileName) return [];
+    if (!unlinkedExpanded || !content || !allNoteNames || !activeFileName) return [];
 
     const found = new Map<string, { name: string; parentFolder: string }>();
     const currentCleanName = activeFileName.replace(/\.md$/, "").toLowerCase();
@@ -94,107 +94,31 @@ export function OutgoingLinksPanel({
     });
 
     return Array.from(found.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [content, allNoteNames, activeFileName]);
+  }, [content, allNoteNames, activeFileName, unlinkedExpanded]);
 
   if (!visible) return null;
 
-  return (
-    <div className="flex flex-col h-full bg-(--bg-secondary) select-none overflow-y-auto">
-      {/* Links Section */}
-      <div className="flex flex-col shrink-0">
-        <div
-          className="flex items-center justify-between px-4 py-2 cursor-pointer hover:bg-(--bg-hover) transition-colors duration-100"
-          onClick={() => setLinksExpanded(!linksExpanded)}
-        >
-          <span className="flex items-center gap-1.5 text-[13px] font-medium text-(--text-primary)">
-            {linksExpanded ? (
-              <ChevronDown size={14} className="text-(--text-muted) shrink-0" />
-            ) : (
-              <ChevronRight size={14} className="text-(--text-muted) shrink-0" />
-            )}
-            Links
-          </span>
-          <span className="text-[12px] text-(--text-muted)">{links.length}</span>
-        </div>
+  function row({ name, parentFolder, exists = true }: { name: string; parentFolder: string; exists?: boolean }) {
+    const Icon = exists ? LinkIcon : FilePlus2;
+    return <button key={name} type="button" className="note-tools-link" onClick={() => onLinkClick(name)}
+      title={exists ? name : "Create " + name}>
+      <Icon size={15} />
+      <span>{name}{parentFolder && <small>{parentFolder}</small>}</span>
+      {!exists && <small>Missing</small>}
+    </button>;
+  }
 
-        {linksExpanded && (
-          <div className="flex flex-col pb-2">
-            {links.length === 0 ? (
-              <div className="px-8 py-3 text-xs text-(--text-muted) italic">No outgoing links</div>
-            ) : (
-              links.map((link) => (
-                <button
-                  key={link.name}
-                  className="w-full flex items-start gap-2.5 px-6 py-2 bg-transparent border-none text-left cursor-pointer transition-colors duration-100 hover:bg-(--bg-hover)"
-                  onClick={() => onLinkClick(link.name)}
-                >
-                  <LinkIcon size={14} className="text-(--text-muted) mt-1 shrink-0" />
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span
-                      className={`text-[12.5px] font-medium truncate ${
-                        link.exists ? "text-(--text-primary)" : "text-(--text-muted) italic"
-                      }`}
-                    >
-                      {link.name}
-                    </span>
-                    {link.parentFolder && (
-                      <span className="text-[11px] text-(--text-muted) truncate">
-                        {link.parentFolder}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Unlinked Outgoing Mentions Section */}
-      <div className="flex flex-col border-t border-(--border-subtle) shrink-0">
-        <div
-          className="flex items-center justify-between px-4 py-2 cursor-pointer hover:bg-(--bg-hover) transition-colors duration-100"
-          onClick={() => setUnlinkedExpanded(!unlinkedExpanded)}
-        >
-          <span className="flex items-center gap-1.5 text-[13px] font-medium text-(--text-primary)">
-            {unlinkedExpanded ? (
-              <ChevronDown size={14} className="text-(--text-muted) shrink-0" />
-            ) : (
-              <ChevronRight size={14} className="text-(--text-muted) shrink-0" />
-            )}
-            Unlinked mentions
-          </span>
-          <span className="text-[12px] text-(--text-muted)">{unlinkedMentions.length}</span>
-        </div>
-
-        {unlinkedExpanded && (
-          <div className="flex flex-col pb-2">
-            {unlinkedMentions.length === 0 ? (
-              <div className="px-8 py-3 text-xs text-(--text-muted) italic">No unlinked mentions</div>
-            ) : (
-              unlinkedMentions.map((mention) => (
-                <button
-                  key={mention.name}
-                  className="w-full flex items-start gap-2.5 px-6 py-2 bg-transparent border-none text-left cursor-pointer transition-colors duration-100 hover:bg-(--bg-hover)"
-                  onClick={() => onLinkClick(mention.name)}
-                >
-                  <LinkIcon size={14} className="text-(--text-muted) mt-1 shrink-0" />
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-[12.5px] font-medium text-(--text-primary) truncate">
-                      {mention.name}
-                    </span>
-                    {mention.parentFolder && (
-                      <span className="text-[11px] text-(--text-muted) truncate">
-                        {mention.parentFolder}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  return <>
+    <details className="note-tools-group" open>
+      <summary><ChevronRight size={14}/><span>Linked notes</span><span>{links.length}</span></summary>
+      {links.length ? links.map(row) : <p className="note-tools-empty">Use [[note name]] to link to another note.</p>}
+    </details>
+    <details className="note-tools-group" onToggle={event => setUnlinkedExpanded(event.currentTarget.open)}>
+      <summary><ChevronRight size={14}/><span>Names without links</span>
+        {unlinkedExpanded && <span>{unlinkedMentions.length}</span>}
+      </summary>
+      {unlinkedExpanded && (unlinkedMentions.length ? unlinkedMentions.map(row)
+        : <p className="note-tools-empty">No other note titles found in this text.</p>)}
+    </details>
+  </>;
 }

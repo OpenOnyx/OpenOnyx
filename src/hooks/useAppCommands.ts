@@ -15,9 +15,9 @@ interface AppCommandsOptions {
   settings: any;
   handleToggleBacklinks: () => void;
   handleToggleOutline: () => void;
-  setShowTags: (show: boolean | ((prev: boolean) => boolean)) => void;
+  toggleTags: () => void;
   handleToggleOutgoingLinks: () => void;
-  setShowProperties: (show: boolean | ((prev: boolean) => boolean)) => void;
+  toggleProperties: () => void;
   handleCreateDailyNote: () => void;
   setShowTemplateModal: (show: boolean) => void;
   setShowThoughtModel: (show: boolean) => void;
@@ -45,9 +45,9 @@ export function useAppCommands({
   settings,
   handleToggleBacklinks,
   handleToggleOutline,
-  setShowTags,
+  toggleTags,
   handleToggleOutgoingLinks,
-  setShowProperties,
+  toggleProperties,
   handleCreateDailyNote,
   setShowTemplateModal,
   setShowThoughtModel,
@@ -153,7 +153,7 @@ export function useAppCommands({
       {
         id: "tags",
         label: "Toggle Tag Pane",
-        action: () => setShowTags((t) => !t),
+        action: toggleTags,
         category: "View",
       },
       {
@@ -165,7 +165,7 @@ export function useAppCommands({
       {
         id: "properties",
         label: "Toggle Properties Panel",
-        action: () => setShowProperties((p) => !p),
+        action: toggleProperties,
         category: "View",
       },
       {
@@ -277,9 +277,9 @@ export function useAppCommands({
     settings,
     handleToggleBacklinks,
     handleToggleOutline,
-    setShowTags,
+    toggleTags,
     handleToggleOutgoingLinks,
-    setShowProperties,
+    toggleProperties,
     handleCreateDailyNote,
     setShowTemplateModal,
     setShowThoughtModel,

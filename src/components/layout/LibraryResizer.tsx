@@ -6,11 +6,11 @@ export function libraryBounds(width: number, bothPinned: boolean) {
   return { min, max: Math.max(min, max) };
 }
 
-type Props = { bothPinned: boolean; onWidth: (width: number | null) => void; onDrag: React.MouseEventHandler<HTMLDivElement> };
+type Props = { right?: boolean; bothPinned: boolean; onWidth: (width: number | null) => void; onDrag: React.MouseEventHandler<HTMLDivElement> };
 
 /** Keep the accessible range in sync with temporary drag widths and the
  * actual available space without rerendering the whole app on every move. */
-export function LibraryResizer({ bothPinned, onWidth, onDrag }: Props) {
+export function LibraryResizer({ right = false, bothPinned, onWidth, onDrag }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const range = useRef({ min: 0, max: 0 });
 
@@ -43,11 +43,11 @@ export function LibraryResizer({ bothPinned, onWidth, onDrag }: Props) {
 
   const clamp = (n: number) => Math.max(range.current.min, Math.min(Math.round(n), range.current.max));
   return <div
-    ref={ref} className="resizer library-resizer"
-    role="separator" aria-label="Resize Library" aria-orientation="vertical" tabIndex={0}
+    ref={ref} className="resizer library-resizer" data-side={right ? "right" : "left"}
+    role="separator" aria-label={right ? "Resize note tools" : "Resize Library"} aria-orientation="vertical" tabIndex={0}
     onDoubleClick={() => onWidth(null)}
     onKeyDown={e => {
-      const step = e.shiftKey ? 32 : 8;
+      const step = (e.shiftKey ? 32 : 8) * (right ? -1 : 1);
       const width = e.currentTarget.parentElement!.offsetWidth;
       const { min, max } = range.current;
       const next = { Home: min, End: max, ArrowLeft: width - step, ArrowRight: width + step };

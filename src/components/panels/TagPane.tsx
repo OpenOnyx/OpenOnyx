@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { Hash, ChevronRight, ChevronDown } from "lucide-react";
+import { Hash, ChevronRight, FileText } from "lucide-react";
 import { getAPI } from "../../utils/api";
 
 interface TagPaneProps {
@@ -22,10 +22,11 @@ interface TagData {
 
 export function TagPane({ visible, onTagClick }: TagPaneProps) {
   const [tags, setTags] = useState<TagData[]>([]);
-  const [expandedTags, setExpandedTags] = useState<Set<string>>(new Set());
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const loadTags = async () => {
       try {
         const api = getAPI();
@@ -45,82 +46,35 @@ export function TagPane({ visible, onTagClick }: TagPaneProps) {
           return a.name.localeCompare(b.name);
         });
 
-        setTags(tagList);
+        if (active) setTags(tagList);
       } catch (err) {
-        console.error("Failed to load tags:", err);
+        if (active) setFailed(true);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     if (visible) {
       loadTags();
     }
+    return () => { active = false; };
   }, [visible]);
 
-  const toggleExpand = (tagName: string) => {
-    setExpandedTags((prev) => {
-      const next = new Set(prev);
-      if (next.has(tagName)) {
-        next.delete(tagName);
-      } else {
-        next.add(tagName);
-      }
-      return next;
-    });
-  };
-
   if (!visible) return null;
-
-  return (
-    <div className="flex flex-col h-full border-l border-(--border-subtle) bg-(--bg-secondary)">
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-(--border-subtle)">
-        <Hash size={14} strokeWidth={2} className="text-(--text-muted)" />
-        <span className="text-xs font-semibold uppercase tracking-wider text-(--text-muted)">Tags</span>
-        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-(--bg-active) text-(--text-secondary) ml-auto">{tags.length}</span>
-      </div>
-
-      <div className="flex-1 overflow-y-auto py-1">
-        {loading ? (
-          <div className="px-4 py-6 text-center text-xs text-(--text-muted)">Loading tags...</div>
-        ) : tags.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-(--text-muted)">No tags found</div>
-        ) : (
-          tags.map((tag) => (
-            <div key={tag.name}>
-              <button
-                className="w-full flex items-center gap-1.5 px-3 py-1.5 border-none bg-transparent text-left cursor-pointer transition-colors duration-100 hover:bg-(--bg-hover) text-(--text-secondary)"
-                onClick={() => toggleExpand(tag.name)}
-              >
-                <span className="text-(--text-muted) shrink-0">
-                  {expandedTags.has(tag.name) ? (
-                    <ChevronDown size={12} />
-                  ) : (
-                    <ChevronRight size={12} />
-                  )}
-                </span>
-                <Hash size={12} className="text-(--text-muted) shrink-0 opacity-60" />
-                <span className="text-[12.5px] truncate flex-1">{tag.name}</span>
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-(--bg-active) text-(--text-muted)">{tag.count}</span>
-              </button>
-
-              {expandedTags.has(tag.name) && (
-                <div className="pl-8 pb-1">
-                  {tag.files.map((file) => (
-                    <button
-                      key={file}
-                      className="w-full text-left px-3 py-1 text-[11.5px] text-(--text-muted) bg-transparent border-none cursor-pointer truncate hover:text-(--text-primary) hover:bg-(--bg-hover) rounded transition-colors duration-100"
-                      onClick={() => onTagClick(file)}
-                    >
-                      {file.replace(".md", "")}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
+  if (loading || failed || !tags.length) {
+    return <p role="status" className="note-tools-empty">
+      {loading ? "Loading tags…" : failed ? "Could not load tags for this vault." : "Add a #tag to a note to group related notes here."}
+    </p>;
+  }
+  return <>
+    {tags.map(tag => <details className="note-tools-group" key={tag.name}>
+      <summary title={tag.name}>
+        <ChevronRight size={14}/><Hash size={14}/><span>{tag.name}</span><span>{tag.count}</span>
+      </summary>
+      {tag.files.map(file => <button type="button" className="note-tools-link" key={file} title={file}
+        onClick={() => onTagClick(file)}>
+        <FileText size={15}/><span>{file.replace(/\.md$/i, "")}</span>
+      </button>)}
+    </details>)}
+  </>;
 }

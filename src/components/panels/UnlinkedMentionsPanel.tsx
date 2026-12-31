@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ChevronRight, ChevronDown } from "lucide-react";
+import { MentionList } from "./MentionList";
 import { getAPI } from "../../utils/api";
 import { getNoteName } from "../../utils/helpers";
 
@@ -29,13 +29,12 @@ export function UnlinkedMentionsPanel({
 }: UnlinkedMentionsPanelProps) {
   const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
   const [loading, setLoading] = useState(false);
-  const [panelExpanded, setPanelExpanded] = useState(false); // Collapsed by default to match screenshots
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   // Search for unlinked mentions when note changes
   useEffect(() => {
     if (!visible || !currentNoteName || currentNoteName.length < 2) {
       setMentions([]);
+      setLoading(false);
       return;
     }
 
@@ -101,7 +100,6 @@ export function UnlinkedMentionsPanel({
 
         if (active) {
           setMentions(foundMentions);
-          setExpandedGroups(new Set(foundMentions.map((m) => m.path)));
         }
       } catch (err) {
         console.error("Error searching for unlinked mentions:", err);
@@ -131,96 +129,6 @@ export function UnlinkedMentionsPanel({
 
   if (!visible) return null;
 
-  const toggleGroup = (path: string) => {
-    const next = new Set(expandedGroups);
-    if (next.has(path)) {
-      next.delete(path);
-    } else {
-      next.add(path);
-    }
-    setExpandedGroups(next);
-  };
-
-  return (
-    <div className="flex flex-col bg-(--bg-secondary) select-none">
-      {/* Header */}
-      <div
-        className="flex items-center justify-between px-4 py-2 cursor-pointer hover:bg-(--bg-hover) transition-colors duration-100"
-        onClick={() => setPanelExpanded(!panelExpanded)}
-      >
-        <span className="flex items-center gap-1.5 text-[13px] font-medium text-(--text-primary)">
-          {panelExpanded ? (
-            <ChevronDown size={14} className="text-(--text-muted) shrink-0" />
-          ) : (
-            <ChevronRight size={14} className="text-(--text-muted) shrink-0" />
-          )}
-          Unlinked mentions
-        </span>
-        <span className="text-[12px] text-(--text-muted)">
-          {mentions.length > 0 ? mentions.length : 0}
-        </span>
-      </div>
-
-      {/* Collapsible Content */}
-      {panelExpanded && (
-        <div className="flex flex-col pb-2">
-          {loading ? (
-            <div className="px-8 py-3 text-xs text-(--text-muted) italic">Searching...</div>
-          ) : mentions.length === 0 ? (
-            <div className="px-8 py-3 text-xs text-(--text-muted) italic">
-              No unlinked mentions found
-            </div>
-          ) : (
-            Array.from(groupedMentions.entries()).map(([path, fileMentions]) => {
-              const isExpanded = expandedGroups.has(path);
-              return (
-                <div key={path} className="flex flex-col">
-                  {/* File group row */}
-                  <div
-                    className="flex items-center justify-between px-6 py-1.5 cursor-pointer hover:bg-(--bg-hover) transition-colors duration-100"
-                    onClick={() => toggleGroup(path)}
-                  >
-                    <span className="flex items-center gap-1 text-[12.5px] font-medium text-(--text-primary) truncate">
-                      {isExpanded ? (
-                        <ChevronDown size={12} className="text-(--text-muted) shrink-0" />
-                      ) : (
-                        <ChevronRight size={12} className="text-(--text-muted) shrink-0" />
-                      )}
-                      {getNoteName(path)}
-                    </span>
-                    <span className="text-[11px] text-(--text-muted)">
-                      {fileMentions.length}
-                    </span>
-                  </div>
-
-                  {/* Snippets list */}
-                  {isExpanded && (
-                    <div className="flex flex-col pl-10 pr-4 pb-1">
-                      {fileMentions.map((mention, i) => (
-                        <button
-                          key={i}
-                          className="w-full text-[11px] text-(--text-muted) hover:text-(--text-primary) leading-normal py-0.5 border-none bg-transparent text-left cursor-pointer select-text truncate hover:bg-(--bg-hover) rounded px-1.5 transition-colors duration-100"
-                          onClick={() => onNavigate(mention.path, mention.line)}
-                          title={`Line ${mention.line}: ${mention.context}`}
-                        >
-                          {mention.context.substring(0, mention.matchStart)}
-                          <mark className="bg-amber-500/20 text-amber-300 rounded-sm px-0.5">
-                            {mention.context.substring(
-                              mention.matchStart,
-                              mention.matchEnd
-                            )}
-                          </mark>
-                          {mention.context.substring(mention.matchEnd)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <MentionList groups={Array.from(groupedMentions, ([path, matches]) => ({ path, matches }))}
+    loading={loading} navigate={onNavigate} empty="No other notes mention this title without linking to it." />;
 }

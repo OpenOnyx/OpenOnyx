@@ -40,9 +40,9 @@ import { Ribbon } from "./components/layout/Ribbon";
 import { OutlinePane } from "./components/panels/OutlinePane";
 import { PanelResizeHandles, useFloatingPanel } from "./hooks/useFloatingPanel";
 import { GripVertical } from "lucide-react";
-import { TagPane } from "./components/panels/TagPane";
+import { NoteToolsMenu } from "./components/layout/NoteToolsMenu";
 import { OutgoingLinksPanel } from "./components/panels/OutgoingLinksPanel";
-import { PropertiesPanel } from "./components/panels/PropertiesPanel";
+import { isNoteTool } from "./utils/noteTools";
 import { UnlinkedMentionsPanel } from "./components/panels/UnlinkedMentionsPanel";
 import type { AppSettings } from "./types/settings";
 import { resolveThemeSetting } from "./styles/themePresets";
@@ -446,7 +446,6 @@ import { v4 as uuidv4 } from "uuid";
 
 const resizerClass =
   "resizer relative z-10 w-1 shrink-0 cursor-ew-resize bg-transparent transition-colors duration-100 after:absolute after:inset-y-0 after:left-px after:w-0.5 after:bg-[var(--divider-color)] after:opacity-100 hover:after:left-0.5 hover:after:w-[3px] hover:after:bg-[var(--interactive-accent)] active:after:left-0.5 active:after:w-[3px] active:after:bg-[var(--interactive-accent)]";
-const rightResizerClass = `${resizerClass} right`;
 
 type VaultSelection = { path: string | null; generation: number; nativeGeneration: number };
 const EMPTY_TREE: FileEntry[] = [];
@@ -516,10 +515,14 @@ export default function App() {
   const [searchInitialMode, setSearchInitialMode] = useState<"search" | "switcher">("switcher");
   const [quickSwitcherRequest, setQuickSwitcherRequest] = useState(0);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
-  const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>("outline");
+  const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>(() => {
+    const saved = readStudioPreference<unknown>("tools-section", null);
+    return isNoteTool(saved) ? saved : "outline";
+  });
+  useEffect(() => {
+    if (isNoteTool(rightSidebarTab)) writeStudioPreference("tools-section", rightSidebarTab);
+  }, [rightSidebarTab]);
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
-  const [showTags, setShowTags] = useState(false);
-  const [showProperties, setShowProperties] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const toggleFocusMode = useCallback(() => setFocusMode(value => !value), []);
   useEffect(() => setFocusMode(false), [vaultPath]);
@@ -805,13 +808,11 @@ export default function App() {
   });
   const [dragCtx, setDragCtx] = useState<DragContextData | null>(null);
   const sidebarWidthRef = useRef(260);
-  const showSidebarRef = useRef(true);
   const editorColumnRef = useRef<HTMLDivElement>(null);
   const libraryHeadingRef = useRef<HTMLSpanElement>(null);
   const leftSidebarShellRef = useRef<HTMLDivElement>(null);
   const rightSidebarShellRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { showSidebarRef.current = showSidebar; }, [showSidebar]);
 
   useEffect(() => {
     if (!navigator.platform.includes("Mac")) return;
@@ -845,6 +846,14 @@ export default function App() {
     setSidebarWidth(width);
     writeStudioPreference("library-width", width);
   }, []);
+  const [rightSidebarWidth, setRightSidebarWidth] = useState(() => {
+    const width = readStudioPreference<unknown>("tools-width", null);
+    return typeof width === "number" && Number.isFinite(width) && width > 0 ? Math.min(960, width) : 300;
+  });
+  const commitToolsWidth = useCallback((width: number | null) => {
+    setRightSidebarWidth(width ?? 300);
+    writeStudioPreference("tools-width", width);
+  }, []);
   const startSidebarDrag = useCallback((e: React.MouseEvent) => {
     if (e.button !== 0) return;
     const pointer = e.type === "pointerdown";
@@ -852,7 +861,8 @@ export default function App() {
     document.body.style.cursor = "ew-resize";
     // Disable pointer events on iframes/embeds during drag to prevent stealing mouse
     document.body.classList.add("is-dragging");
-    const shell = leftSidebarShellRef.current;
+    const right = e.currentTarget.getAttribute("data-side") === "right";
+    const shell = right ? rightSidebarShellRef.current : leftSidebarShellRef.current;
     if (shell) {
       shell.style.transition = "none";
       shell.style.willChange = "width";
@@ -860,7 +870,7 @@ export default function App() {
 
     const inset = shell?.offsetLeft ?? 0;
     const workspace = shell?.closest<HTMLElement>(".studio-app");
-    const core = shell?.hasAttribute("data-core-panel");
+    const core = right || shell?.hasAttribute("data-core-panel");
     const appWidth = workspace?.clientWidth || window.innerWidth;
     const scale = appWidth / (workspace?.getBoundingClientRect().width || appWidth);
     const bounds = libraryBounds(appWidth, !!workspace?.classList.contains("has-two-pinned-panels"));
@@ -872,14 +882,14 @@ export default function App() {
     const applyWidth = () => {
       rafId = null;
       const newWidth = pendingWidth;
-      sidebarWidthRef.current = newWidth;
+      if (!right) sidebarWidthRef.current = newWidth;
       if (shell) {
         shell.style.width = `${newWidth}px`;
       }
     };
 
     const onMove = (ev: MouseEvent) => {
-      const requestedWidth = startWidth + Math.round((ev.clientX - startX) * scale);
+      const requestedWidth = startWidth + Math.round((ev.clientX - startX) * scale * (right ? -1 : 1));
       // Keep enough room for the editor while allowing wide plugin layouts.
       // Notebook Navigator's dual-pane minimum can exceed 600px when its
       // navigation pane is resized or its UI scale is increased.
@@ -908,117 +918,17 @@ export default function App() {
       if (shell) {
         shell.style.transition = "";
         shell.style.willChange = "";
-        shell.style.width = "var(--sidebar-width)";
+        shell.style.width = right ? "var(--right-sidebar-width)" : "var(--sidebar-width)";
       }
       // A click or vertical motion must leave the responsive default intact.
-      if (pendingWidth !== startWidth) (core ? commitLibraryWidth : setSidebarWidth)(pendingWidth);
+      if (pendingWidth !== startWidth) (right ? commitToolsWidth : core ? commitLibraryWidth : setSidebarWidth)(pendingWidth);
     };
 
     document.addEventListener(pointer ? "pointermove" : "mousemove", onMove);
     document.addEventListener(pointer ? "pointerup" : "mouseup", onUp);
     if (pointer) document.addEventListener("pointercancel", onUp);
     window.addEventListener("blur", onUp);
-  }, [commitLibraryWidth]);
-
-  // ── Right Sidebar drag resizer ──
-  const [rightSidebarWidth, setRightSidebarWidth] = useState(300);
-  const rightSidebarWidthRef = useRef(300);
-  const rightPluginViewsRef = useRef(rightPluginViews);
-  const activeUsersRef = useRef(activeUsers);
-
-  useEffect(() => { rightSidebarWidthRef.current = rightSidebarWidth; }, [rightSidebarWidth]);
-  useEffect(() => { rightPluginViewsRef.current = rightPluginViews; }, [rightPluginViews]);
-  useEffect(() => { activeUsersRef.current = activeUsers; }, [activeUsers]);
-
-  // Helper to compute dynamic minimum sidebar width
-  const getMinRightSidebarWidth = useCallback((pluginViewsList: any[], activeUsersList: any[]) => {
-    const numIcons = 3 + pluginViewsList.length;
-    const iconsWidth = numIcons * 32 + (numIcons - 1) * 2 + 8; // button: 32px, gap: 2px, padding-left: 8px
-    const isMac = navigator.platform.includes("Mac");
-    const controlsWidth = isMac ? 0 : 138; // 3 buttons of 46px
-    
-    let avatarsWidth = 0;
-    if (activeUsersList && activeUsersList.length > 0) {
-      const visibleCount = Math.min(activeUsersList.length, 3);
-      avatarsWidth += 24 + (visibleCount - 1) * 16;
-      if (activeUsersList.length > 3) {
-        avatarsWidth += 16;
-      }
-      avatarsWidth += 16; // margin-right
-    }
-    
-    const computedMinWidth = iconsWidth + avatarsWidth + controlsWidth + 16; // 16px safety margin
-    return Math.max(200, computedMinWidth);
-  }, []);
-
-  // Enforce dynamic minimum sidebar width to prevent icon wrapping/shrinking
-  useEffect(() => {
-    const minRightWidth = getMinRightSidebarWidth(rightPluginViews, activeUsers);
-    if (rightSidebarWidth < minRightWidth) {
-      setRightSidebarWidth(minRightWidth);
-    }
-  }, [rightPluginViews, activeUsers, rightSidebarWidth, getMinRightSidebarWidth]);
-
-  const startRightSidebarDrag = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    document.body.style.cursor = "ew-resize";
-    document.body.classList.add("is-dragging");
-    const shell = rightSidebarShellRef.current;
-    if (shell) {
-      shell.style.transition = "none";
-      shell.style.willChange = "width";
-    }
-
-    const left = leftSidebarShellRef.current;
-    const leftUsed = showSidebarRef.current && left?.classList.contains("is-pinned") ? left.offsetWidth + left.offsetLeft : 0;
-    let pendingWidth = rightSidebarWidthRef.current;
-    let rafId: number | null = null;
-
-    const applyWidth = () => {
-      rafId = null;
-      const newWidth = pendingWidth;
-      rightSidebarWidthRef.current = newWidth;
-      if (shell) {
-        shell.style.width = `${newWidth}px`;
-      }
-    };
-
-    const onMove = (ev: MouseEvent) => {
-      const ribbonWidth = 0; // The bottom dock does not consume horizontal space.
-      const minCenterWidth = 40;
-      const maxRightWidth = window.innerWidth - ribbonWidth - leftUsed - minCenterWidth;
-
-      const minRightWidth = getMinRightSidebarWidth(rightPluginViewsRef.current, activeUsersRef.current);
-      let newWidth = window.innerWidth - ev.clientX;
-      if (newWidth < minRightWidth) newWidth = minRightWidth;
-      if (newWidth > maxRightWidth) newWidth = maxRightWidth;
-
-      pendingWidth = newWidth;
-      if (rafId === null) {
-        rafId = requestAnimationFrame(applyWidth);
-      }
-    };
-
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        applyWidth();
-      }
-      document.body.style.cursor = "default";
-      document.body.classList.remove("is-dragging");
-      if (shell) {
-        shell.style.transition = "";
-        shell.style.willChange = "";
-        shell.style.width = "var(--right-sidebar-width)";
-      }
-      setRightSidebarWidth(rightSidebarWidthRef.current);
-    };
-
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  }, []);
+  }, [commitLibraryWidth, commitToolsWidth]);
 
   // ── Thought Model panel drag resizer ──
   const [thoughtModelWidth, setThoughtModelWidth] = useState(400);
@@ -4590,6 +4500,15 @@ export default function App() {
   }, [vaultPath, refreshFileTree, showToast, openFile]);
 
   // ── Commands (for Command Palette) ──────────────────
+  const toggleTags = useCallback(() => {
+    setShowRightSidebar(!showRightSidebar || rightSidebarTab !== "tags");
+    setRightSidebarTab("tags");
+  }, [showRightSidebar, rightSidebarTab]);
+  const toggleProperties = useCallback(() => {
+    setShowRightSidebar(!showRightSidebar || rightSidebarTab !== "properties");
+    setRightSidebarTab("properties");
+  }, [showRightSidebar, rightSidebarTab]);
+
   const commands = useAppCommands({
     toggleFocusMode: canFocus ? toggleFocusMode : undefined,
     handleNewNote,
@@ -4602,9 +4521,9 @@ export default function App() {
     settings,
     handleToggleBacklinks,
     handleToggleOutline,
-    setShowTags,
+    toggleTags,
     handleToggleOutgoingLinks,
-    setShowProperties,
+    toggleProperties,
     handleCreateDailyNote,
     setShowTemplateModal,
     setShowThoughtModel,
@@ -4957,7 +4876,7 @@ export default function App() {
   const ribbonActiveToolIds = useMemo(
     () => [
       ...(showSidebar ? [showSearch ? "search" : showBookmarks ? "bookmarks" : "library"] : []),
-      ...(showRightSidebar ? [rightSidebarTab] : []),
+      ...(showRightSidebar ? ["note-tools", rightSidebarTab] : []),
       ...(focusMode ? ["focus"] : []),
       ...(activeTabIsGraph ? ["graph"] : []),
       ...(activeTabIsCanvas ? ["canvas"] : []),
@@ -4966,6 +4885,8 @@ export default function App() {
   );
   const ribbonExtraTools = useMemo(
     () => [
+      { id: "note-tools", label: "Note tools", icon: "panel-right", category: "Workspace",
+        run: () => setShowRightSidebar(value => !value) },
       ...[
         { id: "outline", label: "Outline", icon: "list" },
         { id: "backlinks", label: "Backlinks", icon: "links-coming-in" },
@@ -5232,18 +5153,11 @@ export default function App() {
 
   // Auto-switch away from detached plugin views in the right sidebar
   useEffect(() => {
-    if (
-      rightSidebarTab !== "outline" &&
-      rightSidebarTab !== "backlinks" &&
-      rightSidebarTab !== "outgoing" &&
-      rightSidebarTab !== "ai"
-    ) {
-      const stillExists = rightPluginViews.some((v) => v.viewType === rightSidebarTab);
-      if (!stillExists) {
-        setRightSidebarTab("outline");
-      }
+    if ((rightSidebarTab === "unlinked" && settings.backlinksShowUnlinked === false) ||
+        (!isNoteTool(rightSidebarTab) && !rightPluginViews.some(v => v.viewType === rightSidebarTab))) {
+      setRightSidebarTab("outline");
     }
-  }, [rightPluginViews, rightSidebarTab]);
+  }, [rightPluginViews, rightSidebarTab, settings.backlinksShowUnlinked]);
 
   // Auto-open and focus when a new right plugin view is registered
   const prevRightViewsRef = useRef<string[]>([]);
@@ -6195,17 +6109,7 @@ export default function App() {
             inert={!showRightSidebar}
           >
             {showRightSidebar && toolsPinned && (
-              <div
-                className={rightResizerClass}
-                onMouseDown={startRightSidebarDrag}
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  height: "100%",
-                  zIndex: 100,
-                }}
-              />
+              <LibraryResizer right bothPinned={libraryPinned && showSidebar} onWidth={commitToolsWidth} onDrag={startSidebarDrag} />
             )}
             <div
               className="studio-panel-header"
@@ -6215,7 +6119,8 @@ export default function App() {
               onPointerDown={event => { if (!toolsPinned) toolsFloat.start(event); }}
             >
               <GripVertical size={16} strokeWidth={1.5} className="studio-panel-grip" aria-hidden="true" />
-              <span>{rightSidebarTab === "ai" ? "Ask Onyx" : rightSidebarTab === "outline" ? "Outline" : rightSidebarTab === "backlinks" ? "Backlinks" : rightSidebarTab === "outgoing" ? "Outgoing links" : rightPluginViews.find(view => view.viewType === rightSidebarTab)?.displayText || "Tools"}</span>
+              {showRightSidebar && <NoteToolsMenu active={rightSidebarTab} select={handleSelectRightTab}
+                showUnlinked={settings.backlinksShowUnlinked !== false} plugins={rightPluginViews} />}
               <button type="button" aria-label={toolsPinned ? "Unpin panel" : "Pin panel"} title={toolsPinned ? "Unpin panel" : "Pin panel"} onClick={() => setToolsPinned(value => !value)}>{toolsPinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
               <button type="button" aria-label="Close panel" title="Close panel" onClick={() => setShowRightSidebar(false)}><X size={17} /></button>
             </div>
