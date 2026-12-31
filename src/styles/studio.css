@@ -2103,7 +2103,7 @@ body:has(> .studio-dock) .editor-column:is(:not(:has(> .studio-bottom-veil)), :h
 /* Auto end margin absorbs the outside panel until it meets the text gutter.
    Both scrollers stay full width. The CodeMirror gutter is a flex sibling,
    whereas its location line is positioned against the padding box. */
-.studio-app [data-studio-note="read"] > :is(.studio-note-location, .markdown-preview),
+.studio-app [data-studio-note="read"] > :is(.studio-note-location, .markdown-preview, .note-references),
 .studio-app [data-studio-note="edit"] > .cm-editor > .cm-scroller > :is(.studio-note-location, .cm-content) {
   --spare: calc(100% - var(--reading-view-width, 720px) - var(--reserved, 0px));
   margin-left: clamp(0px, (var(--spare) + var(--note-balance, 0px)) / 2, var(--spare)) !important;

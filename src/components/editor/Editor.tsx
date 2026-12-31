@@ -18,6 +18,7 @@ import { attachNoteWheel } from "../../utils/noteWheel";
 import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
 import { createEditorScrollTracker, restoreEditorScroll } from "../../utils/editorScroll";
 import { caretMotion } from "../../editor/caretMotion";
+import { NoteReferences, noteReferencesField } from "./NoteReferences";
 import { LinkPreview } from "../panels/LinkPreview";
 import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
 import { FormattingToolbar } from "../layout/FormattingToolbar";
@@ -5788,6 +5789,11 @@ export const Editor = React.memo(function Editor({
     [isSpecialTab, vaultName, locationPath, activePath],
   );
   const liveNote = Boolean(location) && settings?.defaultEditingMode !== "source";
+  const referencePath = location && settings?.coreBacklinks !== false && onOpenNote
+    ? locationPath ?? activePath : undefined;
+  const referenceView = liveNote && needsEditorView && viewRef.current?.dom.dataset.notePath === activePath
+    ? viewRef.current : null;
+  const referenceHost = referenceView?.state.field(noteReferencesField, false)?.slot.host;
   const breadcrumb = location && (
     <div className="studio-note-location" title={location} contentEditable={false}>{location}</div>
   );
@@ -5938,6 +5944,7 @@ export const Editor = React.memo(function Editor({
         pluginExtensionsCompartmentRef.current.of(
           getSafePluginEditorExtensions(),
         ),
+        ...(location && onOpenNote ? [noteReferencesField] : []),
         suggestionContentCompartmentRef.current.of(
           suggestionContentStateField(() => suggestionOptionsRef.current!),
         ),
@@ -8418,6 +8425,8 @@ export const Editor = React.memo(function Editor({
                 existing mount tick also updates this portal for cached tabs. */}
             {needsEditorView && liveNote && viewRef.current && viewRef.current.dom.dataset.notePath === activePath &&
               createPortal(breadcrumb, viewRef.current.scrollDOM)}
+            {referencePath && onOpenNote && referenceHost && referenceView &&
+              createPortal(<NoteReferences key={referencePath} path={referencePath} onOpen={onOpenNote} view={referenceView} />, referenceHost)}
             <div
               ref={editorRef}
               data-studio-note={liveNote ? "edit" : undefined}
@@ -8483,6 +8492,8 @@ export const Editor = React.memo(function Editor({
                   onContentChange={(nextContent) => onContentChange(nextContent, true, activePathRef.current || undefined)}
                 />
                 </PreviewErrorBoundary>
+                {referencePath && onOpenNote &&
+                  <NoteReferences key={referencePath} path={referencePath} onOpen={onOpenNote} />}
               </div>
             )}
           </>

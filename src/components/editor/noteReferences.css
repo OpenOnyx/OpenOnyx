@@ -1,0 +1,63 @@
+.note-references {
+  font: 400 13px/1.5 var(--font-interface, system-ui);
+  white-space: normal;
+  color: var(--text-secondary);
+  padding-block: 28px max(20px, var(--note-dock-clearance, 0px) - 56px);
+}
+/* Keep the scroll cushion below the backlinks, even for one-line notes. */
+.studio-app [data-studio-note="read"] > .markdown-preview:has(+ .note-references) {
+  min-height: 0;
+  padding-bottom: 12px !important;
+}
+.studio-app [data-studio-note="read"] > .note-references {
+  max-width: var(--reading-view-width, 720px);
+  padding-block: 0 max(150px, 28vh, var(--note-dock-clearance, 0px));
+}
+.note-references button {
+  border: 0;
+  background: none;
+  padding: 7px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+  font: 500 13px/1.5 var(--font-interface, system-ui);
+  text-align: left;
+  color: var(--text-secondary);
+}
+.note-references button:enabled:is(:hover, :focus-visible) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.note-references button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.note-references button:disabled { opacity: .5; cursor: default; }
+.note-references p { margin: 6px 9px; }
+.note-references-toggle, .note-references-pages, .note-reference-row > :first-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.note-references-toggle[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
+.note-references-toggle[aria-expanded=true] svg:first-child { color: var(--note-accent, var(--accent-primary)); }
+.note-references small { font-size: 12px; }
+.note-reference-row { display: block; width: 100%; }
+.note-reference-row strong, .note-reference-row small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-reference-row strong { color: var(--text-primary); font-weight: 600; }
+.note-reference-row svg { margin-left: auto; flex-shrink: 0; }
+.note-reference-row > :nth-child(2) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+}
+.note-reference-row mark {
+  background: transparent;
+  color: var(--note-accent, var(--accent-primary));
+  font-weight: 500;
+}
+.note-references-pages { justify-content: space-between; flex-wrap: wrap; }

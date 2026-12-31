@@ -88,3 +88,20 @@ it("omits source and non-Markdown locations and never discloses absolute paths",
   expect(locations()).toEqual(["Atlas"]);
   expect(host.querySelector(".studio-note-location")?.getAttribute("title")).toBe("Atlas");
 });
+
+it("mounts independent collapsed references in split view and keeps the Markdown document intact", async () => {
+  const onOpenNote = vi.fn();
+  await act(async () => root.render(pane("a", "Bay/Log.md", { viewMode: "split", onOpenNote })));
+  const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
+  const edit = host.querySelector(".cm-content .note-references-toggle");
+  const read = host.querySelector(".editor-preview-scroller > .note-references .note-references-toggle");
+  expect(edit?.getAttribute("aria-expanded")).toBe("false");
+  expect(read?.getAttribute("aria-expanded")).toBe("false");
+  expect(host.querySelector(".markdown-preview .note-references")).toBeNull();
+  expect(view.state.doc.toString()).toBe(content);
+  expect(change).not.toHaveBeenCalled();
+  await act(async () => root.render(pane("a", "Bay/Log.md", {
+    viewMode: "split", onOpenNote, settings: { ...DEFAULT_SETTINGS, coreBacklinks: false },
+  })));
+  expect(host.querySelector(".note-references-toggle")).toBeNull();
+});
