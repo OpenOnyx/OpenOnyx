@@ -177,6 +177,12 @@ function tagCompletion(context: CompletionContext): CompletionResult | null {
   return null;
 }
 
+const insertGlyphs: Record<string, string> = {
+  "heading-1": "H1", "heading-2": "H2", "heading-3": "H3", "bullet-list": "• ≡",
+  "numbered-list": "1.", "task-list": "☑", blockquote: "❝", callout: "i",
+  table: "▦", image: "▧", "code-block": "</>", equation: "∑", diagram: "↳",
+};
+
 // Create the autocomplete extension
 export function linkAutocomplete(extraSources: CompletionSource[] = []) {
   return autocompletion({
@@ -185,6 +191,17 @@ export function linkAutocomplete(extraSources: CompletionSource[] = []) {
     maxRenderedOptions: 30,
     defaultKeymap: true,
     icons: false,
+    addToOptions: [{
+      position: 10,
+      render(option) {
+        if (!option.type?.startsWith("insert-")) return null;
+        const glyph = document.createElement("span");
+        glyph.className = "cm-insert-icon";
+        glyph.setAttribute("aria-hidden", "true");
+        glyph.textContent = insertGlyphs[option.type.slice(7)] || "/";
+        return glyph;
+      },
+    }],
   });
 }
 
@@ -215,6 +232,51 @@ export const linkAutocompleteTheme = EditorView.theme({
     borderRadius: "var(--radius-sm, 4px)",
     cursor: "pointer",
     transition: "background-color 0.1s ease",
+  },
+  ".cm-tooltip-autocomplete:has(.cm-insert-icon)": {
+    minWidth: "min(19rem, calc(100vw - 2rem))",
+    maxWidth: "calc(100vw - 2rem)",
+    padding: "6px",
+    borderRadius: "14px",
+    backgroundColor: "var(--bg-elevated)",
+    boxShadow: "var(--shadow-lg)",
+    overflow: "hidden",
+  },
+  ".cm-tooltip-autocomplete:has(.cm-insert-icon) ul": {
+    maxHeight: "min(300px, 40vh)",
+    scrollbarWidth: "thin",
+    fontFamily: "var(--font-interface, system-ui)",
+  },
+  ".cm-tooltip-autocomplete:has(.cm-insert-icon) completion-section": {
+    font: "500 12px/1.5 var(--font-interface, system-ui)",
+    padding: "4px 9px 6px",
+    color: "var(--text-secondary)",
+    border: "none",
+  },
+  ".cm-tooltip-autocomplete li:has(.cm-insert-icon)": {
+    justifyContent: "flex-start",
+    padding: "5px 8px",
+    gap: "9px",
+    borderRadius: "9px",
+    lineHeight: "1.4",
+  },
+  ".cm-insert-icon": {
+    width: "26px", height: "26px", flexShrink: "0", display: "grid",
+    placeItems: "center", fontSize: "13px", fontWeight: "600",
+    borderRadius: "7px", color: "var(--text-secondary)", background: "var(--bg-tertiary)",
+  },
+  ".cm-tooltip-autocomplete .cm-insert-icon ~ .cm-completionDetail": {
+    marginLeft: "auto", fontSize: "12px", fontStyle: "normal",
+    color: "var(--text-secondary)", opacity: "1",
+  },
+  ".cm-tooltip-autocomplete li:has(.cm-insert-icon):hover": {
+    background: "var(--bg-hover)",
+  },
+  ".cm-tooltip-autocomplete li[aria-selected=true]:has(.cm-insert-icon)": {
+    background: "color-mix(in srgb, var(--accent-primary) 14%, transparent)",
+  },
+  ".cm-tooltip-autocomplete li[aria-selected=true] .cm-insert-icon": {
+    color: "var(--accent-primary)", background: "transparent",
   },
   ".cm-tooltip-autocomplete li:last-child": {
     borderBottom: "none",

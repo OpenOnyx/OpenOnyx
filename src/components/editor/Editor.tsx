@@ -7133,6 +7133,18 @@ export const Editor = React.memo(function Editor({
         case "code-block":
           wrapSelection("\n```\n", "\n```\n", "code");
           break;
+        case "callout":
+          wrapSelection("> [!note] ", "\n> ", "Note");
+          break;
+        case "task-list":
+          prefixLine("- [ ] ");
+          break;
+        case "equation":
+          wrapSelection("$$\n", "\n$$", "E = mc^2");
+          break;
+        case "diagram":
+          wrapSelection("```mermaid\nflowchart LR\n  ", "\n```", "A --> B");
+          break;
         case "math":
           wrapSelection("$", "$", "expression");
           break;
