@@ -779,60 +779,91 @@ summary:focus-visible {
   }
 }
 
-/* Keep each marker under the pointer while revealing its heading to the left. */
+/* Fixed right edge for every heading level. Only the preview extends into the note. */
 .studio-outline {
   --outline-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
   position: absolute;
   z-index: 3;
+  top: clamp(44px, 9%, 92px);
+  right: 14px;
+  width: 36px;
+  height: min(calc(var(--markers) * 15px), max(0px, 100% - 186px));
   flex-direction: column;
-  padding: 6px;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  scrollbar-width: thin;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
+.studio-outline::-webkit-scrollbar { display: none; }
 .studio-outline button {
-  position: relative;
-  flex: none;
-  height: 30px;
-  padding-right: 44px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex: 1 1 15px;
+  min-height: 10px;
+  width: 100%;
+  padding: 0 4px 0 0;
   border: 0;
   background: transparent;
-  border-radius: 9px;
-  text-align: left;
-  font-size: 12px;
-  color: var(--text-secondary);
   cursor: pointer;
+  color: var(--text-secondary);
 }
 .studio-outline button span {
-  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0;
+  clip-path: inset(50%);
 }
 .studio-outline button::after {
   content: "";
-  position: absolute;
-  right: 10px;
-  top: calc(50% - 1px);
-  width: 25px;
+  width: 17px;
   height: 2px;
-  background: currentColor;
   border-radius: 2px;
-  opacity: .62;
+  background: currentColor;
+  opacity: .6;
 }
-.studio-outline [data-depth="1"]::after { width: 19px; }
-.studio-outline [data-depth="2"]::after { width: 14px; }
-.studio-outline [data-depth="3"]::after { width: 9px; }
-.studio-outline button[aria-current] { color: var(--outline-accent); font-weight: 600; }
-.studio-outline button[aria-current]::after { opacity: 1; height: 3px; }
-.studio-outline button:is(:hover, :focus-visible) {
+.studio-outline [data-depth="1"]::after { width: 13px; }
+.studio-outline [data-depth="2"]::after { width: 10px; }
+.studio-outline [data-depth="3"]::after { width: 7px; }
+.studio-outline button[aria-current] { color: var(--outline-accent); }
+.studio-outline button[aria-current]::after { width: 22px; opacity: 1; height: 3px; }
+.studio-outline button:is(:hover, :focus-visible)::after {
+  width: 28px;
+  height: 3px;
+  opacity: 1;
+  background: var(--text-primary);
+}
+.studio-outline button:focus-visible { outline: 1px solid var(--outline-accent); outline-offset: -1px; }
+.studio-outline-preview {
+  position: absolute;
+  z-index: 4;
+  right: 58px;
+  top: clamp(66px, var(--marker-y), 100% - 66px);
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 320px;
+  padding: 11px 15px;
+  border-radius: 15px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-tree);
   color: var(--text-primary);
-  background: var(--bg-hover);
+  box-shadow: var(--studio-lift, var(--shadow-md));
+  pointer-events: none;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.studio-outline button:focus-visible { outline: 2px solid var(--outline-accent); }
+.studio-outline-preview :is(strong, span) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.studio-outline-preview strong { font-weight: 600; }
+.studio-outline-preview span { margin-top: 3px; color: var(--text-secondary); }
+.studio-outline-preview span:empty { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .studio-outline button span { transition: opacity 130ms ease-out; }
+  .studio-outline button::after { transition: width 100ms ease-out, opacity 100ms ease-out; }
 }
 .studio-ai-header {
   min-height: 36px !important;
@@ -1084,26 +1115,12 @@ html[data-floating-panel-dragging="true"] .cv-embedded-image img {
 .studio-app .studio-editor-chrome button { pointer-events: auto; }
 
 .studio-leaf-outline-host { container-type: inline-size; }
-.studio-outline-probe { position: absolute; width: 1px; height: 1px; visibility: hidden; pointer-events: none; }
-.studio-leaf-outline-host :is(.studio-outline, .studio-outline-probe) { display: none; }
+.studio-outline-probe { position: absolute; inset-block: 0; width: 1px; visibility: hidden; pointer-events: none; }
+.studio-leaf-outline-host :is(.studio-outline, .studio-outline-probe, .studio-outline-preview) { display: none; }
 @container (min-width: 1230px) {
   .studio-leaf-outline-host .studio-outline-probe { display: block; }
-  .studio-leaf-outline-host .studio-outline {
-    display: flex;
-    top: 114px;
-    right: 10px;
-    width: 64px;
-    max-height: calc(100% - 210px);
-    overflow: hidden auto;
-    overscroll-behavior: contain;
-  }
-  .studio-leaf-outline-host .studio-outline:is(:hover, :focus-within) {
-    width: 248px;
-    background: var(--bg-tree);
-    border-color: var(--border-medium);
-    box-shadow: var(--studio-lift, var(--shadow-md));
-  }
-  .studio-outline:is(:hover, :focus-within) button span { opacity: 1; }
+  .studio-leaf-outline-host .studio-outline { display: flex; }
+  .studio-leaf-outline-host .studio-outline-preview:not([hidden]) { display: block; }
 }
 
 /* Compact selection actions remain in one row beside the selection. */

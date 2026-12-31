@@ -26,6 +26,15 @@ interface OutlinePaneProps {
   visible: boolean;
 }
 
+function revealOutlineItem(nav: HTMLElement, item: HTMLElement) {
+  const height = nav.clientHeight;
+  if (!height) return;
+  const top = item.offsetTop;
+  const bottom = top + item.offsetHeight;
+  if (top < nav.scrollTop) nav.scrollTop = top;
+  else if (bottom > nav.scrollTop + height) nav.scrollTop = bottom - height;
+}
+
 export function OutlinePane({
   compact = false,
   documentPath,
@@ -43,11 +52,19 @@ export function OutlinePane({
 
   // Follow the same container query as the floating outline. Keep receiving
   // content and line updates while hidden, without parsing or mounting buttons.
+  const navRef = useRef<HTMLElement>(null);
+  const compactItemRef = useRef<HTMLElement | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [hasRoom, setHasRoom] = useState(() => typeof ResizeObserver === "undefined");
   React.useLayoutEffect(() => {
     if (!compact || !visible || !probeRef.current || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => setHasRoom(entry.contentRect.width > 0));
+    const observer = new ResizeObserver(([entry]) => {
+      setHasRoom(entry.contentRect.width > 0);
+      const nav = navRef.current;
+      const item = nav?.querySelector<HTMLElement>("button:focus") ?? compactItemRef.current;
+      if (nav && item) revealOutlineItem(nav, item);
+    });
     observer.observe(probeRef.current);
     return () => observer.disconnect();
   }, [compact, visible]);
@@ -58,8 +75,39 @@ export function OutlinePane({
   const headings = useMemo(() => extractMarkdownHeadings(deferredContent), [deferredContent]);
   const headingsRef = useRef(headings);
   headingsRef.current = headings;
-  const navRef = useRef<HTMLElement>(null);
-  const compactItemRef = useRef<Element | null>(null);
+  // A long note only needs its lines split once, on the first preview.
+  const excerptFor = useMemo(() => {
+    let lines: string[] | undefined;
+    return (index: number) => {
+      lines ??= deferredContent.split(/\r?\n/);
+      const start = headings[index].line;
+      const end = Math.min(headings[index + 1]?.line - 1 || lines.length, start + 6);
+      for (let i = start; i < end; i++) {
+        const line = lines[i].trim();
+        if (!line || /^(?:=+|-+)$/.test(line)) continue;
+        if (/^(?:`{3,}|~{3,})/.test(line)) break;
+        return line.slice(0, 360).replace(/^[-*+>]\s+/, "")
+          .replace(/!?\[([^\]]*)\]\([^)]+\)/g, "$1").replace(/[*_`]/g, "");
+      }
+      return "";
+    };
+  }, [deferredContent, headings]);
+  const hidePreview = () => {
+    if (previewRef.current) previewRef.current.hidden = true;
+  };
+  const showPreview = (button: HTMLButtonElement) => {
+    const preview = previewRef.current;
+    const nav = navRef.current;
+    const index = Number(button.dataset.index);
+    if (!preview || !nav || !headings[index]) return;
+    // A single sibling of the scrolling rail keeps the card outside its clip.
+    const y = nav.offsetTop + button.offsetTop - nav.scrollTop + button.offsetHeight / 2;
+    preview.style.setProperty("--marker-y", y + "px");
+    preview.querySelector("strong")!.textContent = headings[index].text;
+    preview.querySelector("span")!.textContent = excerptFor(index);
+    preview.hidden = false;
+  };
+  React.useLayoutEffect(hidePreview, [headings, documentPath]);
   // Scroll events can cross many sections per frame. Only touch the two
   // affected buttons and keep scrolling confined to the outline itself.
   const updateCompactItem = React.useCallback(() => {
@@ -68,22 +116,23 @@ export function OutlinePane({
     const index = Math.max(0, headingIndexAtLine(headingsRef.current, activeLineRef.current));
     const item = nav.children[index] as HTMLElement | undefined;
     if (!item || compactItemRef.current === item) return;
-    const height = nav.clientHeight;
-    if (height) {
-      const top = item.offsetTop;
-      const bottom = top + item.offsetHeight;
-      if (top < nav.scrollTop) nav.scrollTop = top;
-      else if (bottom > nav.scrollTop + height) nav.scrollTop = bottom - height;
+    revealOutlineItem(nav, item);
+    if (compactItemRef.current) {
+      compactItemRef.current.removeAttribute("aria-current");
+      compactItemRef.current.tabIndex = -1;
     }
-    compactItemRef.current?.removeAttribute("aria-current");
+    item.tabIndex = 0;
     compactItemRef.current = item;
     item.setAttribute("aria-current", "location");
   }, []);
   React.useLayoutEffect(() => {
     if (compact && visible) updateCompactItem();
     return () => {
-      compactItemRef.current?.removeAttribute("aria-current");
-      compactItemRef.current = null;
+      if (compactItemRef.current) {
+        compactItemRef.current.removeAttribute("aria-current");
+        compactItemRef.current.tabIndex = -1;
+        compactItemRef.current = null;
+      }
     };
   }, [headings, compact, visible, hasRoom, updateCompactItem]);
   const setActiveLine = React.useCallback((line: number) => {
@@ -249,16 +298,41 @@ export function OutlinePane({
     const probe = <span ref={probeRef} aria-hidden="true" className="studio-outline-probe" />;
     if (!hasRoom || !headings.length) return <>{probe}</>;
     const baseLevel = headings.reduce((level, heading) => Math.min(level, heading.level), 6);
-    return <>{probe}<nav ref={navRef} className="studio-outline" aria-label="Document outline">{headings.map(heading => {
-      return <button
-        type="button"
-        key={heading.line}
-        title={heading.text}
-        data-depth={Math.min(heading.level - baseLevel, 3)}
-        style={{ paddingLeft: `${12 + Math.min(heading.level - baseLevel, 3) * 12}px` }}
-        onClick={() => { setActiveLine(heading.line); onHeadingClick(heading.line); }}
-      ><span>{heading.text}</span></button>;
-    })}</nav></>;
+    return <>
+      {probe}
+      <nav ref={navRef} className="studio-outline" aria-label="Document outline"
+        style={{ "--markers": headings.length } as React.CSSProperties}
+        onMouseLeave={hidePreview} onBlur={hidePreview}
+        onScroll={event => {
+          const item = event.currentTarget.querySelector<HTMLButtonElement>("button:focus-visible, button:hover");
+          if (item) showPreview(item);
+          else hidePreview();
+        }}
+        onKeyDown={event => {
+          if (event.key === "Escape") {
+            hidePreview();
+            return;
+          }
+          const index = Number((event.target as HTMLElement).dataset.index);
+          const next = event.key === "ArrowUp" ? index - 1 : event.key === "ArrowDown" ? index + 1
+            : event.key === "Home" ? 0 : event.key === "End" ? headings.length - 1 : null;
+          if (next === null || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          (event.currentTarget.children[next] as HTMLButtonElement | undefined)?.focus();
+        }}
+      >
+        {headings.map((heading, index) => <button
+          type="button" key={heading.line} tabIndex={-1} data-index={index}
+          data-depth={Math.min(heading.level - baseLevel, 3)}
+          onMouseEnter={event => showPreview(event.currentTarget)}
+          onFocus={event => showPreview(event.currentTarget)}
+          onClick={() => { hidePreview(); setActiveLine(heading.line); onHeadingClick(heading.line); }}
+        ><span>{heading.text}</span></button>)}
+      </nav>
+      <div ref={previewRef} className="studio-outline-preview" hidden aria-hidden="true">
+        <strong /><span />
+      </div>
+    </>;
   }
 
 

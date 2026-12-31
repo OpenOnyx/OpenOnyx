@@ -25,12 +25,13 @@ describe("automatic note outline", () => {
     const buttons = [...container.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.map(button => button.textContent)).toEqual(["Note", "First", "Detail", "Second"]);
     expect(buttons.map(button => button.dataset.depth)).toEqual(["0", "1", "2", "1"]);
-    expect(buttons.every(button => button.title === button.textContent)).toBe(true);
-    expect(buttons.map(button => button.style.paddingLeft)).toEqual(["12px", "24px", "36px", "24px"]);
+    expect(buttons.every(button => !button.title && !button.style.paddingLeft)).toBe(true);
+    expect(buttons.map(button => button.tabIndex)).toEqual([0, -1, -1, -1]);
     act(() => document.dispatchEvent(new CustomEvent("editor:scroll-line", { detail: { path: "one.md", line: 7 } })));
     expect(container.querySelector('[aria-current="location"]')?.textContent).toBe("Second");
     act(() => document.dispatchEvent(new CustomEvent("editor:scroll-line", { detail: { path: "other.md", line: 1 } })));
     expect(container.querySelector('[aria-current="location"]')?.textContent).toBe("Second");
+    expect(buttons.map(button => button.tabIndex)).toEqual([-1, -1, -1, 0]);
     act(() => buttons[1].click());
     expect(go).toHaveBeenCalledWith(2);
     act(() => root.render(React.createElement(OutlinePane, { compact: true, visible: true, documentPath: "one.md", content: "# Updated\n## New section", onHeadingClick: go })));
@@ -40,6 +41,44 @@ describe("automatic note outline", () => {
     act(() => root.unmount());
     container.remove();
   });
+});
+
+it("previews one section at a time and navigates dense outlines without jumping on focus", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const go = vi.fn();
+  const content = Array.from({ length: 140 }, (_, index) =>
+    "## Section " + index + "\n\nA **short** [example](file.md) for " + index).join("\n");
+  try {
+    act(() => root.render(React.createElement(OutlinePane, { compact: true, visible: true, content, onHeadingClick: go })));
+    const buttons = host.querySelectorAll("button");
+    const card = host.querySelector<HTMLElement>(".studio-outline-preview")!;
+    const press = (key: string) => act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+    expect(buttons).toHaveLength(140);
+    expect(card.hidden).toBe(true);
+    act(() => buttons[0].focus());
+    press("End");
+    expect(document.activeElement).toBe(buttons[139]);
+    expect(card.querySelector("strong")?.textContent).toBe("Section 139");
+    expect(card.querySelector("span")?.textContent).toBe("A short example for 139");
+    press("ArrowUp");
+    expect(card.querySelector("strong")?.textContent).toBe("Section 138");
+    expect(go).not.toHaveBeenCalled();
+    press("Escape");
+    expect(card.hidden).toBe(true);
+    press("Home");
+    press("ArrowDown");
+    act(() => buttons[1].click());
+    expect(go).toHaveBeenCalledWith(4);
+    expect(card.hidden).toBe(true);
+    expect(host.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
 });
 
 function DraggableFixture({ id = "fixture" }: { id?: string }) {
@@ -182,7 +221,13 @@ it("restores the latest headings and reading position when the outline fits agai
     });
     expect(container.querySelector("nav")).toBeNull();
     act(() => resize([{ contentRect: { width: 1 } }]));
-    expect(container.querySelector("[aria-current]")?.textContent).toBe("Second");
+    const current = container.querySelector<HTMLElement>("[aria-current]")!;
+    expect(current.textContent).toBe("Second");
+    const nav = container.querySelector("nav")!;
+    Object.defineProperty(nav, "clientHeight", { value: 80 });
+    Object.defineProperties(current, { offsetTop: { value: 115 }, offsetHeight: { value: 15 } });
+    act(() => resize([{ contentRect: { width: 1 } }]));
+    expect(nav.scrollTop).toBe(50);
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
