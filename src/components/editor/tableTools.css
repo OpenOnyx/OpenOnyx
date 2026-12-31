@@ -30,7 +30,7 @@
   font-size: 16px;
 }
 .studio-app .table-edges button[hidden] { display: none; }
-.studio-app .table-edges .table-more { font-size: 9px; }
+.studio-app .table-edges button.table-more { padding: 0; }
 .studio-app .table-edges .table-grip {
   top: 0;
   width: 8px;

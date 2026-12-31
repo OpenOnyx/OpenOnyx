@@ -1,3 +1,4 @@
+import { createElement, Ellipsis } from "lucide";
 import type { TableCommand } from "../../editor/tableCommands";
 import "./tableTools.css";
 
@@ -31,7 +32,8 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
   controls.className = "cm-live-table-controls table-edges";
   controls.contentEditable = "false";
   const rowOf = (cell: Cell) => (cell.parentElement as HTMLTableRowElement).rowIndex;
-  const more = button("Table actions", "•••", () => open(current));
+  const more = button("Table actions", "", () => open(current));
+  more.append(createElement(Ellipsis, { width: 16, height: 16, "aria-hidden": "true" }));
   const addRow = button("Add row below", "+", () => act("row-after", table.rows.length - 1, 0));
   const addColumn = button("Add column to the right", "+", () => act("column-after", 0, table.rows[0].cells.length - 1));
   const insertRow = button("Insert row here", "+", () => act("row-after", rowOf(current), current.cellIndex));
