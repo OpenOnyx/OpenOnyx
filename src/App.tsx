@@ -1043,8 +1043,6 @@ export default function App() {
   const [tabs, setTabs] = useState<Tab[]>([]);
 
 
-  const tabScrollRef = useRef<HTMLDivElement>(null);
-  const activeTabScrollFrameRef = useRef<number | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const drafts = useMemo(() => new DraftStatus(), [vaultPath]);
   useEffect(() => drafts.retain(tabs), [drafts, tabs]);
@@ -1987,46 +1985,6 @@ export default function App() {
 
     return () => clearTimeout(focusTimer);
   }, [ftuxState.notesCount, vaultPath, vaultEntryTransitionPhase]);
-
-  // Keep the active tab visible when tabs overflow horizontally.
-  useEffect(() => {
-    const scroller = tabScrollRef.current;
-    if (!scroller || !activeTabId) return;
-
-    if (activeTabScrollFrameRef.current !== null) {
-      window.cancelAnimationFrame(activeTabScrollFrameRef.current);
-    }
-
-    activeTabScrollFrameRef.current = window.requestAnimationFrame(() => {
-      activeTabScrollFrameRef.current = null;
-      const activeEl = Array.from(
-        scroller.querySelectorAll<HTMLElement>(".titlebar-tab"),
-      ).find((el) => el.dataset.tabId === activeTabId);
-
-      if (!activeEl) return;
-
-      const padding = 8;
-      const tabLeft = activeEl.offsetLeft;
-      const tabRight = tabLeft + activeEl.offsetWidth;
-      const viewLeft = scroller.scrollLeft;
-      const viewRight = viewLeft + scroller.clientWidth;
-
-      if (tabLeft < viewLeft + padding) {
-        scroller.scrollLeft = Math.max(0, tabLeft - padding);
-      } else if (tabRight > viewRight - padding) {
-        scroller.scrollLeft = tabRight - scroller.clientWidth + padding;
-      }
-    });
-
-    return () => {
-      if (activeTabScrollFrameRef.current !== null) {
-        window.cancelAnimationFrame(activeTabScrollFrameRef.current);
-        activeTabScrollFrameRef.current = null;
-      }
-    };
-  }, [activeTabId]);
-
-
 
   useEffect(() => {
     const isZeroState = vaultPath !== null && ftuxState.notesCount === 0;
@@ -5602,7 +5560,6 @@ export default function App() {
               onTabClose={closeTab}
               onNewTab={handleOpenNewTab}
               onTabReorder={handleTabReorder}
-              tabScrollRef={tabScrollRef}
               activeUsers={activeUsers}
 
               groups={groups}

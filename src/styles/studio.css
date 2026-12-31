@@ -37,9 +37,6 @@
   background: var(--divider-color);
   pointer-events: none;
 }
-.studio-app .titlebar-tab button {
-  opacity: 1;
-}
 .studio-breadcrumb {
   position: absolute;
   left: 50%;
@@ -1275,7 +1272,15 @@ html.tauri-desktop .graph-mode-switch {
   --studio-tab-surface: var(--studio-paper, color-mix(in srgb, var(--bg-primary) 88%, var(--text-primary)));
   --studio-tab-hover: var(--bg-hover);
 }
-.studio-app .studio-titlebar-tabs { padding-left: 0; }
+.studio-app .titlebar {
+  --tab-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+}
+.studio-app .studio-titlebar-tabs { padding-left: 0; padding-right: 6px; }
+.studio-app .titlebar-new-tab {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.studio-app .titlebar-new-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
 /* Leave a window grab area even when tabs fill the entire strip. */
 .studio-app .studio-titlebar-tabs[data-tauri-drag-region] { padding-right: 32px; }
 .studio-app .studio-titlebar-tabs [role="tablist"] {
@@ -1285,14 +1290,32 @@ html.tauri-desktop .graph-mode-switch {
   padding-left: 16px;
   padding-right: 10px;
   scroll-padding-inline: 16px 10px;
+  container-type: inline-size;
+  --fade-start: 0px;
+  --fade-end: 0px;
+  mask-image: linear-gradient(to right, transparent, black var(--fade-start),
+    black calc(100% - var(--fade-end)), transparent);
 }
+.studio-app .studio-titlebar-tabs .more-left { --fade-start: 17px; }
+.studio-app .studio-titlebar-tabs .more-right { --fade-end: 28px; }
 .studio-app .studio-tab-slot {
   position: relative;
   flex: 0 1 240px;
-  min-width: 112px;
+  min-width: 144px;
   max-width: 240px;
 }
-.studio-app .studio-tab-slot.is-active { z-index: 5; }
+.studio-app .studio-tab-slot.is-qualified { min-width: 174px; }
+.studio-app .studio-tab-slot.is-daily { flex-basis: 134px; min-width: 119px; }
+.studio-app .studio-tab-slot.is-active {
+  z-index: 5;
+  flex-basis: 224px;
+  min-width: min(208px, 100cqi);
+  max-width: min(240px, 100cqi);
+}
+.studio-app .studio-tab-slot.is-active.is-daily {
+  flex-basis: 180px;
+  min-width: min(152px, 100cqi);
+}
 .studio-app .studio-grouped-slot {
   flex-basis: 184px;
   max-width: 184px;
@@ -1321,9 +1344,9 @@ html.tauri-desktop .graph-mode-switch {
   position: absolute;
   z-index: 3;
   left: 0;
-  top: 10px;
+  top: 12px;
   width: 1px;
-  height: 20px;
+  height: 16px;
   background: var(--border-medium);
   pointer-events: none;
 }
@@ -1395,13 +1418,21 @@ html.tauri-desktop .graph-mode-switch {
 .studio-app .studio-grouped-slot > .titlebar-tab.grouped-tab:not(.active) {
   opacity: 1;
 }
-.studio-app .studio-tab-slot .tab-inner { gap: 8px; padding-inline: 8px; }
+.studio-app .studio-tab-slot .tab-inner { gap: 8px; padding-inline: 10px 8px; letter-spacing: -0.12px; }
 .studio-app .studio-tab-title {
   /* Ellipsis clips vertically too. Leave room for descenders and accents. */
   line-height: 22px;
 }
 .studio-app .studio-tab-icon { display: inline-flex; flex: none; color: var(--text-muted); }
-.studio-app .titlebar-tab.active .studio-tab-icon { color: var(--text-secondary); }
+.studio-app .titlebar-tab.active .studio-tab-icon { color: var(--tab-accent); }
+.studio-app .titlebar-tab.active .studio-tab-title { font-weight: 500; }
+@media (hover: hover) and (pointer: fine) {
+  .studio-app .studio-tab-slot:not(.is-active, :hover, :focus-within) .titlebar-tab button {
+    opacity: 0;
+    pointer-events: none;
+    margin-left: -28px;
+  }
+}
 .studio-app .studio-tab-slot .titlebar-tab button {
   width: 20px;
   height: 20px;

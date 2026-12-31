@@ -10,6 +10,8 @@
 import { useDraftModified } from "../../context/DraftStatus";
 import React, { useRef, useEffect, useState, useCallback } from "react";
 import { Tab, Theme, ViewMode } from "../../types";
+import { getTabLabels, type TabLabel } from "../../utils/tab-labels";
+import { OpenTabs, TabIcon } from "./OpenTabs";
 import { TabPreviewCard } from "./TabPreviewCard";
 import { getAPI } from "../../utils/api";
 import { DragCtx } from "../../context/DragContext";
@@ -33,9 +35,6 @@ import {
   MoreHorizontal,
   BookOpen,
   PenLine,
-  FileText,
-  PanelsTopLeft,
-  Waypoints,
 } from "lucide-react";
 
 // Custom Backlinks (incoming arrow) SVG
@@ -200,6 +199,7 @@ const titlebarBtnClass =
 const titlebarCloseBtnClass = "close hover:border-[#ef4444] hover:bg-[#ef4444] hover:text-white";
 interface TitlebarTabItemProps {
   tab: Tab;
+  label: TabLabel;
   tabGroup: LocalGroup | null;
   isLastInGroup: boolean;
   isActive: boolean;
@@ -218,6 +218,7 @@ interface TitlebarTabItemProps {
 
 const TitlebarTabItem = React.memo(function TitlebarTabItem({
   tab,
+  label,
   tabGroup,
   isLastInGroup,
   isActive,
@@ -264,6 +265,8 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
     <div
       className={cx(
         titlebarTabSlotClass,
+        label.day && label.short.length <= 6 && "is-daily",
+        label.short.includes(" / ") && "is-qualified",
         tabGroup && "studio-grouped-slot",
         isLastInGroup && "studio-group-end",
         isActive
@@ -285,11 +288,12 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
             const tabs = Array.from(event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') || []);
             const index = tabs.indexOf(event.currentTarget);
             const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-            event.preventDefault(); tabs[next]?.focus(); tabs[next]?.click();
+            event.preventDefault(); tabs[next]?.focus({ preventScroll: true }); tabs[next]?.click();
           }
         }}
         data-tab-id={tab.id}
-        data-tooltip={tab.name}
+        aria-label={label.path === tab.name ? tab.name : `${isActive ? label.active : label.short} — ${label.path}`}
+        data-tooltip={label.path}
         className={cx(
           titlebarTabClass,
           isActive && titlebarTabActiveClass,
@@ -325,12 +329,12 @@ const TitlebarTabItem = React.memo(function TitlebarTabItem({
           )}
           {tab.path !== "__new_tab__" && (
             <span className="studio-tab-icon" aria-hidden="true">
-              {tab.path === "__graph__.view" ? <Waypoints size={14} strokeWidth={1.6} /> : tab.path.endsWith(".canvas") ? <PanelsTopLeft size={14} strokeWidth={1.6} /> : <FileText size={14} strokeWidth={1.6} />}
+              <TabIcon tab={tab} day={label.day} />
             </span>
           )}
-          <span className={titlebarTabTitleClass}>{tab.name}</span>
+          <span className={titlebarTabTitleClass}>{isActive ? label.active : label.short}</span>
           <button
-            aria-label={`Close ${tab.name}`}
+            aria-label={`Close ${label.day || label.short !== tab.name ? label.path : tab.name}`}
             className={titlebarTabCloseClass}
             onClick={(event) => {
               event.stopPropagation();
@@ -437,7 +441,6 @@ interface TitleBarProps {
   onTabClose?: (id: string) => void;
   onNewTab?: (groupId?: string) => void;
   onTabReorder?: (draggedId: string, targetId: string, insertBefore: boolean) => void;
-  tabScrollRef?: React.RefObject<HTMLDivElement | null>;
   children?: React.ReactNode;
   activeUsers?: { id: string, name: string, email: string, color?: string, isEditing?: boolean }[];
   onInvite?: () => void;
@@ -521,7 +524,6 @@ function TitleBarComponent({
   onTabReorder,
   activeRightTab,
   setActiveRightTab,
-  tabScrollRef,
   children,
   activeUsers = [],
   onInvite,
@@ -590,6 +592,7 @@ function TitleBarComponent({
     group: LocalGroup;
   } | null>(null);
 
+  const labels = React.useMemo(() => getTabLabels(tabs), [tabs]);
   const sortedTabs = React.useMemo(() => {
     return groupAndSortTabs(tabs, groups);
   }, [tabs, groups]);
@@ -731,20 +734,49 @@ function TitleBarComponent({
     });
   }, []);
 
-  React.useEffect(() => {
-    const el = tabScrollRef?.current;
-    if (!el) return;
+  const tabScrollRef = useRef<HTMLDivElement>(null);
+  const [focusTabId, setFocusTabId] = useState<string | null>(null);
 
-    const handleWheel = (e: WheelEvent) => {
-      if (e.deltaY !== 0) {
-        e.preventDefault();
-        el.scrollLeft += e.deltaY;
+  // Measure slots in the rail's own CSS coordinates, including under app zoom.
+  // Manual scrolling updates just the fades, never snaps back to the active tab.
+  React.useLayoutEffect(() => {
+    const rail = tabScrollRef.current!;
+    const fades = () => {
+      rail.classList.toggle("more-left", rail.scrollLeft > 1);
+      rail.classList.toggle("more-right", rail.scrollWidth - rail.clientWidth - rail.scrollLeft > 1);
+    };
+    const reveal = () => {
+      const tab = rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      const slot = tab?.parentElement;
+      if (slot && tab) {
+        const padding = Math.min(28, Math.max(0, (rail.clientWidth - slot.offsetWidth) / 2));
+        const left = Math.max(0, slot.offsetLeft - padding);
+        const right = slot.offsetLeft + slot.offsetWidth + padding - rail.clientWidth;
+        if (left < rail.scrollLeft) rail.scrollLeft = left;
+        else if (right > rail.scrollLeft) rail.scrollLeft = right;
+        if (focusTabId && tab.dataset.tabId === focusTabId) tab.focus({ preventScroll: true });
+      }
+
+      fades();
+    };
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && rail.scrollWidth > rail.clientWidth && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        rail.scrollLeft += event.deltaY;
       }
     };
-
-    el.addEventListener("wheel", handleWheel, { passive: false });
-    return () => el.removeEventListener("wheel", handleWheel);
-  }, [tabScrollRef]);
+    reveal();
+    if (focusTabId) setFocusTabId(null);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reveal) : null;
+    observer?.observe(rail);
+    rail.addEventListener("scroll", fades);
+    rail.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      observer?.disconnect();
+      rail.removeEventListener("scroll", fades);
+      rail.removeEventListener("wheel", wheel);
+    };
+  }, [displayedActiveTabId, renderItems, focusTabId]);
 
   return (
     <div
@@ -872,6 +904,7 @@ function TitleBarComponent({
                 <TitlebarTabItem
                   key={item.key}
                   tab={tab}
+                  label={labels.get(tab.id)!}
                   tabGroup={tabGroup}
                   isLastInGroup={isLastInGroup}
                   isActive={isActive}
@@ -890,21 +923,31 @@ function TitleBarComponent({
               );
             }
           })}
-          {onNewTab && (
-            <div className={titlebarNewTabSlotClass}>
-              <button
-                className={titlebarNewTabClass}
-                onClick={() => onNewTab?.()}
-                aria-label="New tab"
-                data-tooltip="New tab"
-              >
-                <Plus size={16} strokeWidth={1.5} />
-              </button>
-            </div>
-          )}
           <div aria-hidden="true" className={titlebarTabsRemainderClass} data-tauri-drag-region={dragRegion} />
         </div>
+        {onNewTab && (
+          <div className={titlebarNewTabSlotClass}>
+            <button
+              className={titlebarNewTabClass}
+              onClick={() => onNewTab?.()}
+              aria-label="New tab"
+              data-tooltip="New tab"
+            >
+              <Plus size={16} strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
       </div>
+      <OpenTabs
+        tabs={tabs}
+        labels={labels}
+        activeId={displayedActiveTabId}
+        onSelect={tab => {
+          if (tab.groupId && collapsedGroupIds.has(tab.groupId)) onToggleGroupCollapse?.(tab.groupId);
+          setFocusTabId(tab.id);
+          handleTabClick(tab.id);
+        }}
+      />
 
       {/* Right: sidebar toggle and right sidebar container */}
       <div className="relative z-[2] flex h-full shrink-0 items-center pointer-events-auto [-webkit-app-region:drag]">

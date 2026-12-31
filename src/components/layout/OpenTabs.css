@@ -1,0 +1,104 @@
+.open-tabs-trigger,
+.open-tabs-panel {
+  -webkit-app-region: no-drag;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+.open-tabs-trigger {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 58px;
+  height: 29px;
+  padding: 0 9px;
+  margin-right: 6px;
+  border-radius: 7px;
+  background: var(--bg-input);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.open-tabs-trigger:focus-visible {
+  outline: 2px solid var(--tab-accent);
+  outline-offset: 1px;
+}
+.open-tabs-panel {
+  position: fixed;
+  z-index: 3301;
+  top: calc(var(--titlebar-height) + 6px);
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100% - 20px);
+  /* Leave room for the real dock. Round the list to complete rows so
+     revealing a result near the bottom also leaves a whole first row. */
+  --available: calc(100% - var(--titlebar-height) - 6px - var(--dock-bottom, 0px) - 76px);
+  --row: 54px;
+  --chrome: 96px;
+  max-height: var(--available);
+  max-height: calc(var(--chrome) + round(down, var(--available) - var(--chrome), var(--row)));
+  padding: 10px;
+  background: color-mix(in srgb, var(--bg-elevated) 50%, var(--studio-panel-surface, var(--bg-primary)));
+  border-color: var(--border-medium);
+  border-radius: 17px;
+  box-shadow: var(--studio-lift, var(--shadow-lg));
+}
+.open-tabs-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  border-radius: 9px;
+}
+.open-tabs-search:focus-within { border-color: color-mix(in srgb, var(--tab-accent) 55%, transparent); }
+.open-tabs-search input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  background: transparent;
+  color: var(--text-primary);
+  border: none;
+  outline: none;
+  font: inherit;
+}
+.open-tabs-search input::placeholder { color: var(--text-secondary); }
+.open-tabs-list {
+  max-height: calc(7 * var(--row));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin-top: 8px;
+}
+.open-tabs-list button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  text-align: left;
+  line-height: 20px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.open-tabs-list button > span { display: grid; min-width: 0; flex: 1; }
+.open-tabs-list button > span > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.open-tabs-list small { color: var(--text-secondary); font-size: 12px; }
+.open-tabs-list svg { flex: none; color: var(--text-secondary); }
+.open-tabs-list button:hover { background: var(--bg-hover); }
+.open-tabs-trigger:is(:hover, [aria-expanded="true"]),
+.open-tabs-list button[aria-selected="true"] {
+  color: var(--tab-accent);
+  background: var(--studio-selection, var(--bg-active));
+}
+.open-tabs-list button[aria-selected="true"] svg,
+.open-tabs-list button > svg:last-child { color: var(--tab-accent); }
+.open-tabs-count { padding: 8px 8px 0; font-size: 12px; line-height: 18px; }
