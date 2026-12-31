@@ -1,10 +1,51 @@
 import { createElement, Ellipsis } from "lucide";
 import type { TableCommand } from "../../editor/tableCommands";
+import type { Command } from "../../types";
 import "./tableTools.css";
 
 type Cell = HTMLTableCellElement;
 type Act = (action: TableCommand, row: number, col: number) => void;
 const cleanups = new WeakMap<HTMLElement, () => void>();
+const editors = new WeakMap<HTMLTableElement, Act>();
+
+function cellActions(row: number): [string, TableCommand][] {
+  const actions: [string, TableCommand][] = [
+    ["Insert row below", "row-after"],
+    ["Duplicate row", "row-copy"],
+    ["Insert column left", "column-before"],
+    ["Insert column right", "column-after"],
+    ["Duplicate column", "column-copy"],
+    ["Align left", "align-left"],
+    ["Center", "align-center"],
+    ["Align right", "align-right"],
+  ];
+  if (row) actions.unshift(["Insert row above", "row-before"]);
+  return actions;
+}
+
+// Capture the actual editable cell before the palette takes focus. A detached
+// widget must never apply a command to another note after a document change.
+export function tablePaletteCommands(target: Element | null): Command[] {
+  const cell = target?.closest<Cell>("td, th");
+  const table = cell?.closest("table");
+  const act = table && editors.get(table);
+  if (!cell || !table || !act) return [];
+  const row = (cell.parentElement as HTMLTableRowElement).rowIndex;
+  const col = cell.cellIndex;
+  const category = "Table · " + (row ? "Row " + row : "Header") + " · Column " + (col + 1);
+  const current = () => cell.isConnected && editors.get(table) === act && table.rows[row]?.cells[col] === cell;
+  const commands: Command[] = cellActions(row).map(([label, command]) => ({
+    id: "table-" + command, category, label: command === "align-center" ? "Align center" : label,
+    action: () => { if (current()) act(command, row, col); },
+  }));
+  const root = table.closest<HTMLElement>(".cm-live-table-wrapper[data-can-expand]");
+  if (root) commands.unshift({
+    id: "table-expand", category, label: "Expand table",
+    action: () => { if (current()) root.dispatchEvent(new Event("studio:expand-table")); },
+  });
+  return commands;
+}
+
 export function removeTableTools(root: HTMLElement) {
   cleanups.get(root)?.();
   cleanups.delete(root);
@@ -135,15 +176,7 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
       item.dataset.command = cmd;
       menu!.append(item);
     };
-    if (row) action("Insert row above", "row-before");
-    action("Insert row below", "row-after");
-    action("Duplicate row", "row-copy");
-    action("Insert column left", "column-before");
-    action("Insert column right", "column-after");
-    action("Duplicate column", "column-copy");
-    action("Align left", "align-left");
-    action("Center", "align-center");
-    action("Align right", "align-right");
+    for (const [label, command] of cellActions(row)) action(label, command);
     const fit = button("Reset column widths", "Reset widths", () => { close(true); reset(); });
     fit.setAttribute("role", "menuitem");
     fit.disabled = !table.style.width;
@@ -191,7 +224,16 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
     e.stopPropagation();
     open(cell, e.clientX, e.clientY);
   }, { signal });
+  editors.set(table, act);
+  signal.addEventListener("abort", () => editors.delete(table), { once: true });
   table.addEventListener("keydown", e => {
+    // Native cell inputs stop key events before the workspace sees them.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p" && !e.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) window.dispatchEvent(new Event("oo:command-palette"));
+      return;
+    }
     if (e.isComposing || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
     const cell = hit(e);
     if (cell) { e.preventDefault(); e.stopPropagation(); open(cell); }
