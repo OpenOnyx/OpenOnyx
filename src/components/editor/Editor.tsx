@@ -8467,7 +8467,7 @@ export const Editor = React.memo(function Editor({
             {viewMode === "preview" && location && activePath && previewEl && (
               <ReadingGuide key={activePath} scroller={previewEl} content={content}
                 positionKey={JSON.stringify([vaultGeneration,activePath])}
-                initial={getViewStateRef.current?.(activePath)?.scroll} focused={isFocused !== false} onLinkClick={onLinkClick}/>
+                initial={getViewStateRef.current?.(activePath)?.scroll} onLinkClick={onLinkClick}/>
             )}
             {(viewMode === "preview" || viewMode === "split") && (
               <div

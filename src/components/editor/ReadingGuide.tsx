@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Scan, X } from "lucide-react";
+import { Scan, X } from "lucide-react";
 import { extractMarkdownHeadings } from "../../utils/markdownHeadings";
 import { MarkdownPreview } from "./MarkdownPreview";
 import "./readingGuide.css";
@@ -19,17 +19,13 @@ type Props = {
   content: string;
   positionKey: string;
   initial?: number;
-  focused: boolean;
   onLinkClick: (path: string, heading?: string) => void;
 };
-export function ReadingGuide({ scroller, positionKey, initial, content, focused, onLinkClick }: Props) {
+export function ReadingGuide({ scroller, positionKey, initial, content, onLinkClick }: Props) {
   const marker = useRef<HTMLButtonElement>(null);
   const [section, setSection] = useState("");
-  const [back, setBack] = useState<number>();
   const dialog = useRef<HTMLDialogElement>(null);
   const current = useRef(-1);
-  const active = useRef(focused);
-  active.current = focused;
   const ready = Boolean(content);
   useLayoutEffect(() => {
     // React can reuse the previous note's scroller. Its current offset may be
@@ -38,7 +34,6 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
     let restoring = true;
     let frame = 0;
     let headings: HTMLElement[] = [];
-    let timer = 0;
     const update = () => {
       frame = 0;
       const top = scroller.getBoundingClientRect().top + 90;
@@ -73,12 +68,6 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
       marker.current?.classList.toggle("near", (event.target instanceof Node && !!marker.current?.contains(event.target)) ||
         (rect.right - event.clientX < 38 && event.clientY >= rect.top && event.clientY < rect.bottom));
     };
-    const jump = () => {
-      if (!active.current) return;
-      setBack(scroller.scrollTop);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setBack(undefined), 9000);
-    };
     const observer = new MutationObserver(scan);
     observer.observe(scroller,{childList:true,subtree:true});
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -86,7 +75,6 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
     scroller.addEventListener("scroll",scroll,{passive:true});
     scroller.parentElement?.addEventListener("pointermove",show);
     scroller.parentElement?.addEventListener("pointerleave",hide);
-    document.addEventListener("editor:goto-line",jump,true);
     scan();
     const id = requestAnimationFrame(() => {
       if (ready) scroller.scrollTop = restore;
@@ -96,13 +84,11 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(id);
-      clearTimeout(timer);
       observer.disconnect();
       resize?.disconnect();
       scroller.removeEventListener("scroll",scroll);
       scroller.parentElement?.removeEventListener("pointermove",show);
       scroller.parentElement?.removeEventListener("pointerleave",hide);
-      document.removeEventListener("editor:goto-line",jump,true);
     };
   }, [scroller, positionKey, ready]);
   useLayoutEffect(() => {
@@ -111,9 +97,6 @@ export function ReadingGuide({ scroller, positionKey, initial, content, focused,
   return <>
     <button ref={marker} type="button" className="read-marker" aria-label="Focus current section"
       title="Focus current section" onClick={() => setSection(readingSection(content,current.current))}><Scan size={15}/></button>
-    {back !== undefined && <button className="read-back" onClick={() => {
-      scroller.scrollTop = back; setBack(undefined);
-    }}><ArrowLeft size={14}/>Back to previous position</button>}
     {section && <dialog className="read-section" aria-label="Focused section" ref={dialog} onKeyDown={event => event.stopPropagation()} onClose={() => setSection("")}>
       <button className="read-close" aria-label="Close section" onClick={() => dialog.current?.close()}><X size={18}/></button>
       <MarkdownPreview content={section} onLinkClick={(path,heading) => {dialog.current?.close();onLinkClick(path,heading);}}/>
