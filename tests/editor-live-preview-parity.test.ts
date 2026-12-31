@@ -222,6 +222,11 @@ it('keeps underline tags paired on Enter in a rendered heading and leaves code e
     enter(title.indexOf('</u>'));
     expect(view.state.doc.line(1).text).toBe(title);
     expect(view.state.selection.main.head).toBe(title.length + 1);
+    const aligned = title + ' <!-- align:center -->';
+    act(() => { view.dispatch({ changes: { from: 0, to: title.length, insert: aligned } }); });
+    enter(title.indexOf('</u>'));
+    expect(view.state.doc.line(1).text).toBe(aligned);
+    expect(view.state.selection.main.head).toBe(aligned.length + 1);
     enter(view.state.doc.toString().indexOf(' Sea'));
     expect(view.state.doc.toString()).toContain('## <u>North</u>\n<u> Sea</u>');
     expect(view.state.sliceDoc(view.state.selection.main.head, view.state.selection.main.head + 4)).toBe(' Sea');

@@ -85,6 +85,12 @@ function buildPreviewImgTag(
 // Intercept all markdown images (including reference links) to resolve local vault paths
 marked.use({
   renderer: {
+    heading(token) {
+      const alignment = token.text.match(/[ \t]+<!-- align:(center|right|justify) -->[ \t]*$/);
+      if (!alignment) return false;
+      const content = this.parser.parseInline(token.tokens);
+      return '<h' + token.depth + ' style="text-align: ' + alignment[1] + '">' + content + '</h' + token.depth + '>\n';
+    },
     tablecell(token) {
       // A bare tag in a reference table is an example, not an empty HTML element.
       // Leave Markdown, autolinks and paired formatting to the normal renderer.

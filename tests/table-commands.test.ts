@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { editTable } from "../src/editor/tableCommands";
 
@@ -33,4 +34,48 @@ it("keeps the header and separator in sync when promoting an uneven row", () => 
   expect(editTable([...head, long, last], 0, 0, "row-delete")?.lines)
     .toEqual([long, "| :--- | ---: | --- |", last]);
   expect(editTable([], 0, 0, "row-delete")).toBeUndefined();
+});
+
+it.each([
+  ["cell-bold", "**left** and **right**", "__**left** and **right**__"],
+  ["cell-italic", "__bold__", "*__bold__*"],
+  ["cell-italic", "_first_ and _second_", "*_first_ and _second_*"],
+  ["cell-highlight", "==low== and ==high==", "<mark>==low== and ==high==</mark>"],
+  ["cell-highlight", "x = 2", "<mark>x = 2</mark>"],
+  ["cell-highlight", "**Tide**", "==**Tide**=="],
+] as const)("toggles %s without stripping nested or separate spans in %s", (command, text, expected) => {
+  const source = ["| Name | Notes |", "| --- | --- |", "| Bay |  " + text + "  |"];
+  const next = editTable(source, 1, 1, command)!;
+  expect(next.lines[2]).toBe("| Bay |  " + expected + "  |");
+  expect(editTable(next.lines, 1, 1, command)?.lines).toEqual(source);
+});
+
+it("renders highlighted cells and keeps highlight markers through nested comment edits", async () => {
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { EditorView } = await import("@codemirror/view");
+  const { Editor } = await import("../src/components/editor/Editor");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const content = "| Name | Notes |\n| --- | --- |\n| **Coast** | ==**Tide**== |";
+  const { act } = React;
+  try {
+    await act(async () => root.render(React.createElement(Editor, {
+      tabs: [{ id: "one", path: "Tides.md", name: "Tides", isModified: false }],
+      activeTabId: "one", content, viewMode: "editor",
+      onAdjustFontSize: () => {}, onTabSelect: () => {}, onTabClose: () => {},
+      onContentChange: () => {}, onViewModeChange: () => {}, onLinkClick: () => {},
+    })));
+    const view = EditorView.findFromDOM(host.querySelector(".cm-editor")!)!;
+    const cell = host.querySelector<HTMLTableCellElement>(".cm-live-table tbody td:last-child")!;
+    const strong = cell.querySelector("mark[data-cell-highlight] strong")!;
+    expect(strong.textContent).toBe("Tide");
+    strong.innerHTML = '<mark class="cm-comment-highlight">Low</mark> tide';
+    act(() => { cell.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(view.state.doc.toString()).toBe(content.replace("Tide", "Low tide"));
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

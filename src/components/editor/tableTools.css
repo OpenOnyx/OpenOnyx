@@ -83,6 +83,7 @@
   border-radius: 7px;
   cursor: pointer;
 }
+.onyx-table-menu button[data-command^="cell"],
 .onyx-table-menu button[data-command^="align"] { grid-column: span 2; text-align: center; padding-inline: 2px; white-space: nowrap; }
 .onyx-table-menu button[data-command$="delete"] { color: var(--text-error, var(--danger, #d34e55)); }
 .onyx-table-menu button[data-command="column-before"],

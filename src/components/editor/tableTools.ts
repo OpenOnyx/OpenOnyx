@@ -177,6 +177,10 @@ export function installTableTools(root: HTMLElement, table: HTMLTableElement, ac
       menu!.append(item);
     };
     for (const [label, command] of cellActions(row)) action(label, command);
+    const empty = !cell.textContent?.trim();
+    action("Bold", "cell-bold", empty);
+    action("Italic", "cell-italic", empty);
+    action("Highlight", "cell-highlight", empty);
     const fit = button("Reset column widths", "Reset widths", () => { close(true); reset(); });
     fit.setAttribute("role", "menuitem");
     fit.disabled = !table.style.width;

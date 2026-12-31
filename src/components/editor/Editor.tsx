@@ -116,6 +116,7 @@ import {
   setEditorLivePreviewEffect,
 } from "../../lib/obsidian-api";
 import { getAPI } from "../../utils/api";
+import { atxLevel, headingLabel, formatSelectionBlock, headingAlignment } from "../../editor/selectionBlocks";
 import {
   linkAutocomplete,
   linkAutocompleteTheme,
@@ -548,6 +549,11 @@ function enterUnderlinedHeading(view: EditorView): boolean {
   for (let node = syntaxTree(state).resolve(head, -1); node.parent; node = node.parent) {
     if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") return false;
   }
+  const suffix = line.text.match(headingAlignment);
+  if (suffix && head >= line.to - suffix[0].length && head < line.to && atxLevel(state, head)) {
+    view.dispatch({ changes: { from: line.to, insert: "\n" }, selection: { anchor: line.to + 1 }, scrollIntoView: true, userEvent: "input.type" });
+    return true;
+  }
   for (const match of line.text.matchAll(/<u>([^<]+)<\/u>/g)) {
     const start = line.from + match.index! + 3;
     const end = start + match[1].length;
@@ -559,7 +565,9 @@ function enterUnderlinedHeading(view: EditorView): boolean {
       });
     }
     if (!hidden) return false;
-    const from = head === end ? end + 4 : head === start ? start - 3 : head;
+    const after = state.sliceDoc(end + 4, line.to);
+    const afterClose = after.match(headingAlignment)?.index === 0 ? line.to : end + 4;
+    const from = head === end ? afterClose : head === start ? start - 3 : head;
     const insert = head > start && head < end ? "</u>\n<u>" : "\n";
     const anchor = from + insert.length + (head === start ? 3 : 0);
     view.dispatch({ changes: { from, insert }, selection: { anchor }, scrollIntoView: true, userEvent: "input.type" });
@@ -2064,13 +2072,33 @@ function renderTableCellMarkdown(
   comments?: NoteComment[],
   activeCommentId?: string | null,
 ) {
-  let html = escapeTableHtml(source.replace(/\\\|/g, "|"));
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-  html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  html = html.replace(/(^|[^\w*])\*([^*]+)\*/g, "$1<em>$2</em>");
-  html = html.replace(/(^|[^\w_])_([^_]+)_/g, "$1<em>$2</em>");
+  // Render only inline styles that have a lossless representation in
+  // cellMarkdown. Links and arbitrary HTML remain inert text.
+  const value = source.replace(/\\\|/g, "|");
+  const render = (text: string): string => {
+    if (/^<mark>(?:(?!<\/?mark>).)+<\/mark>$/.test(text)) {
+      return '<mark data-cell-highlight="html">' + render(text.slice(6, -7)) + "</mark>";
+    }
+    if (/^==[^=]+==$/.test(text)) {
+      return '<mark data-cell-highlight="markdown">' + render(text.slice(2, -2)) + "</mark>";
+    }
+    const plain = (value: string) => escapeTableHtml(value).replace(/==([^=]+)==/g,
+      '<mark data-cell-highlight="markdown">$1</mark>');
+    if (!/[*_~\x60]/.test(text)) return plain(text);
+    return marked.Lexer.lexInline(text).map(token => {
+      if (token.type === "codespan") {
+        const size = token.raw.match(/^\x60+/)?.[0].length ?? 1;
+        return '<code data-ticks="' + size + '">' +
+          escapeTableHtml(token.raw.slice(size, -size)) + "</code>";
+      }
+      if (token.type !== "strong" && token.type !== "em" && token.type !== "del") return plain(token.raw);
+      const count = token.type === "strong" || token.raw.startsWith("~~") ? 2 : 1;
+      const mark = token.raw.slice(0, count);
+      return "<" + token.type + ' data-marker="' + mark + '">' +
+        render(token.raw.slice(count, -count)) + "</" + token.type + ">";
+    }).join("");
+  };
+  let html = render(value);
 
   if (comments && comments.length > 0) {
     for (const c of comments) {
@@ -2094,28 +2122,22 @@ function parseTableCells(row: string): string[] {
   return splitTableRow(row).map(cell => cell.trim());
 }
 
-function htmlToMarkdown(html: string): string {
-  let text = html;
-  text = text.replace(/<code>(.*?)<\/code>/gi, "`$1`");
-  text = text.replace(/<strong>(.*?)<\/strong>/gi, "**$1**");
-  text = text.replace(/<b>(.*?)<\/b>/gi, "**$1**");
-  text = text.replace(/<em>(.*?)<\/em>/gi, "*$1*");
-  text = text.replace(/<i>(.*?)<\/i>/gi, "*$1*");
-  text = text.replace(/<del>(.*?)<\/del>/gi, "~~$1~~");
-  text = text.replace(/<s>(.*?)<\/s>/gi, "~~$1~~");
-  text = text.replace(/<[^>]+>/g, "");
-  text = text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ");
-  return text.trim();
-}
-
 function cellMarkdown(cell: HTMLTableCellElement): string {
-  return htmlToMarkdown(cell.innerHTML).replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+  // Walk nested formatting from the inside out. Comment marks carry no
+  // Markdown and must never consume an enclosing highlight's closing tag.
+  function inline(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+    if (!(node instanceof HTMLElement)) return "";
+    const body = Array.from(node.childNodes, inline).join("");
+    if (node.dataset.cellHighlight === "html") return "<mark>" + body + "</mark>";
+    if (node.dataset.cellHighlight === "markdown") return "==" + body + "==";
+    const marker = node.tagName === "CODE" ? "\x60".repeat(Number(node.dataset.ticks) || 1)
+      : node.tagName === "STRONG" || node.tagName === "B" ? node.dataset.marker || "**"
+      : node.tagName === "EM" || node.tagName === "I" ? node.dataset.marker || "*"
+      : node.tagName === "DEL" || node.tagName === "S" ? node.dataset.marker || "~~" : "";
+    return marker + body + marker;
+  }
+  return inline(cell).trim().replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
 }
 
 function focusTableCell(cell: HTMLTableCellElement, selectAll = false) {
@@ -3076,12 +3098,15 @@ function markdownLivePreviewPlugin() {
               const hashesLength = match[2].length + 1;
               hideMarkdownSyntax(lineDecos, line.from + offset, line.from + offset + hashesLength);
 
+              const alignment = line.text.match(headingAlignment);
+              if (alignment) hideMarkdownSyntax(lineDecos, line.to - alignment[0].length, line.to);
               const prevKind = level >= 2 ? classifyPreviousBlock(doc, i, activeLinesSet) : null;
               const afterClass = prevKind === "h1" ? " cm-live-after-h1" : prevKind === "p" ? " cm-live-after-p" : "";
               lineDecos.push(
                 Decoration.line({
                   attributes: {
                     class: `cm-heading-${level}${afterClass}`,
+                    ...(alignment && { style: "text-align: " + alignment[1] }),
                   },
                 }).range(line.from),
               );
@@ -7106,6 +7131,7 @@ export const Editor = React.memo(function Editor({
         let offset = 0;
         if (headingMatch) {
           cleanText = line.text.substring(headingMatch[1].length);
+          if (prefix === null) cleanText = cleanText.replace(headingAlignment, "");
           offset = -headingMatch[1].length;
         }
 
@@ -7137,6 +7163,20 @@ export const Editor = React.memo(function Editor({
       if (readOnlyRef.current) return;
       const command = (e as CustomEvent<{ command: string }>).detail?.command;
       if (!command || command === "more") return;
+      const view = viewRef.current;
+      if (command === "copy-heading-link") {
+        if (!view || !activePathRef.current) return;
+        const line = view.state.doc.lineAt(selectionRangeRef.current?.from ?? view.state.selection.main.from);
+        const name = headingLabel(line.text);
+        if (!atxLevel(view.state, line.from) || !name || /[#|\[\]\r\n]/.test(name + activePathRef.current)) {
+          document.dispatchEvent(new CustomEvent("editor:heading-copy", { detail: false }));
+          return;
+        }
+        const link = "[[" + activePathRef.current.replace(/\.md$/i, "") + "#" + name + "]]";
+        const report = (ok: boolean) => document.dispatchEvent(new CustomEvent("editor:heading-copy", { detail: ok }));
+        void getAPI().writeClipboardText(link).then(() => report(true), () => report(false));
+        return;
+      }
       if (viewModeRef.current === "preview") {
         const selection = selectionRangeRef.current;
         const cursor = viewRef.current?.state.selection.main;
@@ -7144,6 +7184,7 @@ export const Editor = React.memo(function Editor({
         onViewModeChangeRef.current("editor");
         return;
       }
+      if (view && formatSelectionBlock(view, command)) return;
       switch (command) {
         case "bold":
           wrapSelection("**", "**", "bold text");
@@ -7253,6 +7294,12 @@ export const Editor = React.memo(function Editor({
           break;
         case "heading-3":
           prefixLine("### ");
+          break;
+        case "heading-5":
+          prefixLine("##### ");
+          break;
+        case "heading-6":
+          prefixLine("###### ");
           break;
         case "heading-4":
           prefixLine("#### ");
@@ -8215,8 +8262,7 @@ export const Editor = React.memo(function Editor({
     const view = viewRef.current;
     if (!selectionRange || !view || (selectionRange.from === 0 && selectionRange.to === 0)) return null;
     const offset = Math.max(0, Math.min(selectionRange.from, view.state.doc.length));
-    const line = view.state.doc.lineAt(offset).text;
-    return line.match(/^(#{1,6})\s/)?.[1].length ?? null;
+    return atxLevel(view.state, offset);
   })();
 
   return (

@@ -1565,7 +1565,7 @@ html.tauri-desktop .graph-mode-switch {
   grid-column: 1 / -1;
   grid-row: 2;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-top: 1px solid var(--border-subtle);
   gap: 2px;
   padding-top: 3px;

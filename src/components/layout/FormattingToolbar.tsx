@@ -29,7 +29,7 @@ import {
   AlignRight,
   AlignJustify,
   MoreHorizontal,
-  Sigma,
+  Sigma, IndentIncrease, IndentDecrease, MessageSquareQuote, Copy,
 } from "lucide-react";
 
 const toolbarClass =
@@ -90,6 +90,19 @@ function ToolBtn({ title, command, onClick, children, wide }: ToolBtnProps) {
 
 export function FormattingToolbar({ compact = false, pinnable = false, selectionHeading, multiline = false }: { multiline?: boolean; compact?: boolean; pinnable?: boolean; selectionHeading?: number | null } = {}) {
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem("openonyx.studio.formatting") === "true"; } catch { return false; } });
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    setCopied("");
+    if (!compact || !selectionHeading || multiline) return;
+    let timer: number | undefined;
+    const onCopy = (event: Event) => {
+      setCopied((event as CustomEvent<boolean>).detail ? "Link copied" : "Copy failed");
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setCopied(""), 1600);
+    };
+    document.addEventListener("editor:heading-copy", onCopy);
+    return () => { window.clearTimeout(timer); document.removeEventListener("editor:heading-copy", onCopy); };
+  }, [compact, selectionHeading, multiline]);
   const [expanded, setExpanded] = useState(false);
   const [overflowPosition, setOverflowPosition] = useState({ left: 8, top: 60, width: 236 });
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -224,6 +237,8 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
         { label: "Heading 2", cmd: "heading-2", level: 2 },
         { label: "Heading 3", cmd: "heading-3", level: 3 },
         { label: "Heading 4", cmd: "heading-4", level: 4 },
+        { label: "Heading 5", cmd: "heading-5", level: 5 },
+        { label: "Heading 6", cmd: "heading-6", level: 6 },
         { label: "Normal Text", cmd: "heading-normal", level: null },
       ].map((opt) => (
         <button
@@ -277,17 +292,27 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
   if (pinnable && !pinned) return null;
   if (compact) return <div ref={toolbarRef} className="studio-primary-formatting" role="toolbar" aria-label="Formatting" onMouseDown={event => event.preventDefault()}>
     <button type="button" ref={headingRef} className="studio-selection-text-style" title={`Text style: ${currentStyleLabel}`} aria-label={`Text style: ${currentStyleLabel}`} aria-haspopup="menu" aria-expanded={openMenu === "heading"} onClick={() => { setExpanded(false); toggleMenu("heading", headingRef.current); }}>
-      <Type size={16} strokeWidth={1.7} /><span>{currentStyleLabel}</span><ChevronRight size={14} strokeWidth={1.7} />
+      <Type size={16} strokeWidth={1.7} /><span aria-live="polite">{copied || currentStyleLabel}</span><ChevronRight size={14} strokeWidth={1.7} />
     </button>
     <div className="studio-selection-format-grid">
-      <ToolBtn title="Bold (Ctrl+B)" command="bold"><Bold size={16} /></ToolBtn>
-      <ToolBtn title="Italic (Ctrl+I)" command="italic"><Italic size={16} /></ToolBtn>
       {multiline ? <>
         <ToolBtn title="Bullet list" command="bullet-list"><List size={16} /></ToolBtn>
+        <ToolBtn title="Numbered list" command="numbered-list"><ListOrdered size={16} /></ToolBtn>
+        <ToolBtn title="Indent" command="indent"><IndentIncrease size={16} /></ToolBtn>
         <ToolBtn title="Blockquote" command="blockquote"><Quote size={16} /></ToolBtn>
-      </> : <>
+        <ToolBtn title="Callout" command="callout"><MessageSquareQuote size={16} /></ToolBtn>
+      </> : currentHeading ? <>
+        <ToolBtn title="Align left" command="align-left"><AlignLeft size={16} /></ToolBtn>
+        <ToolBtn title="Align center" command="align-center"><AlignCenter size={16} /></ToolBtn>
+        <ToolBtn title="Align right" command="align-right"><AlignRight size={16} /></ToolBtn>
         <ToolBtn title="Link" command="link"><Link2 size={16} /></ToolBtn>
-        <ToolBtn title="Inline code" command="code"><Code size={16} /></ToolBtn>
+        <ToolBtn title="Copy heading link" command="copy-heading-link"><Copy size={16} /></ToolBtn>
+      </> : <>
+        <ToolBtn title="Bold (Ctrl+B)" command="bold"><Bold size={16} /></ToolBtn>
+        <ToolBtn title="Italic (Ctrl+I)" command="italic"><Italic size={16} /></ToolBtn>
+        <ToolBtn title="Underline" command="underline"><Underline size={16} /></ToolBtn>
+        <ToolBtn title="Highlight" command="highlight"><Highlighter size={16} /></ToolBtn>
+        <ToolBtn title="Link" command="link"><Link2 size={16} /></ToolBtn>
       </>}
       <button type="button" ref={overflowButtonRef} className={btnClass} title="Formatting options" aria-label="Formatting options" aria-expanded={expanded} aria-haspopup="dialog" onClick={event => { closeMenu(); positionOverflow(event.currentTarget); setExpanded(value => !value); }}><MoreHorizontal size={17} /></button>
     </div>
@@ -295,15 +320,20 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
     {expanded && createPortal(<div ref={overflowRef} className="studio-format-overflow" role="dialog" aria-label="Additional formatting" data-selection-menu style={{ left: overflowPosition.left, top: overflowPosition.top, width: overflowPosition.width }} onMouseDown={event => event.preventDefault()} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setExpanded(false); overflowButtonRef.current?.focus(); } }}>
       <div className="studio-format-overflow-label">Text</div>
       {[
-        { label: "Highlight", command: "highlight", icon: Highlighter },
+        ...(multiline || currentHeading ? [
+          { label: "Bold", command: "bold", icon: Bold },
+          { label: "Italic", command: "italic", icon: Italic },
+          { label: "Highlight", command: "highlight", icon: Highlighter },
+          { label: "Underline", command: "underline", icon: Underline },
+        ] : []),
+        { label: "Inline code", command: "code", icon: Code },
         { label: "Text color", command: "text-color", icon: Type },
-        { label: "Underline", command: "underline", icon: Underline },
         { label: "Strikethrough", command: "strikethrough", icon: Strikethrough },
         { label: "Math", command: "math", icon: Sigma },
         { label: "Clear formatting", command: "clear-format", icon: RemoveFormatting },
         ...(multiline ? [
           { label: "Link", command: "link", icon: Link2 },
-          { label: "Inline code", command: "code", icon: Code },
+          { label: "Outdent", command: "outdent", icon: IndentDecrease },
         ] : []),
       ].map(({ label, command, icon: Icon }) => <button key={command} type="button" onClick={() => { dispatchFormat(command); setExpanded(false); }}><Icon size={15} strokeWidth={1.7} />{label}</button>)}
       <div className="studio-format-overflow-label">Blocks</div>
@@ -311,8 +341,10 @@ export function FormattingToolbar({ compact = false, pinnable = false, selection
         ...(!multiline ? [
           { label: "Bullet list", command: "bullet-list", icon: List },
           { label: "Blockquote", command: "blockquote", icon: Quote },
+          { label: "Numbered list", command: "numbered-list", icon: ListOrdered },
+          { label: "Callout", command: "callout", icon: MessageSquareQuote },
         ] : []),
-        { label: "Numbered list", command: "numbered-list", icon: ListOrdered },
+        { label: "Task list", command: "task-list", icon: List },
         { label: "Code block", command: "code-block", icon: Code },
         { label: "Image", command: "image", icon: Image },
         { label: "Table", command: "table", icon: Table },

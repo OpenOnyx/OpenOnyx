@@ -99,7 +99,7 @@ it('keeps the selection menu actions accessible and opens additional formatting'
   const bold = container.querySelector<HTMLButtonElement>('[aria-label="Bold (Ctrl+B)"]')!;
   expect(bold).not.toBeNull();
   expect(container.querySelector('[aria-label="Text style: Normal text"]')).not.toBeNull();
-  expect(container.querySelectorAll('.studio-selection-format-grid button')).toHaveLength(5);
+  expect(container.querySelectorAll('.studio-selection-format-grid button')).toHaveLength(6);
   expect(container.querySelector('[aria-label="Link"]')).not.toBeNull();
   const listener = vi.fn();
   document.addEventListener('editor:format', listener);
@@ -110,12 +110,13 @@ it('keeps the selection menu actions accessible and opens additional formatting'
   expect(overflow).not.toBeNull();
   expect(container.contains(overflow)).toBe(false);
   expect(overflow.textContent).toContain('Bullet list');
-  expect(overflow.textContent).toContain('Underline');
+  expect(container.querySelector('[aria-label="Underline"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Highlight"]')).not.toBeNull();
   expect(overflow.textContent).toContain('Math');
   expect(overflow.textContent).toContain('Align center');
   expect(overflow.textContent).toContain('Extra large');
   act(() => overflow.querySelector<HTMLButtonElement>('button')!.click());
-  expect(listener.mock.calls[1][0].detail.command).toBe('highlight');
+  expect(listener.mock.calls[1][0].detail.command).toBe('code');
   expect(document.querySelector('[aria-label="Additional formatting"]')).toBeNull();
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Formatting options"]')!.click());
   const reopened = document.querySelector<HTMLElement>('[aria-label="Additional formatting"]')!;
@@ -136,6 +137,8 @@ it('shows the selected heading level and opens its menu beside the card', () => 
   act(() => root!.render(React.createElement(FormattingToolbar, { compact: true, selectionHeading: 2 })));
 
   const styleButton = card.querySelector<HTMLButtonElement>('[aria-label="Text style: Heading 2"]')!;
+  expect(card.querySelector('[aria-label="Copy heading link"]')).not.toBeNull();
+  expect(card.querySelector('[aria-label="Align center"]')).not.toBeNull();
   expect(styleButton.textContent).toContain('Heading 2');
   act(() => styleButton.click());
 

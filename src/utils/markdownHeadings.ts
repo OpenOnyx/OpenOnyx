@@ -41,7 +41,7 @@ export function extractMarkdownHeadings(content: string): MarkdownHeading[] {
 
     const atx = line.match(/^ {0,3}(#{1,6})(?:[ \t]+|$)(.*)$/);
     if (atx) {
-      const text = cleanText(atx[2].replace(/[ \t]+#+[ \t]*$/, ""));
+      const text = cleanText(atx[2].replace(/[ \t]+<!-- align:(center|right|justify) -->[ \t]*$/, "").replace(/[ \t]+#+[ \t]*$/, ""));
       if (text) headings.push({ level: atx[1].length, text, line: index + 1 });
       continue;
     }

@@ -1,8 +1,31 @@
+import { marked } from "marked";
 import { splitTableRow, joinTableRow } from "../utils/markdown-table-boundaries";
 
 export type TableCommand = "row-before" | "row-after" | "row-copy" | "row-delete"
   | "column-before" | "column-after" | "column-copy" | "column-delete"
+  | "cell-bold" | "cell-italic" | "cell-highlight"
   | "align-left" | "align-center" | "align-right";
+
+// Matching characters at both edges can belong to different spans, or
+// indicate strong emphasis when the requested action is italic.
+function toggleCell(text: string, action: "cell-bold" | "cell-italic" | "cell-highlight", padded: boolean) {
+  if (action === "cell-highlight") {
+    if (/^==[^=]+==$/.test(text)) return text.slice(2, -2);
+    if (/^<mark>(?:(?!<\/?mark>).)+<\/mark>$/.test(text)) return text.slice(6, -7);
+    // Read's == syntax requires whitespace boundaries and excludes '='.
+    if (!padded || text.includes("=")) return "<mark>" + text + "</mark>";
+    return "==" + text + "==";
+  }
+  const bold = action === "cell-bold";
+  const tokens = marked.Lexer.lexInline(text);
+  const whole = tokens.length === 1 && tokens[0].raw === text;
+  if (whole && tokens[0].type === (bold ? "strong" : "em")) {
+    const count = bold ? 2 : 1;
+    return text.slice(count, -count);
+  }
+  const marker = bold ? (/^\*|\*$/.test(text) ? "__" : "**") : (/^_|_$/.test(text) ? "*" : "_");
+  return marker + text + marker;
+}
 
 /** The DOM numbers the header 0. The Markdown separator has no DOM row. */
 export function editTable(source: string[], row: number, col: number, action: TableCommand) {
@@ -11,7 +34,15 @@ export function editTable(source: string[], row: number, col: number, action: Ta
   const width = splitTableRow(lines[0]).length;
   const count = lines.length - 1;
   if (!width || count < 1 || row < 0 || row >= count || col < 0 || col >= width) return;
-  if (action === "row-delete") {
+  if (action === "cell-bold" || action === "cell-italic" || action === "cell-highlight") {
+    const i = row ? row + 1 : 0;
+    const cells = splitTableRow(lines[i]);
+    const text = cells[col]?.trim();
+    if (!text) return;
+    const value = toggleCell(text, action, /^\s.*\s$/.test(cells[col]));
+    cells[col] = cells[col].replace(text, () => value);
+    lines[i] = joinTableRow(lines[i], cells);
+  } else if (action === "row-delete") {
     if (row === 0) {
       if (count === 1) return;
       // A Markdown header and separator must have the same column count.
