@@ -1,0 +1,52 @@
+.studio-app .docs-note.callout,
+.studio-app .cm-line.cm-live-callout-line {
+  --callout-ink: var(--text-primary);
+  --callout-tint: var(--callout-edge, var(--note-accent, var(--accent-primary)));
+  --callout-bg: color-mix(in srgb, var(--callout-tint) 8%, var(--bg-primary)) !important;
+  background: color-mix(in srgb, var(--callout-tint) 8%, var(--bg-primary)) !important;
+  color: var(--text-primary) !important;
+}
+.studio-app .docs-note.callout {
+  border: 1px solid color-mix(in srgb, var(--callout-tint) 27%, transparent) !important;
+  border-radius: var(--radius-lg, 14px) !important;
+  padding: .78em 1em !important;
+  white-space: normal;
+}
+.studio-app .docs-note.callout > .callout-title,
+.studio-app .cm-live-callout-line .cm-live-callout-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: .55em !important;
+  margin: 0 !important;
+  color: color-mix(in srgb, var(--callout-tint) 65%, var(--text-primary)) !important;
+  text-transform: none !important;
+  font-size: 1em !important;
+  font-weight: 600 !important;
+  letter-spacing: -.012em !important;
+}
+.studio-app .callout-title .callout-symbol { flex: none; }
+.studio-app .callout-title .callout-title-text { min-width: 0; overflow-wrap: anywhere; }
+.studio-app .callout-title button.callout-fold {
+  width: 26px !important;
+  height: 26px !important;
+  margin-left: auto !important;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 7px !important;
+}
+.studio-app .callout-title .callout-fold svg { width: 15px !important; height: 15px !important; }
+.studio-app .callout-title button:focus-visible { outline: 2px solid currentColor; }
+.studio-app .docs-note.callout .callout-content:not(:empty) { margin-top: .45em !important; }
+.studio-app .docs-note.callout .callout-content strong {
+  display: inline !important;
+  margin: 0 !important;
+  font-size: inherit !important;
+  letter-spacing: inherit !important;
+  text-transform: none !important;
+}
+.studio-app .cm-line.cm-live-callout-line { border-left-width: 2px !important; }
+@media (prefers-reduced-motion: reduce) {
+  .studio-app .callout .callout-fold { transition: none !important; }
+}

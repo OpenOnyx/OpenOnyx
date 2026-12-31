@@ -32,6 +32,7 @@ import type { AppSettings } from "../settings/SettingsPage";
 import type { NoteComment, PendingComment } from "../../types/comments";
 import { getCommentDisplayText } from "../../utils/comment-anchors";
 import { protectInvalidMath } from "../../utils/markdownMathSafety";
+import { defaultCalloutTitle, presentCallout } from "./calloutPresentation";
 import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
 import { separateTableParagraphs, splitTableRow } from "../../utils/markdown-table-boundaries";
 
@@ -901,7 +902,6 @@ export function MarkdownPreview({
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Process callouts (Obsidian-style admonitions)
-  // Process callouts (Obsidian-style admonitions with docs website design)
   const processCallouts = (md: string): string => {
     const lines = md.split(/\r?\n/);
     const result: string[] = [];
@@ -915,7 +915,7 @@ export function MarkdownPreview({
         const calloutType = headerMatch[1].toLowerCase();
         const foldChar = headerMatch[2];
         const customTitle = headerMatch[3]?.trim();
-        const displayTitle = customTitle || calloutType.toUpperCase();
+        const displayTitle = customTitle || defaultCalloutTitle(calloutType);
         const isFoldable = foldChar === "+" || foldChar === "-";
         const isCollapsed = foldChar === "-";
         const isCaution = calloutType === "caution" || calloutType === "warning";
@@ -946,10 +946,8 @@ export function MarkdownPreview({
           }
         }
 
-        const foldSvg = '<span class="callout-fold" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>';
-        const foldHtml = isFoldable ? foldSvg : "";
         const calloutHtml = `<div class="docs-note ${isCaution ? "is-caution" : ""} callout callout-${calloutType}" data-callout="${calloutType}" data-foldable="${isFoldable}" data-collapsed="${isCollapsed}">\n` +
-          `  <strong class="callout-title"><span class="callout-title-text">${displayTitle}</span>${foldHtml}</strong>\n` +
+          `  <strong class="callout-title"><span class="callout-title-text">${displayTitle}</span></strong>\n` +
           `  <div class="callout-content">\n${bodyHtml}  </div>\n` +
           `</div>`;
 
@@ -1337,18 +1335,6 @@ export function MarkdownPreview({
         }
       }
 
-      // Handle callout fold toggle
-      const foldTrigger = target.closest(".callout-title") || target.closest(".callout-fold");
-      if (foldTrigger) {
-        const callout = foldTrigger.closest(".callout");
-        if (callout && callout.getAttribute("data-foldable") === "true") {
-          const isCollapsed = callout.getAttribute("data-collapsed") === "true";
-          callout.setAttribute(
-            "data-collapsed",
-            isCollapsed ? "false" : "true",
-          );
-        }
-      }
     };
 
     const handleCommentHover = (e: Event) => {
@@ -1472,6 +1458,7 @@ export function MarkdownPreview({
       lastHtmlRef.current = renderedHtml;
       lastInlineSourcesRef.current = inlineImageSources;
       bindPreviewMediaFallbacks(previewRef.current);
+      previewRef.current.querySelectorAll<HTMLElement>(".docs-note.callout").forEach(block => presentCallout(block));
       if (!previewRef.current.closest(".cv")) enhanceReadingBlocks(previewRef.current);
     }
     if (tasks.length) {

@@ -80,6 +80,8 @@ import { Tab, ViewMode } from "../../types";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { Marked, marked } from "marked";
+import { sanitizePreviewHtml } from "../../utils/previewSanitize";
+import { defaultCalloutTitle, presentCallout } from "./calloutPresentation";
 import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
 import { observeEditorGutterAlignment } from "../../utils/editorGutterAlignment";
 import { noteDockMargins } from "../../utils/noteDockMargins";
@@ -1700,28 +1702,13 @@ class MarkdownCalloutWidget extends WidgetType {
     titleSpan.textContent = this.title;
     strong.appendChild(titleSpan);
 
-    if (this.isFoldable) {
-      const foldSpan = document.createElement("span");
-      foldSpan.className = "callout-fold";
-      foldSpan.setAttribute("aria-hidden", "true");
-      foldSpan.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
-      strong.appendChild(foldSpan);
-
-      foldSpan.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const collapsed = div.getAttribute("data-collapsed") === "true";
-        div.setAttribute("data-collapsed", collapsed ? "false" : "true");
-      });
-    }
-
     div.appendChild(strong);
 
     if (this.body.trim()) {
       const contentDiv = document.createElement("div");
       contentDiv.className = "callout-content";
       try {
-        contentDiv.innerHTML = marked.parse(this.body, { async: false, breaks: true }) as string;
+        contentDiv.innerHTML = sanitizePreviewHtml(marked.parse(this.body, { async: false, breaks: true }) as string);
       } catch {
         contentDiv.textContent = this.body;
       }
@@ -1731,12 +1718,13 @@ class MarkdownCalloutWidget extends WidgetType {
           if (!view.dom.contains(div)) return;
           const parser = new Marked({ breaks: true });
           parser.use(markedKatex({ throwOnError: false, strict: false }));
-          contentDiv.innerHTML = parser.parse(this.body, { async: false }) as string;
+          contentDiv.innerHTML = sanitizePreviewHtml(parser.parse(this.body, { async: false }) as string);
           view.requestMeasure();
         }).catch(error => console.warn("Could not render callout math:", error));
       }
     }
 
+    presentCallout(div, () => view.requestMeasure());
     div.addEventListener("mousedown", (e) => {
       if ((e.target as HTMLElement).closest("a")) return;
       if ((e.target as HTMLElement).closest(".callout-fold")) return;
@@ -1775,7 +1763,7 @@ class MarkdownCalloutWidget extends WidgetType {
   }
 
   ignoreEvent(e: Event): boolean {
-    if (e.target && (e.target as HTMLElement).closest("a")) return true;
+    if (e.target instanceof Element && e.target.closest("a, .callout-fold")) return true;
     return false;
   }
 }
@@ -2843,7 +2831,7 @@ function markdownLivePreviewPlugin() {
               const isFoldable = foldChar === "+" || foldChar === "-";
               const isCollapsed = foldChar === "-";
               const customTitle = calloutMatch[3]?.trim();
-              const displayTitle = customTitle || calloutType.toUpperCase();
+              const displayTitle = customTitle || defaultCalloutTitle(calloutType);
 
               // Collect callout lines
               let calloutEnd = i;
