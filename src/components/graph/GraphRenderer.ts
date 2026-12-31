@@ -791,8 +791,8 @@ export class GraphRenderer {
     const n = Math.log(this.scale) / Math.log(2);
     const textAlpha = Math.max(0, Math.min(1, n + 1 - (1 - this.labelStyle.threshold)));
     
-    // Draw labels if textAlpha is positive or if a node is currently hovered
-    if (textAlpha <= 0 && !this.hoveredNodeId) return;
+    // Keep the selected note identifiable at overview zoom.
+    if (textAlpha <= 0 && !this.hoveredNodeId && !this.selectedNodeId) return;
 
     // Obsidian's font stack for graph labels
     ctx.font = `${this.labelStyle.size}px ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Inter", sans-serif`;
@@ -834,12 +834,11 @@ export class GraphRenderer {
 
       const isHovered = node.id === this.hoveredNodeId;
       
-      // When zoomed out past threshold, only render the hovered node's label
-      if (textAlpha <= 0 && !isHovered) {
+      if (textAlpha <= 0 && !isHovered && node.id !== this.selectedNodeId) {
         continue;
       }
 
-      let alpha = textAlpha;
+      let alpha = node.id === this.selectedNodeId ? 1 : textAlpha;
       if (isHovered) {
         alpha = 1.0;
       } else {
@@ -852,6 +851,8 @@ export class GraphRenderer {
           if (!this.highlightedPathNodeIds.has(node.id)) {
             alpha *= fQ;
           }
+        } else if (isConnected && this.selectedNodeId) {
+          alpha = 1;
         } else if (highlightNode && !isHighlightNode && !isConnected) {
           alpha *= fQ;
         }
@@ -990,6 +991,7 @@ export class GraphRenderer {
 
   selectNode(nodeId: string | null): void {
     this.selectedNodeId = nodeId;
+    if (nodeId) this.selectedEdge = null;
     this.render();
   }
 

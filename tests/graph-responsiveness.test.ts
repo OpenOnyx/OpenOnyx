@@ -83,8 +83,8 @@ it('shows a recoverable local error when the graph renderer cannot start', async
 
 it('updates a filter when the replacement has the same number of nodes', async () => {
   await render();
-  act(() => host.querySelector<HTMLButtonElement>('[title="Settings"]')!.click());
-  const input = host.querySelector<HTMLInputElement>('[placeholder="Search nodes..."]')!;
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Graph filters and settings"]')!.click());
+  const input = host.querySelector<HTMLInputElement>('[aria-label="Filter nodes by name"]')!;
   const filter = (query: string) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, query);
     input.dispatchEvent(new Event('input', { bubbles: true }));

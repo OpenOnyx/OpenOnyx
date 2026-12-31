@@ -5372,9 +5372,10 @@ export default function App() {
       localNodePath?: string;
     }) => (
       <div className="graph-mode-shell">
-        <div className="graph-mode-switch" role="tablist" aria-label="Graph mode">
+        <div className="graph-mode-switch" role="group" aria-label="Graph mode">
           <button
             type="button"
+            aria-pressed={graphMode !== "ai"}
             className={`graph-mode-btn ${graphMode !== "ai" ? "active" : ""}`}
             onClick={() => {
               setGraphMode("manual");
@@ -5387,6 +5388,7 @@ export default function App() {
           </button>
           <button
             type="button"
+            aria-pressed={graphMode === "ai"}
             className={`graph-mode-btn ${graphMode === "ai" ? "active" : ""}`}
             onClick={() => {
               setGraphMode("ai");

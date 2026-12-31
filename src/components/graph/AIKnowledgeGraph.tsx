@@ -6,11 +6,13 @@ import {
   Minimize,
   Network,
   RefreshCw,
-  Settings,
+  SlidersHorizontal,
+  ChevronRight,
   Target,
   X,
 } from "lucide-react";
 import { Theme } from "../../types";
+import { GraphExcerpt, GraphNavigator, OpenGraphNote } from "./GraphNavigator";
 import { GraphRenderer } from "./GraphRenderer";
 import { getDefaultSettings as getManualDefaultSettings } from "./GraphView";
 import {
@@ -164,7 +166,7 @@ function getDefaultSettings(theme: Theme): AIGraphSettings {
     maxEdgesPerNode: AI_GRAPH_MAX_EDGES_PER_NODE,
     maxNodes: AI_GRAPH_DEFAULT_MAX_NODES,
     showHiddenOnly: false,
-    focusMode: true,
+    focusMode: false,
     showDirectionalFlow: true,
     searchTerm: "",
   };
@@ -380,9 +382,9 @@ function Section({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="graph-section">
-      <button type="button" className="graph-section-header" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="graph-section-header" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span>{title}</span>
-        <span className="graph-section-arrow">{open ? "▼" : "▶"}</span>
+        <ChevronRight aria-hidden size={14} style={{ transform: open ? "rotate(90deg)" : undefined }} />
       </button>
       {open && <div className="graph-section-content">{children}</div>}
     </div>
@@ -399,12 +401,12 @@ function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="graph-toggle-row" onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" aria-checked={checked} className="graph-toggle-row" onClick={() => onChange(!checked)}>
       <span className="graph-toggle-label">{label}</span>
-      <div className={`graph-toggle-switch ${checked ? "active" : ""}`}>
-        <div className="graph-toggle-thumb" />
-      </div>
-    </div>
+      <span className={`graph-toggle-switch ${checked ? "active" : ""}`}>
+        <span className="graph-toggle-thumb" />
+      </span>
+    </button>
   );
 }
 
@@ -594,6 +596,13 @@ export function AIKnowledgeGraph({
 
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const selectNote = useCallback((id: string | null) => {
+    setSelectedNodeId(id);
+    setSelectedEdge(null);
+    setSelectedClusterId(null);
+    setAiExplainText(null);
+    rendererRef.current?.selectNode(id);
+  }, []);
   const [graphData, setGraphData] = useState<AIGraphData | null>(() => {
     if (aiGraphCache.current && aiGraphCache.current.vaultPath === vaultPath) {
       return aiGraphCache.current.graphData;
@@ -1311,16 +1320,10 @@ export function AIKnowledgeGraph({
         if (disposed || rendererRef.current !== renderer) return;
 
         renderer.setCallbacks({
-          onNodeClick: (nodeId) => {
-            setSelectedNodeId(nodeId);
-            setSelectedEdge(null);
-            setSelectedClusterId(null);
-            setAiExplainText(null);
-            renderer.selectNode(nodeId);
-          },
+          onNodeClick: selectNote,
           onEdgeClick: (sourceId, targetId) => {
             if (!sourceId || !targetId) {
-              setSelectedEdge(null);
+              selectNote(null);
               return;
             }
             // Find edge in active graph edges list
@@ -2093,6 +2096,11 @@ Summarize the theme and key intersections. No emojis.`;
   return (
     <div className={`graph-view-container ${isFullScreen ? "fullscreen" : ""}`}>
       <div className="graph-main">
+        <GraphNavigator nodes={filteredData.nodes} onPick={(id) => {
+          selectNote(id);
+          rendererRef.current?.centerNode(id);
+          setShowSettingsPanel(false);
+        }} />
         <div ref={containerRef} className="graph-canvas-container ai-graph-canvas-container">
           <canvas ref={canvasRef} />
 
@@ -2215,15 +2223,19 @@ Summarize the theme and key intersections. No emojis.`;
                       setAiExplainText(null);
                       rendererRef.current?.selectNode(null);
                     }}
-                    title="Deselect node (back to full graph)"
+                    aria-label="Deselect node (back to full graph)" title="Deselect node (back to full graph)"
                   >
                     <X size={14} />
                   </button>
                   <div className="ai-graph-focus-title">{selectedNode.name}</div>
                   <div className="ai-graph-focus-meta">
-                    {adjacencyByNode.get(selectedNode.id)?.length || 0} semantic connections &bull; Cluster {selectedNode.clusterId + 1}
+                    {adjacencyByNode.get(selectedNode.id)?.length || 0} semantic {adjacencyByNode.get(selectedNode.id)?.length === 1 ? "connection" : "connections"} &bull; Cluster {selectedNode.clusterId + 1}
                   </div>
                   
+                  <GraphExcerpt path={selectedNode.path} />
+                  <OpenGraphNote onOpen={handleOpenSelected} />
+                  <details className="graph-details">
+                    <summary>Paths and AI tools</summary>
                   {/* Pathfinder starts selection */}
                   <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
                     <button
@@ -2273,9 +2285,6 @@ Summarize the theme and key intersections. No emojis.`;
 
                   <div className="ai-graph-insights-list" style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "6px" }}>
                     <div style={{ display: "flex", gap: "6px" }}>
-                      <button type="button" className="graph-btn-primary" style={{ flex: 1, padding: "5px 8px" }} onClick={handleOpenSelected}>
-                        Open Note
-                      </button>
                       <button
                         type="button"
                         className="graph-btn-secondary"
@@ -2379,6 +2388,7 @@ Summarize the theme and key intersections. No emojis.`;
                       </button>
                     </div>
                   </div>
+                  </details>
                 </div>
               )}
 
@@ -2728,7 +2738,7 @@ Summarize the theme and key intersections. No emojis.`;
               <input
                 type="text"
                 className="graph-search-input"
-                placeholder="Search semantic nodes..."
+                aria-label="Filter semantic nodes by name" placeholder="Filter by name…"
                 value={settings.searchTerm}
                 onChange={(event) =>
                   setSettings((current) => ({
@@ -3004,25 +3014,26 @@ Summarize the theme and key intersections. No emojis.`;
           )}
 
           <div className="graph-tools-group">
-            <button type="button" className="graph-btn" onClick={centerView} title="Zoom to fit (Center view)">
+            <button type="button" className="graph-btn" onClick={centerView} aria-label="Zoom to fit (Center view)" title="Zoom to fit (Center view)">
               <Target size={14} />
             </button>
-            <button type="button" className="graph-btn" onClick={recalculateLayout} title="Recalculate layout">
+            <button type="button" className="graph-btn" onClick={recalculateLayout} aria-label="Recalculate layout" title="Recalculate layout">
               <RefreshCw size={14} />
             </button>
             <button
               type="button"
               className={`graph-btn ${showSettingsPanel ? "active" : ""}`}
               onClick={() => setShowSettingsPanel((v) => !v)}
-              title="Settings"
+              aria-label="Graph filters and settings" title="Graph filters and settings"
+              aria-expanded={showSettingsPanel}
             >
-              <Settings size={14} />
+              <SlidersHorizontal size={16} />
             </button>
             <button
               type="button"
               className="graph-btn"
               onClick={() => setReloadTick((v) => v + 1)}
-              title="Rebuild semantic graph"
+              aria-label="Rebuild semantic graph" title="Rebuild semantic graph"
             >
               <Network size={14} />
             </button>
@@ -3031,12 +3042,13 @@ Summarize the theme and key intersections. No emojis.`;
                 type="button"
                 className="graph-btn"
                 onClick={onToggleFullScreen}
+                aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"}
                 title={isFullScreen ? "Exit fullscreen" : "Fullscreen"}
               >
                 {isFullScreen ? <Minimize size={14} /> : <Maximize size={14} />}
               </button>
             )}
-            <button type="button" className="graph-btn" onClick={onClose} title="Close">
+            <button type="button" className="graph-btn" onClick={onClose} aria-label="Close graph" title="Close">
               <X size={14} />
             </button>
           </div>

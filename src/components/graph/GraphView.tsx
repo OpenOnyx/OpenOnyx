@@ -14,12 +14,14 @@ import { HexColorPicker } from "react-colorful";
 import {
   Maximize,
   Minimize,
-  Settings,
+  SlidersHorizontal,
+  ChevronRight,
   X,
   RotateCcw,
   Target,
 } from "lucide-react";
 import { GraphNode, GraphEdge, Theme } from "../../types";
+import { GraphExcerpt, GraphNavigator, OpenGraphNote } from "./GraphNavigator";
 import { GraphRenderer } from "./GraphRenderer";
 import { getAPI } from "../../utils/api";
 
@@ -233,9 +235,9 @@ function Section({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="graph-section">
-      <button className="graph-section-header" onClick={() => setOpen(!open)}>
+      <button className="graph-section-header" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{title}</span>
-        <span className="graph-section-arrow">{open ? "▼" : "▶"}</span>
+        <ChevronRight aria-hidden size={14} style={{ transform: open ? "rotate(90deg)" : undefined }} />
       </button>
       {open && <div className="graph-section-content">{children}</div>}
     </div>
@@ -254,7 +256,7 @@ function Toggle({
   info?: string;
 }) {
   return (
-    <div className="graph-toggle-row" onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" aria-checked={checked} className="graph-toggle-row" onClick={() => onChange(!checked)}>
       <span className="graph-toggle-label">
         {label}
         {info && (
@@ -263,10 +265,10 @@ function Toggle({
           </span>
         )}
       </span>
-      <div className={`graph-toggle-switch ${checked ? "active" : ""}`}>
-        <div className="graph-toggle-thumb" />
-      </div>
-    </div>
+      <span className={`graph-toggle-switch ${checked ? "active" : ""}`}>
+        <span className="graph-toggle-thumb" />
+      </span>
+    </button>
   );
 }
 
@@ -422,6 +424,7 @@ export function GraphView({
   const initialCenteredRef = useRef(false);
   const hasMeasuredValidRectRef = useRef(false);
 
+  const [selectedId, selectNote] = useState<string | null>(null);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const simulationAlphaRef = useRef(0);
@@ -513,6 +516,7 @@ export function GraphView({
 
   // Load graph data from API
   useEffect(() => {
+    selectNote(null);
     let cancelled = false;
     if (!vaultPath) {
       setGraphData(null);
@@ -729,12 +733,8 @@ export function GraphView({
       .then(() => {
         if (disposed) return;
         renderer.setCallbacks({
-          onNodeClick: (nodeId) => {
-            const node = filteredData.nodes.find((n) => n.id === nodeId);
-            if (node) {
-              onNodeClick(node.name, undefined, node.path || undefined);
-            }
-          },
+          onNodeClick: selectNote,
+          onEdgeClick: () => selectNote(null),
           onNodeDrag: (nodeId, x, y, active) => {
             worker.postMessage({
               type: "drag",
@@ -754,7 +754,7 @@ export function GraphView({
         renderer.setEdgeStyle({
           color: hexToNumber(settings.edgeColor),
           width: settings.linkWidth,
-          highlightColor: hexToNumber(settings.edgeColor),
+          highlightColor: hexToNumber(settings.connectedColor),
         });
         renderer.setLabelStyle({
           color: settings.textColor,
@@ -785,6 +785,7 @@ export function GraphView({
         });
 
         renderer.setData(nodesWithPositions, filteredData.edges);
+        if (selectedRef.current) renderer.selectNode(selectedRef.current);
 
         worker.postMessage({
           type: "init",
@@ -876,6 +877,14 @@ export function GraphView({
     settings.backgroundColor,
   ]);
 
+  const selected = selectedId ? filteredData.nodes.find(node => node.id === selectedId) : null;
+  const selectedRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedRef.current = selected?.id ?? null;
+    if (selectedId && !selected) selectNote(null);
+    if (rendererRef.current?.isInitialized()) rendererRef.current.selectNode(selectedRef.current);
+  }, [selected, selectedId]);
+
   // Update styles when visual settings change
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -891,7 +900,7 @@ export function GraphView({
     renderer.setEdgeStyle({
       color: hexToNumber(settings.edgeColor),
       width: settings.linkWidth,
-      highlightColor: hexToNumber(settings.edgeColor),
+      highlightColor: hexToNumber(settings.connectedColor),
     });
     renderer.setLabelStyle({
       color: settings.textColor,
@@ -971,6 +980,11 @@ export function GraphView({
     <div className={`graph-view-container ${isFullScreen ? "fullscreen" : ""}`}>
       {/* Main content */}
       <div className="graph-main">
+        <GraphNavigator nodes={filteredData.nodes} onPick={(id) => {
+          selectNote(id);
+          rendererRef.current?.centerNode(id);
+          setShowSettingsPanel(false);
+        }} />
         {/* Canvas area */}
         <div ref={containerRef} className="graph-canvas-container">
           <canvas ref={canvasRef} />
@@ -984,6 +998,15 @@ export function GraphView({
             </div>
           )}
 
+          {selected && <aside className="ai-graph-focus-card" aria-label="Selected graph note">
+            <button type="button" className="graph-btn graph-dismiss" aria-label="Deselect note" title="Deselect note" onClick={() => selectNote(null)}><X size={15} /></button>
+            <div className="ai-graph-focus-title">{selected.name}</div>
+            <GraphExcerpt path={selected.path} />
+            <div className="graph-note-actions">
+              <span>{selected.connections} {selected.connections === 1 ? "connection" : "connections"}</span>
+              <OpenGraphNote onOpen={() => onNodeClick(selected.name, undefined, selected.path || undefined)} />
+            </div>
+          </aside>}
           <div className="graph-node-counter">{filteredData.nodes.length} nodes</div>
         </div>
 
@@ -994,7 +1017,7 @@ export function GraphView({
               <div className="graph-search-row">
                 <input
                   type="text"
-                  placeholder="Search nodes..."
+                  aria-label="Filter nodes by name" placeholder="Filter by name…"
                   value={settings.searchTerm}
                   onChange={(e) =>
                     setSettings((s) => ({ ...s, searchTerm: e.target.value }))
@@ -1187,33 +1210,35 @@ export function GraphView({
           )}
 
           <div className="graph-tools-group">
-            <button className="graph-btn" onClick={centerView} title="Zoom to fit (Center view)">
+            <button className="graph-btn" onClick={centerView} aria-label="Zoom to fit (Center view)" title="Zoom to fit (Center view)">
               <Target size={14} />
             </button>
             <button
               className="graph-btn"
               onClick={recalculateLayout}
-              title="Recalculate layout"
+              aria-label="Recalculate layout" title="Recalculate layout"
             >
               <RotateCcw size={14} />
             </button>
             <button
               className={`graph-btn ${showSettingsPanel ? "active" : ""}`}
               onClick={() => setShowSettingsPanel(!showSettingsPanel)}
-              title="Settings"
+              aria-label="Graph filters and settings" title="Graph filters and settings"
+              aria-expanded={showSettingsPanel}
             >
-              <Settings size={14} />
+              <SlidersHorizontal size={16} />
             </button>
             {onToggleFullScreen && (
               <button
                 className="graph-btn"
                 onClick={onToggleFullScreen}
+                aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"}
                 title={isFullScreen ? "Exit fullscreen" : "Fullscreen"}
               >
                 {isFullScreen ? <Minimize size={14} /> : <Maximize size={14} />}
               </button>
             )}
-            <button className="graph-btn" onClick={onClose} title="Close">
+            <button className="graph-btn" onClick={onClose} aria-label="Close graph" title="Close">
               <X size={14} />
             </button>
           </div>

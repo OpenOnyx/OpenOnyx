@@ -1,0 +1,111 @@
+.graph-main { container-type: inline-size; }
+.graph-finder, .graph-finder [role="listbox"] {
+  position: absolute;
+  background: var(--bg-tree);
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  border-radius: 16px;
+  font-size: 13px;
+  box-shadow: var(--shadow-sm);
+}
+.graph-finder {
+  z-index: 30;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(310px, 38%);
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.graph-finder:focus-within { border-color: var(--accent-primary); }
+.graph-finder input {
+  background: transparent;
+  color: var(--text-primary);
+  border: 0;
+  padding: 0;
+  font: inherit;
+  outline: none;
+  min-width: 0;
+  flex: 1;
+}
+.graph-finder button { padding: 4px; cursor: pointer; }
+.graph-finder [role="listbox"] {
+  inset: calc(100% + 7px) 0 auto;
+  padding: 5px;
+  max-height: min(340px, 46vh);
+  overflow-y: auto;
+  box-shadow: var(--studio-lift, var(--shadow-md));
+}
+.graph-finder [role="option"] { display: grid; padding: 9px 12px; border-radius: 11px; cursor: pointer; }
+.graph-finder [role="option"]:hover { background: var(--bg-hover); }
+.graph-finder [aria-selected="true"] { background: color-mix(in srgb, var(--accent-primary) 12%, transparent); }
+.graph-finder strong { color: var(--text-primary); font-weight: 550; }
+.graph-finder :is(strong,small), .graph-note-path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.graph-finder small:empty { display: none; }
+.graph-main .graph-settings-panel {
+  top: 58px;
+  right: 62px;
+  bottom: 90px;
+  width: min(312px, 100% - 74px);
+  border-radius: 18px !important;
+  background: var(--bg-tree) !important;
+}
+.graph-main .graph-tools-group { border-radius: 15px !important; }
+.graph-main .graph-tools-group button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -3px; }
+.graph-main .ai-graph-focus-card {
+  left: 14px;
+  bottom: 88px !important;
+  min-width: 0 !important;
+  width: min(320px, 100% - 82px) !important;
+  max-height: calc(100% - 174px) !important;
+  background: var(--bg-tree) !important;
+  border-radius: 18px !important;
+  padding: 18px !important;
+  overflow-wrap: anywhere;
+}
+.graph-main .ai-graph-focus-card > * { flex: none; }
+.graph-main .ai-graph-focus-title { font-size: 18px !important; letter-spacing: -.025em; padding-right: 22px; }
+.graph-main .graph-dismiss { position: absolute; right: 10px; top: 10px; }
+.graph-excerpt { font-size: 14px; line-height: 1.55; color: var(--text-primary); margin: 6px 0 10px; }
+.graph-note-actions, .graph-note-path { color: var(--text-secondary); font-size: 12px; }
+.graph-note-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.graph-note-actions .graph-btn-primary { flex: none !important; padding-inline: 14px !important; }
+.graph-details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; padding: 6px 0; }
+.graph-main .ai-graph-path-bar { top: 60px !important; max-width: calc(100% - 140px); overflow: auto; }
+@container (max-width: 740px) {
+  .graph-finder { left: 161px; right: 78px; width: auto; transform: none; }
+  .graph-main .graph-node-counter { bottom: 90px !important; max-width: calc(100% - 75px); }
+  .graph-main:has(.ai-graph-focus-card) .graph-node-counter { display: none !important; }
+}
+@container (max-width: 430px) {
+  .graph-finder { top: 56px; left: 12px; right: 60px; }
+  .graph-main .ai-graph-focus-card { max-height: calc(100% - 210px) !important; }
+  .graph-main .graph-settings-panel { top: 100px; }
+}
+.graph-settings-panel button.graph-toggle-row { width: 100%; text-align: left; }
+.graph-settings-panel .graph-toggle-thumb { display: block; }
+@container (max-width: 740px) {
+  .graph-main .ai-graph-focus-card {
+    bottom: 108px !important;
+    right: 66px !important;
+    width: auto !important;
+    padding: 12px 16px !important;
+    gap: 5px !important;
+    max-height: max(102px, 50% - 135px) !important;
+  }
+  .graph-main .graph-excerpt {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+    font-size: 13px;
+  }
+}
