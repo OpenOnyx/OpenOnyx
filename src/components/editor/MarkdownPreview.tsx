@@ -219,7 +219,6 @@ interface MarkdownPreviewProps {
   onLinkClick: (linkName: string, heading?: string) => void;
   onCheckboxToggle?: (lineIndex: number, checked: boolean) => void;
   onEmbed?: (noteName: string) => string | null;
-  onGetLinkPreview?: (noteName: string) => string | null;
   onImageClick?: (src: string, alt: string, gallery?: ImageGallery) => void;
   theme?: string;
   settings?: AppSettings;
@@ -231,10 +230,6 @@ interface MarkdownPreviewProps {
   onCommentClick?: (commentId: string) => void;
 }
 
-const linkPreviewClass = "bg-(--bg-elevated) border border-(--border-medium) rounded-lg shadow-none max-w-[400px] max-h-[300px] overflow-hidden flex flex-col animate-fade-in";
-const linkPreviewHeaderClass = "px-3 py-2 border-b border-(--border-subtle) bg-(--bg-secondary)";
-const linkPreviewTitleClass = "font-semibold text-[var(--text-sm)] text-(--text-link)";
-const linkPreviewContentClass = "p-3 overflow-auto text-[var(--text-sm)] leading-normal text-(--text-secondary) [&_p]:mt-0 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_.preview-empty]:text-(--text-muted) [&_.preview-empty]:italic [&_h1]:text-[var(--text-base)] [&_h1]:mt-0 [&_h1]:mb-2 [&_h2]:text-[var(--text-base)] [&_h2]:mt-0 [&_h2]:mb-2 [&_h3]:text-[var(--text-base)] [&_h3]:mt-0 [&_h3]:mb-2 [&_code]:bg-(--bg-code) [&_code]:px-1 [&_code]:py-px [&_code]:rounded-[3px] [&_code]:text-[0.9em] markdown-rendered";
 const markdownPreviewClass =
   "markdown-preview [&_.embed-container]:my-[var(--space-4)] [&_.embed-container]:overflow-hidden [&_.embed-container]:rounded-[var(--radius-md)] [&_.embed-container]:border [&_.embed-container]:border-[var(--border-medium)] [&_.embed-container]:bg-[var(--bg-secondary)] [&_.embed-content]:p-[var(--space-3)] [&_.embed-content]:text-[length:var(--text-sm)] [&_.embed-content]:text-[var(--text-secondary)] [&_.embed-icon]:opacity-60 [&_.embed-missing]:bg-[var(--bg-secondary)] [&_.embed-missing]:p-[var(--space-3)] [&_.embed-missing]:italic [&_.embed-missing]:text-[var(--text-muted)] [&_.embed-title]:flex [&_.embed-title]:items-center [&_.embed-title]:gap-[var(--space-2)] [&_.embed-title]:border-b [&_.embed-title]:border-[var(--border-subtle)] [&_.embed-title]:bg-[var(--bg-tertiary)] [&_.embed-title]:px-[var(--space-3)] [&_.embed-title]:py-[var(--space-2)] [&_.embed-title]:text-[length:var(--text-sm)] [&_.embed-title]:font-medium [&_.embed-title]:text-[var(--text-link)]";
 
@@ -804,7 +799,6 @@ export function MarkdownPreview({
   onLinkClick,
   onCheckboxToggle,
   onEmbed,
-  onGetLinkPreview,
   onImageClick,
   theme,
   settings,
@@ -894,13 +888,6 @@ export function MarkdownPreview({
     return () => observer.disconnect();
   }, [theme]);
 
-
-  const [linkPreview, setLinkPreview] = useState<{
-    noteName: string;
-    content: string | null;
-    position: { x: number; y: number };
-  } | null>(null);
-  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Process callouts (Obsidian-style admonitions)
   const processCallouts = (md: string): string => {
@@ -1383,78 +1370,6 @@ export function MarkdownPreview({
       container.removeEventListener("mouseout", handleCommentLeave);
     };
   }, [onLinkClick, onCheckboxToggle, onImageClick, onContentChange, onCommentClick]);
-
-  // Handle link hover for preview
-  useEffect(() => {
-    const container = previewRef.current;
-    if (!container || !onGetLinkPreview || settings?.corePagePreview === false || settings?.pagePreviewReading === false) return;
-
-    const handleMouseEnter = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.classList.contains("wiki-link")) {
-        if (settings?.pagePreviewRequireCtrl && !e.ctrlKey && !e.metaKey) return;
-        const linkName = target.getAttribute("data-link");
-        if (!linkName) return;
-
-        // Clear any existing timeout
-        if (hoverTimeoutRef.current) {
-          clearTimeout(hoverTimeoutRef.current);
-        }
-
-        // Delay showing preview
-        hoverTimeoutRef.current = setTimeout(() => {
-          const previewContent = onGetLinkPreview(linkName);
-          const rect = target.getBoundingClientRect();
-          setLinkPreview({
-            noteName: linkName,
-            content: previewContent,
-            position: { x: rect.left, y: rect.bottom + 5 },
-          });
-        }, 400); // 400ms delay before showing
-      }
-    };
-
-    const handleMouseLeave = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.classList.contains("wiki-link")) {
-        if (hoverTimeoutRef.current) {
-          clearTimeout(hoverTimeoutRef.current);
-        }
-        // Small delay before hiding to allow moving to preview
-        setTimeout(() => {
-          setLinkPreview(null);
-        }, 100);
-      }
-    };
-
-    container.addEventListener("mouseover", handleMouseEnter);
-    container.addEventListener("mouseout", handleMouseLeave);
-
-    return () => {
-      container.removeEventListener("mouseover", handleMouseEnter);
-      container.removeEventListener("mouseout", handleMouseLeave);
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
-    };
-  }, [onGetLinkPreview, settings?.corePagePreview, settings?.pagePreviewReading, settings?.pagePreviewRequireCtrl]);
-
-  // Render preview content for link preview popup
-  const renderPreviewContent = useCallback((content: string | null) => {
-    if (!content) return '<p class="preview-empty">Note not found</p>';
-
-    // Remove frontmatter
-    let text = content.replace(/^---[\s\S]*?---\s*/m, "");
-
-    // Truncate to ~500 chars for preview
-    if (text.length > 500) {
-      text = text.slice(0, 500) + "...";
-    }
-
-    // Render markdown
-    const html = marked.parse(protectInvalidMath(text), { async: false, breaks: true }) as string;
-    return DOMPurify.sanitize(html);
-  }, []);
 
   // Use a ref to track the last rendered HTML to avoid unnecessary DOM updates that reload iframes
   // Manually update the DOM and upgrade iframes injected by plugins
@@ -2205,35 +2120,6 @@ export function MarkdownPreview({
         </div>
       )}
 
-      {/* Link Preview Popup */}
-      {linkPreview && (
-        <div
-          className={linkPreviewClass}
-          style={{
-            position: "fixed",
-            left: linkPreview.position.x,
-            top: linkPreview.position.y,
-            zIndex: 10000,
-          }}
-          onMouseEnter={() => {
-            // Keep preview open while hovering
-            if (hoverTimeoutRef.current) {
-              clearTimeout(hoverTimeoutRef.current);
-            }
-          }}
-          onMouseLeave={() => setLinkPreview(null)}
-        >
-          <div className={linkPreviewHeaderClass}>
-            <span className={linkPreviewTitleClass}>{linkPreview.noteName}</span>
-          </div>
-          <div
-            className={linkPreviewContentClass}
-            dangerouslySetInnerHTML={{
-              __html: renderPreviewContent(linkPreview.content),
-            }}
-          />
-        </div>
-      )}
     </>
   );
 }

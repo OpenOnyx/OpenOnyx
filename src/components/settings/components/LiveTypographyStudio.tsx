@@ -163,6 +163,28 @@ export function LiveTypographyStudio({ settings, onUpdateSetting }: LiveTypograp
           />
         </PreferenceCard>
 
+        <PreferenceCard title="Note Link Previews" description="Hover over a note link to see its location and an excerpt.">
+          <select
+            className="rounded-lg border border-[var(--border-medium)] bg-[var(--bg-secondary)] px-2 py-1 text-[13px] text-[var(--text-primary)]"
+            aria-label="Note Link Previews"
+            value={!settings.corePagePreview ? "off" : settings.pagePreviewReading
+              ? (settings.pagePreviewEditing ? "both" : "read") : settings.pagePreviewEditing ? "edit" : "off"}
+            onChange={event => {
+              const mode = event.target.value;
+              onUpdateSetting({
+                corePagePreview: mode !== "off",
+                pagePreviewReading: mode === "read" || mode === "both",
+                pagePreviewEditing: mode === "edit" || mode === "both",
+              });
+            }}
+          >
+            <option value="both">Read and Edit</option>
+            <option value="read">Read only</option>
+            <option value="edit">Edit only</option>
+            <option value="off">Off</option>
+          </select>
+        </PreferenceCard>
+
         {/* Default View Mode */}
         <PreferenceCard
           title="Default View"

@@ -19,6 +19,7 @@ const entries: Preference[] = [
   ["editor", "Constrain Line Width"],
   ["editor", "Line Width Limit", "reading"],
   ["editor", "[[Wikilinks]] Format", "markdown"],
+  ["editor", "Note Link Previews", "hover wikilinks"],
   ["editor", "Default View", "reading split"],
   ["editor", "Default Editing Mode", "source live preview"],
   ["editor", "YAML Properties", "frontmatter"],

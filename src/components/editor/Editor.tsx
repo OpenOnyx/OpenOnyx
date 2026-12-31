@@ -18,6 +18,7 @@ import { attachNoteWheel } from "../../utils/noteWheel";
 import { plainRunStart, plainTailStart } from "../../utils/paragraphEdit";
 import { createEditorScrollTracker, restoreEditorScroll } from "../../utils/editorScroll";
 import { caretMotion } from "../../editor/caretMotion";
+import { LinkPreview } from "../panels/LinkPreview";
 import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
 import { FormattingToolbar } from "../layout/FormattingToolbar";
 import React, { useEffect, useRef, useCallback, useState, useMemo, useDeferredValue } from "react";
@@ -667,7 +668,7 @@ function invalidateLineCacheFromChanges(
  * CodeMirror plugin to highlight [[wiki-links]] in the editor.
  * Creates decorations for text matching the [[...]] pattern.
  */
-function wikiLinkPlugin(onLinkClick: (name: string) => void) {
+function wikiLinkPlugin(onLinkClick: (name: string, heading?: string) => void) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -718,7 +719,6 @@ function wikiLinkPlugin(onLinkClick: (name: string) => void) {
                         class: "cm-wikilink",
                         attributes: {
                           "data-link": match[1],
-                          "data-tooltip": `Open: ${match[1]}`,
                         },
                       }).range(fromPos, toPos),
                     );
@@ -749,7 +749,8 @@ function wikiLinkPlugin(onLinkClick: (name: string) => void) {
             const linkName = linkEl?.getAttribute("data-link");
             if (linkName && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
-              onLinkClick(linkName);
+              const [name, heading] = linkName.split("|")[0].split("#");
+              if (name) onLinkClick(name, heading);
             }
           }
         },
@@ -2428,7 +2429,7 @@ function addInactiveInlinePreviewDecorations(
             decorations.push(
               Decoration.mark({
                 class: "cm-live-wikilink",
-                attributes: { "data-link": target, "data-tooltip": `Open: ${target}` },
+                attributes: { "data-link": target },
               }).range(aliasFrom, aliasTo),
             );
             hideMarkdownSyntax(decorations, aliasTo, fullFrom + match[0].length);
@@ -2441,7 +2442,7 @@ function addInactiveInlinePreviewDecorations(
             decorations.push(
               Decoration.mark({
                 class: "cm-live-wikilink",
-                attributes: { "data-link": target, "data-tooltip": `Open: ${target}` },
+                attributes: { "data-link": target },
               }).range(contentFrom, contentTo),
             );
             hideMarkdownSyntax(decorations, contentTo, fullFrom + match[0].length);
@@ -5922,7 +5923,7 @@ export const Editor = React.memo(function Editor({
         linkAutocomplete([formatSlashCompletion]),
         linkAutocompleteTheme,
         editorBehaviorCompartmentRef.current.of(getEditorBehaviorExtensions(settings)),
-        wikiLinkPlugin((linkName: string) => onLinkClickRef.current(linkName)),
+        wikiLinkPlugin((linkName, heading) => onLinkClickRef.current(linkName, heading)),
         tagPlugin(),
         // These fields are part of Obsidian's CM6 contract. Community editor
         // extensions (Advanced Canvas, Icon Folder, and others) read them
@@ -8334,6 +8335,19 @@ export const Editor = React.memo(function Editor({
         </div>
       )}
 
+      {activePath && availableNotes && !isSpecialTab && settings?.corePagePreview !== false &&
+        <LinkPreview
+          key={activePath}
+          host={containerRef}
+          notes={availableNotes}
+          path={activePath}
+          vaultName={vaultName}
+          reading={settings?.pagePreviewReading !== false}
+          editing={settings?.pagePreviewEditing !== false}
+          requireCtrl={settings?.pagePreviewRequireCtrl}
+          onOpen={onLinkClick}
+        />}
+
       {/* Editor & Preview Container */}
       <div
         className={editorContainerClass}
@@ -8459,7 +8473,6 @@ export const Editor = React.memo(function Editor({
                   onLinkClick={onLinkClick}
                   onCheckboxToggle={handleCheckboxToggle}
                   onEmbed={onGetNoteContent}
-                  onGetLinkPreview={onGetNoteContent}
                   onImageClick={handleOpenImageLightbox}
                   theme={theme}
                   settings={settings}

@@ -1,0 +1,38 @@
+.note-link-peek {
+  position: fixed;
+  z-index: 4500;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+  width: min(21rem, 92vw);
+  max-height: min(18rem, 80vh);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 15px 17px 17px;
+  background: var(--bg-elevated, var(--bg-secondary));
+  border: 1px solid var(--border-medium);
+  border-radius: 15px;
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-lg);
+  font: 400 14px/1.55 var(--font-interface, system-ui);
+  cursor: pointer;
+}
+.note-link-peek:hover, .note-link-peek:focus-visible { border-color: var(--accent-primary); }
+.note-link-peek > :first-child {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+.note-link-peek svg { flex-shrink: 0; color: var(--accent-primary); }
+.note-link-peek strong { font-size: 17px; letter-spacing: -.025em; color: var(--text-primary); }
+.note-link-peek strong, .note-link-peek > :last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.note-link-peek > :last-child { -webkit-line-clamp: 5; }

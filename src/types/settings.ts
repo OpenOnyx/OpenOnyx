@@ -259,7 +259,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNoteTemplate: "",
   pagePreviewRequireCtrl: false,
   pagePreviewSearchLinks: true,
-  pagePreviewReading: false,
+  pagePreviewReading: true,
   pagePreviewEditing: true,
   pagePreviewTabHeader: true,
   pagePreviewFiles: true,
