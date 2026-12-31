@@ -4,13 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
 const files = vi.hoisted(() => new Map<string, string>());
+const writeFile = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const readFile = vi.hoisted(() => vi.fn(async (path: string): Promise<string> => files.get(path) ?? ''));
 const watcherListeners = vi.hoisted(() => new Set<(changes: Array<{ path: string; type: string; isDirectory: boolean }>) => void>());
 vi.mock('../src/utils/api', () => ({
   getAPI: () => ({
     readFile,
     fileExists: async () => true,
-    writeFile: vi.fn().mockResolvedValue(undefined),
+    writeFile,
     onVaultFileChanges: (cb: (changes: Array<{ path: string; type: string; isDirectory: boolean }>) => void) => {
       watcherListeners.add(cb);
       return () => { watcherListeners.delete(cb); };
@@ -22,6 +23,7 @@ vi.mock('../src/lib/syncEngine', () => ({
   normalizeSyncPath: (path: string) => path,
 }));
 
+import { DraftContext, DraftStatus } from '../src/context/DraftStatus';
 import { NoteSnapshot, NoteTextRef } from '../src/utils/boundedTextCache';
 import { EditorView } from '@codemirror/view';
 import { LeafPaneEditor } from '../src/components/layout/LeafPaneEditor';
@@ -319,6 +321,101 @@ it('does not erase typed text or jump cursor to top when vault watcher echoes a 
     });
     expect(view.state.doc.toString()).toBe(`${initial} typed suffix`);
     expect(view.state.selection.main.head).toBe(insertAt + ' typed suffix'.length);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it('streams unsaved CodeMirror edits to another reading pane without echoing writes or restoring stale bytes', async () => {
+  const drafts = new DraftStatus();
+  const path = 'journal.md';
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  files.set(path, 'Original');
+  let finish!: (text: string) => void;
+  readFile.mockResolvedValueOnce('Original').mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const publish = vi.fn((note: string, content: NoteSnapshot | string) => {
+    // App marks every tab for this path with the same immutable snapshot.
+    if (note === path && content instanceof NoteSnapshot) {
+      drafts.edit('writer', content);
+      drafts.edit('reader', content);
+    }
+  });
+  function pane(id: string, note = path) {
+    const tab = { id, path: note, name: note, isModified: false };
+    return React.createElement(LeafPaneEditor, {
+      key: id, leaf: { type: 'leaf', id, tabs: [tab], activeTabId: id }, activeTab: tab,
+      cachedContent: note === path ? 'Original' : 'Other',
+      settings: { defaultView: id === 'writer' ? 'editor' : 'preview' }, isFocused: id === 'reader',
+      theme: 'dark', allNoteNames: [], editorSuggestions: [], editorNextStepSuggestions: [],
+      onContentChangeGlobal: publish,
+    } as unknown as React.ComponentProps<typeof LeafPaneEditor>);
+  }
+  const previews = () => Array.from(host.querySelectorAll('.markdown-preview'), el => el.textContent?.trim());
+  files.set('other.md', 'Other');
+  writeFile.mockClear();
+  try {
+    await act(async () => root.render(React.createElement(DraftContext.Provider, { value: drafts },
+      pane('writer'), pane('reader'), pane('other', 'other.md'))));
+    const view = EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
+    publish.mockClear();
+    const replace = async (insert: string) => {
+      await act(async () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert } }));
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(previews()).toEqual([insert, 'Other']);
+      });
+    };
+    await replace('First');
+    await act(async () => finish('Old disk read'));
+    expect(previews()).toEqual(['First', 'Other']);
+    await replace('');
+    await replace('Latest');
+    expect(publish).toHaveBeenCalledTimes(3);
+    expect(writeFile).not.toHaveBeenCalled();
+    await act(async () => document.dispatchEvent(new CustomEvent('studio:toggle-view-mode')));
+    const reader = host.querySelectorAll('.leaf-editor-host')[1];
+    expect(reader.querySelector('.cm-editor')?.textContent).toContain('Latest');
+    expect(publish).toHaveBeenCalledTimes(3);
+    // The reader is now in Edit. Catch up on returning to Read even if
+    // the other pane has already stopped typing.
+    await act(async () => view.dispatch({ changes: { from: 6, insert: ' draft' } }));
+    await act(async () => document.dispatchEvent(new CustomEvent('studio:toggle-view-mode')));
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(previews()).toEqual(['Latest draft', 'Other']);
+    });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+  expect(writeFile).toHaveBeenCalledExactlyOnceWith(path, 'Latest draft');
+});
+
+it('keeps the opening draft when a split save completes before an older disk read', async () => {
+  const drafts = new DraftStatus();
+  const snapshot = new NoteSnapshot('Journal at dawn');
+  const tab = { id: 'split', path: 'dawn.md', name: 'Dawn', isModified: false };
+  drafts.edit(tab.id, snapshot);
+  let finish!: (text: string) => void;
+  readFile.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const publish = vi.fn();
+  try {
+    const pane = React.createElement(LeafPaneEditor, {
+      leaf: { type: 'leaf', id: 'right', tabs: [tab], activeTabId: tab.id }, activeTab: tab,
+      cachedContent: 'Journal', settings: {}, isFocused: true, theme: 'dark',
+      allNoteNames: [], editorSuggestions: [], editorNextStepSuggestions: [], onContentChangeGlobal: publish,
+    } as unknown as React.ComponentProps<typeof LeafPaneEditor>);
+    await act(async () => root.render(React.createElement(DraftContext.Provider, { value: drafts }, pane)));
+    drafts.saved(tab.id, snapshot);
+    await act(async () => finish('Journal'));
+    expect(host.querySelector('.cm-editor')?.textContent).toContain('Journal at dawn');
+    expect(publish).toHaveBeenCalledExactlyOnceWith(tab.path, 'Journal at dawn', false);
   } finally {
     await act(async () => root.unmount());
     host.remove();

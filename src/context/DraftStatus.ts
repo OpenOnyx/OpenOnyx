@@ -5,6 +5,7 @@ import type { NoteSnapshot } from "../utils/boundedTextCache";
 // The immutable snapshot doubles as a version for in-flight writes.
 export class DraftStatus {
   private drafts = new Map<string, NoteSnapshot>();
+  private readers = new Map<string, (snapshot: NoteSnapshot) => void>();
   private frame: number | null = null;
   private listeners = new Set<() => void>();
 
@@ -25,9 +26,19 @@ export class DraftStatus {
 
   get(id: string) { return this.drafts.get(id); }
 
+  // Each split has its own tab id. Only mounted reading panes need every
+  // version, while tab dots still subscribe just to dirty state changes.
+  watchPreview(id: string, receive: (snapshot: NoteSnapshot) => void) {
+    this.readers.set(id, receive);
+    const current = this.get(id);
+    if (current) receive(current);
+    return () => { this.readers.delete(id); };
+  }
+
   edit(id: string, snapshot: NoteSnapshot) {
     const wasDirty = this.drafts.has(id);
     this.drafts.set(id, snapshot);
+    this.readers.get(id)?.(snapshot);
     if (!wasDirty) this.notify();
   }
 

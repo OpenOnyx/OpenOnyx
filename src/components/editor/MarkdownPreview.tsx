@@ -839,25 +839,24 @@ export function MarkdownPreview({
     return () => window.removeEventListener('obsidian:markdown-processors-changed', handleProcessorsChanged);
   }, []);
 
+  // Keep the pending render while new edits arrive. Restarting the idle
+  // delay on each keystroke starves long notes in a live reading pane.
+  const previewPending = debouncedDocumentId === documentId && debouncedContent !== content;
   useEffect(() => {
-    if (debouncedDocumentId !== documentId) {
-      setDebouncedPreview({ documentId, content });
-      return;
-    }
-    if (debouncedContent === content) return;
+    if (!previewPending) return;
     let cancelIdle: (() => void) | null = null;
     const handler = setTimeout(() => {
       cancelIdle = schedulePreviewIdleWork(() => {
-        setDebouncedPreview({ documentId, content });
-      }, 500);
-    }, content.length > 8000 ? 80 : 0);
-    
+        setDebouncedPreview({ documentId, content: contentRef.current });
+      }, 100);
+    }, contentRef.current.length > 8000 ? 80 : 0);
+
     return () => {
       clearTimeout(handler);
       cancelIdle?.();
     };
-  }, [content, documentId, debouncedDocumentId, debouncedContent]);
-  
+  }, [documentId, previewPending, debouncedContent]);
+
   // Keep themeMode in sync with the global data-theme-mode attribute
   useEffect(() => {
     const root = document.documentElement;

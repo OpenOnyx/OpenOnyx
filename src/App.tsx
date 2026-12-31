@@ -4405,6 +4405,7 @@ export default function App() {
     getNoteContent,
   } = useFileOperations({
     vaultPath,
+    drafts,
     settings,
     tabs,
     setTabs,

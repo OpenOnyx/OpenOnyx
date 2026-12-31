@@ -129,3 +129,23 @@ it("enhances math on demand while preserving the note source", async () => {
     expect(host.querySelector('annotation[encoding="application/x-tex"]')?.textContent).toBe("x^2 + 1");
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+
+it("renders the latest long split note during continuous typing without waiting for a pause", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.useFakeTimers();
+  const render = (word: string) => act(async () => root.render(React.createElement(MarkdownPreview, {
+    documentId: "long.md", content: "# " + word + "\n\n" + "details ".repeat(1100), onLinkClick: vi.fn(),
+  })));
+  try {
+    await render("Original");
+    await render("First");
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    await render("Second");
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(host.querySelector("h1")?.textContent).toContain("Second");
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});

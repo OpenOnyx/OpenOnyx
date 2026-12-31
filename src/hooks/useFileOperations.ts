@@ -1,5 +1,6 @@
 import { cancelNoteJobs } from "../utils/background-queue";
 import { useCallback } from "react";
+import type { DraftStatus } from "../context/DraftStatus";
 import { Tab, PaneNode, FileEntry } from "../types";
 import { getAPI } from "../utils/api";
 import { persistPastedImage } from "../utils/pastedImage";
@@ -23,6 +24,7 @@ const GRAPH_TAB_PATH = "__graph__.view";
 const SPACES_TAB_PATH = "__spaces__.view";
 
 interface FileOperationsOptions {
+  drafts: DraftStatus;
   vaultPath: string | null;
   settings: any;
   tabs: Tab[];
@@ -59,6 +61,7 @@ interface FileOperationsOptions {
 }
 
 export function useFileOperations({
+  drafts,
   vaultPath,
   settings,
   tabs,
@@ -224,6 +227,10 @@ export function useFileOperations({
       const nextTabs = collectAllTabs(nextTree);
       if (!nextTabs.some((candidate) => candidate.id === splitTab.id)) return;
       const splitLeafTarget = findLeafWithTab(nextTree, splitTab.id);
+      // Splitting remounts the source pane and can flush its save while
+      // the new pane is reading disk. Both tabs must start at that version.
+      const snapshot = drafts.get(tab.id);
+      if (snapshot) drafts.edit(splitTab.id, snapshot);
 
       skipTabSyncRef.current = true;
       setPaneTree(nextTree);
@@ -235,7 +242,7 @@ export function useFileOperations({
       setActiveTabId(splitTab.id);
       if (splitLeafTarget) setFocusedLeafId(splitLeafTarget.id);
     },
-    [activeGroupId, groups, paneTree, skipTabSyncRef, setPaneTree, setTabs, setActiveTabId, setFocusedLeafId],
+    [activeGroupId, drafts, groups, paneTree, skipTabSyncRef, setPaneTree, setTabs, setActiveTabId, setFocusedLeafId],
   );
 
   const handleNoteMenuRename = useCallback(

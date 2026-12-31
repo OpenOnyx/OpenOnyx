@@ -140,7 +140,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   onFocusLeaf,
 }: LeafPaneEditorProps) {
   const drafts = React.useContext(DraftContext);
-  const [content, setContent] = useState<string>(prefetchedContent ?? "");
+  const [content, setContent] = useState<string>(() => drafts.get(activeTab.id)?.toString() ?? prefetchedContent ?? "");
   const [contentPath, setContentPath] = useState<string>(activeTab.path);
   const [isLoading, setIsLoading] = useState<boolean>(activeTab.path !== "__new_tab__" && prefetchedContent === undefined);
   const [viewModeState, setViewModeState] = useState<{ path: string; mode: ViewMode }>(() => ({
@@ -406,7 +406,8 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
 
     let isActive = true;
     
-    const cachedContent = prefetchedContent ?? contentCacheRef.current.get(activeTab.path);
+    const openingDraft = drafts.get(activeTab.id);
+    const cachedContent = openingDraft?.toString() ?? prefetchedContent ?? contentCacheRef.current.get(activeTab.path);
     setIsLoading(cachedContent === undefined);
     setFileExists(true);
 
@@ -454,7 +455,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         const keepCachedContent =
           editedWhileLoading ||
           (cachedContent !== undefined &&
-            (cachedContent === c || activeTab.isModified || drafts.get(activeTab.id) || pendingSaveRef.current?.path === activeTab.path));
+            (cachedContent === c || openingDraft || activeTab.isModified || drafts.get(activeTab.id) || pendingSaveRef.current?.path === activeTab.path));
         const visibleContent = editedWhileLoading ? latestContentRef.current : keepCachedContent ? cachedContent! : c;
         if (keepCachedContent && !editedWhileLoading && !spaceId && !activeTab.isModified &&
             !drafts.get(activeTab.id) && pendingSaveRef.current?.path !== activeTab.path) {
@@ -595,6 +596,42 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
       unsubscribeVaultWatcher?.();
     };
   }, [activeTab.id, activeTab.path, drafts, fileExists, useCRDT]);
+
+  // App already distributes the same immutable edit to each matching tab.
+  // Keep the reader current without echoing an edit or scheduling a second save.
+  useEffect(() => {
+    if (viewMode !== "preview" || useCRDT || activeTab.path === "__new_tab__") return;
+    const { id, path } = activeTab;
+    let frame: number | undefined;
+    const stop = drafts.watchPreview(id, snapshot => {
+      const pending = pendingSaveRef.current;
+      if (pending?.path === path) {
+        // A former writer may still have a save queued when the panes swap
+        // roles. Only a newer editor snapshot supersedes that local write.
+        if (pending.snapshot === snapshot || typeof pending.snapshot === "string" || pending.collabMeta) return;
+        pendingSaveRef.current = null;
+      }
+      if (contentDebounceTimeoutRef.current) {
+        clearTimeout(contentDebounceTimeoutRef.current);
+        contentDebounceTimeoutRef.current = null;
+      }
+      lastLocalEditAtRef.current = { path, at: Date.now() };
+      latestContentRef.current = snapshot;
+      latestContentPathRef.current = path;
+      contentCacheRef.current.set(path, snapshot);
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        setContentPath(path);
+        setContent(latestContentRef.current);
+        setIsLoading(false);
+      });
+    });
+    return () => {
+      stop();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [drafts, activeTab.id, activeTab.path, viewMode, useCRDT]);
 
   // ── Content Change Handler ──────────────────────────────────────────────────
 
@@ -1302,11 +1339,13 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
     if (mode !== viewMode && activeTab.path !== "__new_tab__") {
       flushContentDebounce();
       const view = editorViewPathRef.current === activeTab.path ? editorViewRef.current : null;
-      const latest = contentPath === activeTab.path ? content : prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
+      const latest = latestContentPathRef.current === activeTab.path
+        ? latestContentRef.current
+        : prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
       const current = mode === "preview" && view ? sourceString(view.state) : latest;
-      if (current !== content) {
-        setContentPath(activeTab.path);
-        setContent(current);
+      setContentPath(activeTab.path);
+      setContent(current);
+      if (current !== latest) {
         contentCacheRef.current.set(activeTab.path, current);
         latestContentRef.current = current;
         latestContentPathRef.current = activeTab.path;
@@ -1404,7 +1443,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   const editorContent =
     contentPath === activeTab.path
       ? content
-      : prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
+      : drafts.get(activeTab.id)?.toString() ?? prefetchedContent ?? contentCacheRef.current.get(activeTab.path) ?? "";
   const hasCachedContent = prefetchedContent !== undefined || contentCacheRef.current.has(activeTab.path);
   const waitingForContent = activeTab.path !== "__new_tab__" && !hasCachedContent && (contentPath !== activeTab.path || isLoading);
   
