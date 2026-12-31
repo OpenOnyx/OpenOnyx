@@ -1,5 +1,6 @@
 import { getAPI } from "../../utils/api";
 import "./readingBlocks.css";
+import { codeTools, highlightSnippet } from "./codeTools";
 
 function action(label: string, handler: (button: HTMLButtonElement) => void) {
   const button = document.createElement("button");
@@ -37,18 +38,18 @@ export function enhanceReadingBlocks(root: HTMLElement) {
     if (code?.classList.contains("language-mermaid")) continue;
     const frame = document.createElement("div");
     frame.className = "reading-block";
-    const tools = document.createElement("div");
-    tools.className = "reading-block-tools";
+    let tools: HTMLElement;
     const content = document.createElement("div");
     content.className = "reading-block-scroll";
     if (code) {
-      tools.dataset.kind = Array.from(code.classList).find(c => c.startsWith("language-"))?.slice(9, 33) || "Code";
-      const wrap = action("Wrap lines", button => {
-        button.setAttribute("aria-pressed", String(frame.classList.toggle("reading-wrap")));
-      });
-      wrap.setAttribute("aria-pressed", "false");
-      tools.append(wrap, copy("Copy code", () => code.textContent ?? ""));
+      const info = Array.from(code.classList).find(c => c.startsWith("language-"))?.slice(9) ?? "";
+      highlightSnippet(code, info);
+      tools = codeTools(info, () => code.textContent ?? "", false, () => {
+        content.hidden = !content.hidden;
+      }, () => frame.classList.toggle("reading-wrap"));
     } else {
+      tools = document.createElement("div");
+      tools.className = "reading-block-tools";
       const table = block as HTMLTableElement;
       const count = table.rows.length - (table.tHead?.rows.length ?? 0);
       tools.dataset.kind = count + (count === 1 ? " row" : " rows");

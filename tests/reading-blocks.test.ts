@@ -12,6 +12,14 @@ it("wraps and copies code without introducing controls into the source or diagra
   enhanceReadingBlocks(root);
   enhanceReadingBlocks(root);
   expect(root.querySelectorAll(".reading-block")).toHaveLength(1);
+  expect(root.querySelector(".tok-keyword")?.textContent).toBe("const");
+  const fold = root.querySelector<HTMLButtonElement>(".note-code-fold")!;
+  expect(fold.dataset.language).toBe("TypeScript");
+  fold.click();
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+  expect(root.querySelector<HTMLElement>(".reading-block-scroll")!.hidden).toBe(true);
+  fold.click();
+  expect(root.querySelector<HTMLElement>(".reading-block-scroll")!.hidden).toBe(false);
   const wrap = root.querySelector<HTMLButtonElement>('[aria-label="Wrap lines"]')!;
   wrap.click();
   expect(wrap.getAttribute("aria-pressed")).toBe("true");

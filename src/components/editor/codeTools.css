@@ -1,0 +1,47 @@
+.studio-app .note-code-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font: 500 12px/1.4 var(--font-interface, system-ui);
+  user-select: none;
+  white-space: nowrap;
+}
+.studio-app .note-code-tools button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+  min-height: 28px;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+.studio-app .note-code-tools button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.studio-app .note-code-tools button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.studio-app .note-code-tools .note-code-fold { margin-right: auto; min-width: 0; }
+.note-code-fold svg { flex-shrink: 0; }
+.note-code-fold::after { content: attr(data-language); overflow: hidden; text-overflow: ellipsis; }
+.note-code-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.note-code-copy::after { content: attr(aria-label); }
+.studio-app .note-code-tools :is([aria-pressed="true"], [aria-label="Copied"]) { color: var(--note-accent, var(--accent-primary)); }
+.studio-app .cm-live-codeblock-first:has(.note-code-tools) {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.studio-app .cm-live-codeblock-first:has([aria-expanded="false"]) { border-radius: 6px !important; }
+.cm-live-codeblock-first:has(.note-code-tools) .cm-foldPlaceholder { display: none; }
+.studio-app .reading-block pre code :is(.tok-keyword, .tok-tagName, .tok-typeName) { color: var(--editor-heading-marker); }
+.studio-app .reading-block pre code :is(.tok-number, .tok-string, .tok-bool, .tok-literal) { color: var(--editor-code); }
+.studio-app .reading-block pre code .tok-comment { color: var(--editor-muted-token); }
+.studio-app .reading-block pre code :is(.tok-propertyName, .tok-attributeName, .tok-definition) { color: var(--editor-link); }
+@container (max-width: 420px) {
+  .note-code-copy[aria-label="Copy code"]::after { display: none; }
+}

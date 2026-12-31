@@ -485,6 +485,15 @@ it('matches Read mode typography, nested list indentation, collapsed gaps, and a
     for (const marker of markers) expect(getComputedStyle(marker).whiteSpace).toBe('nowrap');
     expect(view!.state.doc.toString()).toBe(content);
 
+    const fold = () => host.querySelector<HTMLButtonElement>('.note-code-fold')!;
+    expect(fold().dataset.language).toBe('TypeScript');
+    await act(async () => fold().click());
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('.cm-content')!.textContent).not.toContain('const x = 1;');
+    await act(async () => fold().click());
+    expect(fold().getAttribute('aria-expanded')).toBe('true');
+    expect(view!.state.doc.toString()).toBe(content);
+
     // Code block keeps Read-mode styling even when cursor is placed inside it.
     const codeLinePos = view!.state.doc.line(14).from + 2;
     await act(async () => { view!.dispatch({ selection: { anchor: codeLinePos } }); });
