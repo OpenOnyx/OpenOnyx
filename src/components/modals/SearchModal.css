@@ -1,0 +1,120 @@
+.onyx-note-search {
+  --ns-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+  --ns-selected: var(--studio-selection, color-mix(in srgb, var(--ns-accent) 10%, transparent));
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  letter-spacing: -.01em;
+}
+.onyx-note-search :is(button, svg) { flex: none; }
+.onyx-note-search button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.onyx-note-search button:disabled { cursor: default; opacity: .5; }
+.onyx-note-search button:focus-visible { outline: 2px solid var(--ns-accent); outline-offset: -1px; }
+.onyx-note-search button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.onyx-note-search .ns-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  margin: 8px 12px 10px;
+  order: -2;
+}
+.onyx-note-search .ns-modes button { min-height: 28px; font-weight: 500; }
+.onyx-note-search .ns-modes button[aria-pressed=true] {
+  background: var(--studio-panel-surface, var(--bg-primary));
+  color: var(--ns-accent);
+  box-shadow: 0 1px 3px #0001;
+}
+.onyx-note-search .ns-field {
+  order: -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  margin: 0 12px;
+  padding: 0 7px 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+}
+.onyx-note-search .ns-field:focus-within {
+  border-color: color-mix(in srgb, var(--ns-accent) 55%, var(--border-medium));
+}
+.onyx-note-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.onyx-note-search .ns-field button { order: 1; width: 25px; height: 25px; }
+.onyx-note-search .ns-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-height: 34px;
+  padding: 1px 13px 0 17px;
+}
+.onyx-note-search .ns-summary button { padding: 5px; }
+.onyx-note-search .ns-results { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 12px; }
+.onyx-note-search .ns-item {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 17px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 7px 10px;
+  margin-bottom: 2px;
+  text-align: left;
+  border-radius: 9px;
+}
+.onyx-note-search .ns-item svg { color: var(--text-secondary); }
+.onyx-note-search .ns-item[aria-selected=true] { color: var(--ns-accent); background: var(--ns-selected); }
+.onyx-note-search .ns-item[aria-selected=true] svg { color: inherit; }
+.onyx-note-search :is(.ns-name, .ns-folder) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onyx-note-search .ns-name { font-size: 14px; font-weight: 500; line-height: 1.3; }
+.onyx-note-search :is(.ns-count, .ns-folder) { font-size: 12px; line-height: 1.3; color: var(--text-secondary); }
+.onyx-note-search .ns-folder { grid-column: 2 / -1; }
+.onyx-note-search .ns-count { grid-area: 1 / 3; font-variant-numeric: tabular-nums; }
+.onyx-note-search .ns-preview {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
+.onyx-note-search mark {
+  background: color-mix(in srgb, var(--ns-accent) 20%, transparent);
+  color: var(--text-primary);
+  border-radius: 3px;
+}
+.onyx-note-search .ns-message { padding: 24px 12px; text-align: center; color: var(--text-secondary); }
+.onyx-note-search .ns-message button { min-height: 30px; margin: 5px auto; color: var(--ns-accent); }

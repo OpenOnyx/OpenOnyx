@@ -464,6 +464,7 @@ export default function App() {
     setAskContext(null);
     setStarredNotes([]);
     setRecentFiles([]);
+    setSearchInitialQuery("");
     activeSelection.current = next;
     setVault({ selection: next, tree: null });
     return next;
@@ -2490,7 +2491,9 @@ export default function App() {
         document.dispatchEvent(new CustomEvent("editor:open-search"));
       } else if (ctrl && shift && e.key.toLowerCase() === "f") {
         e.preventDefault();
+        setShowBookmarks(false);
         setShowSidebar(true);
+        setQuickSwitcherRequest(request => request + 1);
         setSearchInitialMode("search");
         setShowSearch(true);
       } else if (ctrl && e.key === "n") {
@@ -5729,9 +5732,12 @@ export default function App() {
                   onOpen={(path) => void openFile(path)}
                   onRemove={removeBookmark}
                 />
-              ) : showSearch ? (
+              ) : showSearch && showSidebar ? (
                 <React.Suspense fallback={<div className="p-4 text-xs text-[var(--text-muted)]">Loading search...</div>}>
                   <SearchModal
+                    key={selection.generation}
+                    vaultName={getPathLeafName(vaultPath)}
+                    quickSwitcherEnabled={settings.coreQuickSwitcher !== false}
                     onClose={() => {
                       setShowSearch(false);
                     }}

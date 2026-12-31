@@ -7,17 +7,21 @@
  */
 
 import React, {
+  useId,
   useState,
   useEffect,
   useRef,
   useMemo,
 } from "react";
-import { Search, Clock, FileText, Star, X } from "lucide-react";
+import { Search, Clock, FileText, Star, X, ChevronDown, ChevronRight } from "lucide-react";
 import { SearchResult, FileEntry } from "../../types";
 import { getNoteName } from "../../utils/helpers";
 import { getAPI } from "../../utils/api";
+import "./SearchModal.css";
 
 interface SearchModalProps {
+  vaultName?: string;
+  quickSwitcherEnabled?: boolean;
   onClose: () => void;
   onSelect: (path: string) => void;
   recentFiles?: string[];
@@ -42,7 +46,7 @@ function highlightText(value: string, query: string): React.ReactNode {
     part.toLowerCase() === trimmed.toLowerCase() ? (
       <mark
         key={`${part}-${index}`}
-        className="motion-search-highlight rounded-sm bg-[rgba(234,196,74,0.45)] px-0.5 text-[var(--text-primary)]"
+        className="motion-search-highlight"
       >
         {part}
       </mark>
@@ -67,6 +71,8 @@ function getAllNotes(entries: FileEntry[]): { name: string; path: string }[] {
 }
 
 export function SearchModal({
+  vaultName = "Vault",
+  quickSwitcherEnabled = true,
   onClose,
   onSelect,
   recentFiles = [],
@@ -78,13 +84,16 @@ export function SearchModal({
   onQueryChange,
   onModeChange,
 }: SearchModalProps) {
+  const listId = useId();
+  const [previews, setPreviews] = useState(true);
   const [query, setQuery] = useState(initialQuery);
   const [searchState, setSearchState] = useState<{
     query: string; results: SearchResult[]; status: "idle" | "loading" | "ready" | "error";
   }>({ query: "", results: [], status: "idle" });
   const [retry, setRetry] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [mode, setMode] = useState<"search" | "switcher">(initialMode); // Start in switcher mode
+  const [requestedMode, setMode] = useState(initialMode);
+  const mode = quickSwitcherEnabled ? requestedMode : "search";
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const keyboardSelectionRef = useRef(false);
@@ -94,12 +103,12 @@ export function SearchModal({
     (searchState.query !== query || searchState.status === "loading");
 
   // All notes for quick switching
-  const allNotes = useMemo(() => getAllNotes(fileTree), [fileTree]);
+  const allNotes = useMemo(() => mode === "switcher" ? getAllNotes(fileTree) : [], [fileTree, mode]);
 
   // Quick filter for switcher mode (just filename matching, no content search)
   const filteredNotes = useMemo(() => {
     if (!query.trim()) return [];
-    const q = query.toLowerCase();
+    const q = query.trim().toLowerCase();
     return allNotes
       .filter(
         (n) =>
@@ -111,12 +120,13 @@ export function SearchModal({
   useEffect(() => {
     // The palette can invoke Quick Switcher while this panel is already mounted.
     inputRef.current?.focus();
-  }, [focusRequest]);
+  }, [focusRequest, mode]);
 
   // Keep input immediate, debounce only the expensive request. Results belong
   // to one query/mode lifetime, so a slower old request cannot overwrite it.
   useEffect(() => {
     setSelectedIndex(0);
+    if (resultsRef.current) resultsRef.current.scrollTop = 0;
     if (mode !== "search" || !query.trim()) {
       setSearchState({ query, results: [], status: "idle" });
       return;
@@ -148,49 +158,28 @@ export function SearchModal({
     onQueryChange?.(value);
   };
 
-  // Current display items
-  const displayItems = useMemo(() => {
+  function changeMode(next: "switcher" | "search") {
+    setMode(next);
+    onModeChange?.(next);
+    setSelectedIndex(0);
+    inputRef.current?.focus();
+  }
+
+  type Item = { name: string; path: string; matches?: SearchResult["matches"]; starred?: boolean; recent?: boolean };
+  // One set of results drives pointer, keyboard and accessibility selection.
+  const displayItems = useMemo<Item[]>(() => {
     if (mode === "search") {
-      if (results.length > 0) {
-        return results.map((r) => ({
-          name: getNoteName(r.name),
-          path: r.path,
-          match: r.matches[0]?.value,
-        }));
-      }
-      return [];
-    } else {
-      // Switcher mode: show filtered notes or recent+starred
-      if (query.trim()) {
-        return filteredNotes;
-      } else {
-        // Show starred first, then recent
-        const items: {
-          name: string;
-          path: string;
-          isStarred?: boolean;
-          isRecent?: boolean;
-        }[] = [];
-        const added = new Set<string>();
-
-        starredNotes.forEach((path) => {
-          if (!added.has(path)) {
-            items.push({ name: getNoteName(path), path, isStarred: true });
-            added.add(path);
-          }
-        });
-
-        recentFiles.forEach((path) => {
-          if (!added.has(path)) {
-            items.push({ name: getNoteName(path), path, isRecent: true });
-            added.add(path);
-          }
-        });
-
-        return items.slice(0, 10);
-      }
+      return results.map(result => ({
+        name: getNoteName(result.name), path: result.path, matches: result.matches,
+      }));
     }
-  }, [mode, query, results, filteredNotes, recentFiles, starredNotes]);
+    if (query.trim()) return filteredNotes;
+    const paths = new Set(allNotes.map(note => note.path));
+    const stars = new Set(starredNotes);
+    return [...new Set([...starredNotes, ...recentFiles])]
+      .filter(path => paths.has(path)).slice(0, 10)
+      .map(path => ({ path, name: getNoteName(path), starred: stars.has(path), recent: !stars.has(path) }));
+  }, [mode, query, results, filteredNotes, recentFiles, starredNotes, allNotes]);
 
   useEffect(() => {
     if (!keyboardSelectionRef.current) return;
@@ -200,6 +189,10 @@ export function SearchModal({
   }, [selectedIndex, displayItems]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) {
+      e.stopPropagation();
+      return;
+    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       keyboardSelectionRef.current = true;
@@ -215,132 +208,86 @@ export function SearchModal({
       }
     } else if (e.key === "Escape") {
       onClose();
-    } else if (e.key === "Tab") {
+    } else if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && quickSwitcherEnabled) {
       e.preventDefault();
-      const nextMode = mode === "search" ? "switcher" : "search";
-      setMode(nextMode);
-      onModeChange?.(nextMode);
-      setSelectedIndex(0);
+      changeMode(mode === "search" ? "switcher" : "search");
     }
   };
 
-  const groupedSearchResults = useMemo(
-    () =>
-      results.map((result) => ({
-        ...result,
-        title: getNoteName(result.name),
-        snippets: result.matches.slice(0, 3).map((match) => match.value),
-      })),
-    [results],
-  );
+  const content = mode === "search";
+  const failed = content && searchState.query === query && searchState.status === "error";
+  const selection = displayItems[selectedIndex] ? listId + "-" + selectedIndex : undefined;
 
   return (
-    <div className="sidebar relative flex h-full w-full min-w-0 shrink-0 flex-col overflow-hidden border-t border-[var(--divider-color)] bg-[var(--bg-secondary)] text-[var(--text-primary)]">
-      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-[var(--border-medium)] bg-[var(--bg-primary)] px-2.5">
-          <Search size={16} className="shrink-0 text-[var(--text-muted)]" />
-          <input
-            ref={inputRef}
-            className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
-            type="text"
-            placeholder={mode === "search" ? "Search vault..." : "Quick switch..."}
-            value={query}
-            onChange={(e) => handleInputChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-          {query && (
-            <button
-              aria-label="Clear search"
-              className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-0 bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              onClick={() => {
-                setQuery("");
-                onQueryChange?.("");
-              }}
-            >
-              <X size={12} />
+    <div className="sidebar onyx-note-search">
+      <div className="ns-modes" role="group" aria-label="Search in">
+        <button type="button" aria-pressed={!content} disabled={!quickSwitcherEnabled}
+          title={quickSwitcherEnabled ? "Search note names and paths" : "Quick Switcher is disabled"}
+          onClick={() => changeMode("switcher")}>Notes</button>
+        <button type="button" aria-pressed={content} title="Search note content"
+          onClick={() => changeMode("search")}>Content</button>
+      </div>
+      {/* Tab switches modes in the field. Keep secondary actions reachable with Shift+Tab. */}
+      {!searching && !failed && displayItems.length > 0 && (
+        <div className="ns-summary">
+          <span aria-live="polite">{!query.trim() ? "Starred and recent"
+            : displayItems.length + (displayItems.length === 1 ? " result" : " results")}</span>
+          {content && (
+            <button type="button" aria-expanded={previews} aria-controls={listId}
+              onClick={() => setPreviews(value => !value)}>
+              {previews ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Previews
             </button>
           )}
         </div>
+      )}
+      <div className="ns-field">
+        <Search size={16} />
+        {query && (
+          <button type="button" aria-label="Clear search" onClick={() => {
+            handleInputChange(""); inputRef.current?.focus();
+          }}><X size={14} /></button>
+        )}
+        <input ref={inputRef} type="text" role="combobox" aria-autocomplete="list"
+          aria-label={content ? "Search note content" : "Search note names and paths"}
+          aria-controls={listId} aria-expanded="true" aria-activedescendant={selection}
+          placeholder={content ? "Search vault..." : "Quick switch..."} autoComplete="off" spellCheck={false}
+          value={query} onChange={event => handleInputChange(event.target.value)} onKeyDown={handleKeyDown} />
       </div>
-
-      <div className="flex shrink-0 items-center justify-between px-4 pb-1 text-xs text-[var(--text-muted)]">
-        <span>
-          {mode === "search"
-            ? `${results.length} result${results.length === 1 ? "" : "s"}`
-            : `${displayItems.length} item${displayItems.length === 1 ? "" : "s"}`}
-        </span>
-        <span>{mode === "search" ? "Best matches" : "Quick switch"}</span>
-      </div>
-
-      <div ref={resultsRef} className="motion-search-results min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        {mode === "search" ? (
-          searching ? <div role="status" className="flex h-32 items-center justify-center text-xs text-[var(--text-muted)]">Searching…</div>
-          : searchState.query === query && searchState.status === "error" ? (
-            <div role="alert" className="flex h-32 flex-col items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-              Search could not finish.
-              <button className="cursor-pointer border-0 bg-transparent text-[var(--text-primary)] underline" onClick={() => setRetry(value => value + 1)}>Try again</button>
-            </div>
-          ) : groupedSearchResults.length > 0 ? (
-            groupedSearchResults.map((result, index) => (
-              <div key={result.path} className="mb-3" data-search-selected={index === selectedIndex ? "true" : undefined} onMouseEnter={() => setSelectedIndex(index)}>
-                <button
-                  className={`flex w-full cursor-pointer items-center justify-between rounded border-0 px-1 py-1 text-left text-sm hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] ${index === selectedIndex ? "bg-[var(--bg-active)] text-[var(--text-primary)]" : "bg-transparent text-[var(--text-secondary)]"}`}
-                  aria-current={index === selectedIndex ? "true" : undefined}
-                  onClick={() => onSelect(result.path)}
-                  title={result.path}
-                >
-                  <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-                    {result.title}
-                  </span>
-                  <span className="ml-2 text-xs text-[var(--text-muted)]">
-                    {result.matches.length}
-                  </span>
-                </button>
-                <div className="overflow-hidden rounded-md border border-[var(--border-medium)] bg-[var(--bg-primary)]">
-                  {result.snippets.map((snippet, index) => (
-                    <button
-                      key={`${result.path}-${index}`}
-                      className="block w-full cursor-pointer border-0 border-b border-[var(--border-subtle)] bg-transparent px-3 py-2 text-left text-xs leading-relaxed text-[var(--text-secondary)] last:border-b-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                      onClick={() => onSelect(result.path)}
-                    >
-                      ...{highlightText(snippet.slice(0, 220), query)}...
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="flex h-32 items-center justify-center text-xs text-[var(--text-muted)]">
-              {query ? "No results found" : "Type to search the vault"}
-            </div>
-          )
-        ) : displayItems.length > 0 ? (
-          displayItems.map((item: any, index) => (
-            <button
-              key={item.path}
-              data-search-selected={index === selectedIndex ? "true" : undefined}
-              className={`flex w-full cursor-pointer items-center gap-2 rounded border-0 px-2 py-1.5 text-left text-sm transition-colors ${
-                index === selectedIndex
-                  ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-                  : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              }`}
-              onClick={() => onSelect(item.path)}
-              onMouseEnter={() => setSelectedIndex(index)}
-              title={item.path}
-            >
-              <span className="shrink-0 text-[var(--text-muted)]">
-                {item.isStarred ? <Star size={14} /> : item.isRecent ? <Clock size={14} /> : <FileText size={14} />}
-              </span>
-              <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                {item.name}
-              </span>
-            </button>
-          ))
-        ) : (
-          <div className="flex h-32 items-center justify-center text-xs text-[var(--text-muted)]">
-            {query ? "No results found" : "Start typing to find notes"}
+      {searching ? <div className="ns-message" role="status">Searching…</div>
+        : failed ? <div className="ns-message" role="alert">
+          Search could not finish.
+          <button type="button" onClick={() => setRetry(value => value + 1)}>Try again</button>
+        </div> : !displayItems.length && (
+          <div className="ns-message" role="status">
+            {query.trim() ? "No results found" : content ? "Type to search the vault" : "Start typing to find notes"}
           </div>
         )}
+      <div ref={resultsRef} id={listId} className="motion-search-results ns-results" role="listbox"
+        aria-label={content ? "Content matches" : "Notes"} aria-busy={searching}>
+        {displayItems.map((item, index) => {
+          const folder = item.path.split("/").slice(0, -1).join(" / ");
+          const Icon = item.starred ? Star : item.recent ? Clock : FileText;
+          return (
+            <button key={item.path} id={listId + "-" + index} type="button" role="option" tabIndex={-1}
+              className="ns-item" title={item.path} aria-selected={index === selectedIndex}
+              data-search-selected={index === selectedIndex ? "true" : undefined}
+              onMouseDown={event => event.preventDefault()} onClick={() => onSelect(item.path)}
+              onPointerMove={event => {
+                if (event.pointerType === "mouse" && (event.movementX || event.movementY)) setSelectedIndex(index);
+              }}>
+              <Icon size={16} />
+              <span className="ns-name">{highlightText(item.name, query)}</span>
+              <span className="ns-folder">{folder ? highlightText(folder, query) : vaultName}</span>
+              {!!item.matches?.length && <span className="ns-count">{item.matches.length}</span>}
+              {previews && item.matches?.slice(0, 3).map((match, i) => {
+                const start = Math.max(0, match.value.toLowerCase().indexOf(query.trim().toLowerCase()) - 32);
+                return <span className="ns-preview" key={i}>
+                  {start > 0 && "…"}{highlightText(match.value.slice(start, start + 180), query)}
+                </span>;
+              })}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

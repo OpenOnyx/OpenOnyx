@@ -83,3 +83,64 @@ it('highlights and opens the same search result when navigating by keyboard', as
   act(() => host.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   expect(select).toHaveBeenCalledWith('second.md');
 });
+
+const logbooks = ['Fieldwork', 'Studio'].map(folder => ({
+  path: folder + '/Logbook.md', absolutePath: '/Tides/' + folder + '/Logbook.md', name: 'Logbook.md',
+  extension: '.md', isDirectory: false, modifiedAt: 0, size: 0,
+}));
+function press(key: string, extra: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra });
+  act(() => { host.querySelector('input')!.dispatchEvent(event); });
+  return event;
+}
+
+it('distinguishes duplicate names with visible folders and opens the indicated path without a content search', async () => {
+  const onSelect = vi.fn();
+  await act(async () => root.render(React.createElement(SearchModal, {
+    ...props, initialMode: 'switcher', onSelect, initialQuery: 'log', fileTree: logbooks,
+  })));
+  await advance();
+  const options = host.querySelectorAll('[role="option"]');
+  expect([...options].map(row => row.textContent)).toEqual(['LogbookFieldwork', 'LogbookStudio']);
+  expect(options[0].querySelector('mark')?.textContent).toBe('Log');
+  press('ArrowDown');
+  expect(host.querySelector('input')?.getAttribute('aria-activedescendant')).toBe(options[1].id);
+  press('Enter', { isComposing: true });
+  expect(onSelect).not.toHaveBeenCalled();
+  press('Enter');
+  expect(onSelect).toHaveBeenCalledWith('Studio/Logbook.md');
+  expect(search).not.toHaveBeenCalled();
+});
+
+it('changes mode without losing the query and collapses safe previews without another request', async () => {
+  search.mockResolvedValue(result('<img src=x> [a+b]'));
+  await act(async () => root.render(React.createElement(SearchModal, {
+    ...props, initialMode: 'switcher', initialQuery: '[a+b]',
+  })));
+  act(() => [...host.querySelectorAll('button')].find(button => button.textContent === 'Content')!.click());
+  await advance();
+  expect(search).toHaveBeenCalledWith('[a+b]');
+  expect(host.querySelector('img')).toBeNull();
+  expect(host.querySelector('.ns-preview mark')?.textContent).toBe('[a+b]');
+  const toggle = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  act(() => toggle.click());
+  expect(host.querySelector('.ns-preview')).toBeNull();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  act(() => toggle.click());
+  await advance();
+  expect(search).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('.ns-preview')).toBeTruthy();
+  press('Tab');
+  expect(host.querySelector('input')?.value).toBe('[a+b]');
+  expect(host.querySelector('input')?.placeholder).toBe('Quick switch...');
+  expect(press('Tab', { shiftKey: true }).defaultPrevented).toBe(false);
+});
+
+it('keeps disabled Quick Switcher inaccessible from the panel button and Tab', async () => {
+  await act(async () => root.render(React.createElement(SearchModal, {
+    ...props, initialMode: 'switcher', quickSwitcherEnabled: false,
+  })));
+  expect(host.querySelector('button:disabled')?.textContent).toBe('Notes');
+  expect(press('Tab').defaultPrevented).toBe(false);
+  expect(host.querySelector('input')?.placeholder).toBe('Search vault...');
+});
