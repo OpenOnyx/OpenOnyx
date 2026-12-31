@@ -254,9 +254,10 @@ export function OutlinePane({
         type="button"
         key={heading.line}
         title={heading.text}
+        data-depth={Math.min(heading.level - baseLevel, 3)}
         style={{ paddingLeft: `${12 + Math.min(heading.level - baseLevel, 3) * 12}px` }}
         onClick={() => { setActiveLine(heading.line); onHeadingClick(heading.line); }}
-      >{heading.text}</button>;
+      ><span>{heading.text}</span></button>;
     })}</nav></>;
   }
 

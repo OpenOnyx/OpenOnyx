@@ -779,36 +779,60 @@ summary:focus-visible {
   }
 }
 
+/* Keep each marker under the pointer while revealing its heading to the left. */
 .studio-outline {
+  --outline-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
   position: absolute;
   z-index: 3;
-  top: 140px;
-  right: 18px;
-  display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-width: 180px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  scrollbar-width: thin;
 }
 .studio-outline button {
-  background: transparent;
+  position: relative;
+  flex: none;
+  height: 30px;
+  padding-right: 44px;
   border: 0;
-  border-left: 2px solid transparent;
-  padding: 7px 14px;
+  background: transparent;
+  border-radius: 9px;
   text-align: left;
+  font-size: 12px;
   color: var(--text-secondary);
-  font-size: 13px;
+  cursor: pointer;
+}
+.studio-outline button span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  opacity: 0;
 }
-.studio-outline button[aria-current] {
-  border-left-color: var(--text-primary);
-  color: var(--text-primary);
+.studio-outline button::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: calc(50% - 1px);
+  width: 25px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+  opacity: .62;
 }
-.studio-outline button:hover {
+.studio-outline [data-depth="1"]::after { width: 19px; }
+.studio-outline [data-depth="2"]::after { width: 14px; }
+.studio-outline [data-depth="3"]::after { width: 9px; }
+.studio-outline button[aria-current] { color: var(--outline-accent); font-weight: 600; }
+.studio-outline button[aria-current]::after { opacity: 1; height: 3px; }
+.studio-outline button:is(:hover, :focus-visible) {
   color: var(--text-primary);
   background: var(--bg-hover);
+}
+.studio-outline button:focus-visible { outline: 2px solid var(--outline-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .studio-outline button span { transition: opacity 130ms ease-out; }
 }
 .studio-ai-header {
   min-height: 36px !important;
@@ -1064,9 +1088,23 @@ html[data-floating-panel-dragging="true"] .cv-embedded-image img {
 .studio-leaf-outline-host :is(.studio-outline, .studio-outline-probe) { display: none; }
 @container (min-width: 1230px) {
   .studio-leaf-outline-host .studio-outline-probe { display: block; }
-  .studio-leaf-outline-host .studio-outline { display: flex; top: 134px; right: 14px; width: 216px; max-width: 216px; max-height: calc(100% - 210px); overflow-y: auto; overscroll-behavior: contain; }
+  .studio-leaf-outline-host .studio-outline {
+    display: flex;
+    top: 114px;
+    right: 10px;
+    width: 64px;
+    max-height: calc(100% - 210px);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .studio-leaf-outline-host .studio-outline:is(:hover, :focus-within) {
+    width: 248px;
+    background: var(--bg-tree);
+    border-color: var(--border-medium);
+    box-shadow: var(--studio-lift, var(--shadow-md));
+  }
+  .studio-outline:is(:hover, :focus-within) button span { opacity: 1; }
 }
-.studio-outline button { min-height: 34px; padding: 6px 12px; line-height: 1.45; font-size: 12px; }
 
 /* Compact selection actions remain in one row beside the selection. */
 .studio-selection-toolbar { display: inline-flex !important; flex-flow: row nowrap !important; width: max-content !important; min-width: 0 !important; max-width: calc(100vw - 16px); overflow: visible !important; gap: 2px; padding: 3px !important; }

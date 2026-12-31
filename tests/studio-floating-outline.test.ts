@@ -24,6 +24,8 @@ describe("automatic note outline", () => {
     act(() => root.render(React.createElement(OutlinePane, { compact: true, visible: true, documentPath: "one.md", content: "# Note\n## First\n### Detail\n```md\n## Fake\n```\n## Second", onHeadingClick: go })));
     const buttons = [...container.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.map(button => button.textContent)).toEqual(["Note", "First", "Detail", "Second"]);
+    expect(buttons.map(button => button.dataset.depth)).toEqual(["0", "1", "2", "1"]);
+    expect(buttons.every(button => button.title === button.textContent)).toBe(true);
     expect(buttons.map(button => button.style.paddingLeft)).toEqual(["12px", "24px", "36px", "24px"]);
     act(() => document.dispatchEvent(new CustomEvent("editor:scroll-line", { detail: { path: "one.md", line: 7 } })));
     expect(container.querySelector('[aria-current="location"]')?.textContent).toBe("Second");
