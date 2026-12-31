@@ -35,6 +35,7 @@ import { protectInvalidMath } from "../../utils/markdownMathSafety";
 import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
 import { separateTableParagraphs } from "../../utils/markdown-table-boundaries";
 
+import { enhanceReadingBlocks } from "./readingBlocks";
 import { initializeInteractiveMermaid } from "../../utils/mermaid-layout-engine";
 
 // Keep preview extensions isolated from other consumers and development reloads.
@@ -1111,7 +1112,7 @@ export function MarkdownPreview({
         const embedContent = onEmbed ? onEmbed(noteName) : null;
         if (embedContent) {
           return `<div class="embed-container" data-embed="${noteName}">
-            <div class="embed-title">${noteName}${heading ? " › " + heading : ""}</div>
+            <div class="embed-title" data-heading="${(heading || "").replace(/"/g, "&quot;")}">${noteName}${heading ? " › " + heading : ""}</div>
             <div class="embed-content">${embedContent}</div>
           </div>`;
         }
@@ -1449,6 +1450,7 @@ export function MarkdownPreview({
       lastHtmlRef.current = renderedHtml;
       lastInlineSourcesRef.current = inlineImageSources;
       bindPreviewMediaFallbacks(previewRef.current);
+      if (!previewRef.current.closest(".cv")) enhanceReadingBlocks(previewRef.current);
     }
     previewRef.current.querySelectorAll<HTMLImageElement>(`img[src^="${INLINE_IMAGE_PREFIX}"]`).forEach((image) => {
       const index = Number(image.getAttribute("src")?.slice(INLINE_IMAGE_PREFIX.length));

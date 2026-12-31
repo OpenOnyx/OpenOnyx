@@ -1,0 +1,113 @@
+.studio-app .markdown-preview .reading-block,
+.studio-app .markdown-preview .embed-container {
+  margin: 1.2em 0;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+  border-radius: 14px;
+  overflow: hidden;
+  max-width: 100%;
+}
+.reading-block-scroll { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+.studio-app .markdown-preview .reading-block pre {
+  border: none !important;
+  margin: 0 !important;
+  padding: 16px 20px !important;
+  overflow: visible;
+  white-space: pre;
+}
+.studio-app .reading-block.reading-wrap :is(pre, pre code) {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+}
+.studio-app .markdown-preview .reading-block-tools, .studio-app .cm-live-table-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font: 500 12px/1.4 var(--font-interface, system-ui);
+  color: var(--text-secondary);
+  user-select: none;
+}
+.reading-block-tools { background: var(--bg-tertiary); border-bottom: 1px solid var(--border-subtle); }
+.reading-block-tools::before {
+  content: attr(data-kind);
+  margin-right: auto;
+  padding-left: 8px;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: .055em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reading-block-tools button::before { content: attr(data-label); }
+.studio-app .cm-live-table-controls { flex-wrap: wrap; justify-content: flex-start; padding: 6px 0; }
+.studio-app .cm-live-table-controls .cm-live-table-control, .reading-block-tools button {
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+.studio-app :is(.cm-live-table-controls, .reading-block-tools) button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.studio-app .reading-block-tools button[aria-pressed="true"] { color: var(--accent-primary); }
+.studio-app .reading-block table, .studio-app .cm-live-table-wrapper table {
+  margin: 0 !important;
+  border: 0 !important;
+  border-spacing: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  font-size: .92em;
+}
+.studio-app .cm-live-table-wrapper table {
+  border-collapse: separate;
+  border: 1px solid var(--border-medium) !important;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.studio-app :is(.reading-block, .cm-live-table-wrapper) table :is(td,th) {
+  border: none !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: .72em 1em !important;
+  line-height: 1.48;
+}
+.studio-app :is(.reading-block, .cm-live-table-wrapper) table :is(td,th):not([align]) { text-align: left; }
+.studio-app :is(.reading-block, .cm-live-table-wrapper) table th { color: var(--text-primary); font-weight: 600; }
+.studio-app :is(.reading-block, .cm-live-table-wrapper) table tr:last-child td { border-bottom: none !important; }
+.studio-app :is(.reading-block, .cm-live-table-wrapper) table tr:is(:hover,:focus-within) td {
+  background: color-mix(in srgb, var(--accent-primary) 6%, transparent);
+}
+.studio-app .cm-live-table :is(th,td):focus { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.studio-app .markdown-preview .embed-title { padding: 0; background: transparent; }
+.studio-app .markdown-preview .embed-title button.wiki-link {
+  width: 100%;
+  text-align: left;
+  padding: 12px 18px;
+  color: var(--note-accent, var(--accent-primary));
+  cursor: pointer;
+  font: 600 15px/1.45 var(--font-interface, system-ui);
+  text-decoration: none;
+  border: 0;
+}
+.embed-title button.wiki-link::after { content: "";
+  float: right;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  background: linear-gradient(135deg, transparent 44%, currentColor 46% 54%, transparent 56%); }
+.embed-title button.wiki-link:hover { background: var(--bg-hover); }
+.studio-app .markdown-preview .embed-content { padding: 14px 18px; font-size: .94em; color: var(--text-secondary); }
+.studio-app .markdown-preview .embed-content > :first-child { margin-top: 0; }
+.studio-app .markdown-preview .embed-content > :last-child { margin-bottom: 0; }
+.studio-app :is(.reading-block-tools, .embed-title) button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}

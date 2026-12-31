@@ -1895,13 +1895,17 @@ class MarkdownTableWidget extends WidgetType {
     const controls = document.createElement("div");
     controls.className = "cm-live-table-controls";
     controls.setAttribute("contenteditable", "false");
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", "Edit table");
 
     const addRowBtn = document.createElement("button");
     addRowBtn.type = "button";
     addRowBtn.className = "cm-live-table-control";
     addRowBtn.textContent = "+ Row";
     addRowBtn.title = "Add row below";
-    addRowBtn.addEventListener("mousedown", (e) => {
+    addRowBtn.setAttribute("aria-label", addRowBtn.title);
+    addRowBtn.addEventListener("mousedown", event => event.preventDefault());
+    addRowBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       const cols = table.rows[0]?.cells.length || 1;
@@ -1921,9 +1925,11 @@ class MarkdownTableWidget extends WidgetType {
     const deleteRowBtn = document.createElement("button");
     deleteRowBtn.type = "button";
     deleteRowBtn.className = "cm-live-table-control";
-    deleteRowBtn.textContent = "- Row";
+    deleteRowBtn.textContent = "− Row";
     deleteRowBtn.title = "Delete last row";
-    deleteRowBtn.addEventListener("mousedown", (e) => {
+    deleteRowBtn.setAttribute("aria-label", deleteRowBtn.title);
+    deleteRowBtn.addEventListener("mousedown", event => event.preventDefault());
+    deleteRowBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       const tBody = table.querySelector("tbody");
@@ -1937,9 +1943,11 @@ class MarkdownTableWidget extends WidgetType {
     const addColBtn = document.createElement("button");
     addColBtn.type = "button";
     addColBtn.className = "cm-live-table-control";
-    addColBtn.textContent = "+ Col";
+    addColBtn.textContent = "+ Column";
     addColBtn.title = "Add column to the right";
-    addColBtn.addEventListener("mousedown", (e) => {
+    addColBtn.setAttribute("aria-label", addColBtn.title);
+    addColBtn.addEventListener("mousedown", event => event.preventDefault());
+    addColBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       
@@ -1968,9 +1976,11 @@ class MarkdownTableWidget extends WidgetType {
     const deleteColBtn = document.createElement("button");
     deleteColBtn.type = "button";
     deleteColBtn.className = "cm-live-table-control";
-    deleteColBtn.textContent = "- Col";
+    deleteColBtn.textContent = "− Column";
     deleteColBtn.title = "Delete last column";
-    deleteColBtn.addEventListener("mousedown", (e) => {
+    deleteColBtn.setAttribute("aria-label", deleteColBtn.title);
+    deleteColBtn.addEventListener("mousedown", event => event.preventDefault());
+    deleteColBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       const rows = table.rows;
