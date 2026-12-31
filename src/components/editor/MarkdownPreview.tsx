@@ -22,6 +22,8 @@ import React, {
   useCallback,
 } from "react";
 import { Marked } from "marked";
+import { createPortal } from "react-dom";
+import { propertyHeader } from "./notePropertySource";
 import DOMPurify from "dompurify";
 import { imageCoverPosition, resolveVaultImageSrc } from "../../utils/resolveImageSrc";
 import { getWarmedImageSize, recordWarmedImageSize, warmNoteImages } from "../../utils/mediaWarmup";
@@ -230,6 +232,7 @@ const CALLOUT_TYPES: Record<string, { icon: string; color: string }> = {
 };
 
 interface MarkdownPreviewProps {
+  properties?: React.ReactNode;
   documentId?: string;
   content: string;
   onLinkClick: (linkName: string, heading?: string) => void;
@@ -810,6 +813,7 @@ export function applyCommentHighlightsToHtml(
 }
 
 export function MarkdownPreview({
+  properties,
   documentId,
   content,
   onLinkClick,
@@ -826,6 +830,9 @@ export function MarkdownPreview({
   onCommentClick,
 }: MarkdownPreviewProps) {
   const previewRef = useRef<HTMLDivElement>(null);
+  const withProperties = !!properties;
+  const propertyHost = useMemo(() => withProperties ? document.createElement("div") : null, [withProperties]);
+  useLayoutEffect(() => () => { propertyHost?.remove(); }, [propertyHost]);
   const [debouncedPreview, setDebouncedPreview] = useState({ documentId, content });
   const { content: debouncedContent, documentId: debouncedDocumentId } = debouncedPreview;
   const documentIdRef = useRef(documentId);
@@ -1073,7 +1080,8 @@ export function MarkdownPreview({
     const tasks: boolean[] = [];
     if (!debouncedContent) return { html: "", sources: [] as string[], tasks };
 
-    const inlineImages = extractInlinePreviewImages(debouncedContent);
+    const header = withProperties || settings?.propertiesInDocument === "hidden" ? propertyHeader(debouncedContent) : null;
+    const inlineImages = extractInlinePreviewImages(header ? debouncedContent.slice(header.raw.length) : debouncedContent);
     let processed = inlineImages.text;
     // Protect fenced code blocks first
     const protectedCode = protectFencedCodeBlocks(processed);
@@ -1199,10 +1207,6 @@ export function MarkdownPreview({
       },
     );
 
-    if (settings?.propertiesInDocument === "hidden") {
-      processed = processed.replace(/^---\n[\s\S]*?\n---\n?/, "");
-    }
-
     processed = separateTableParagraphs(processed);
     // Restore fenced code blocks last
     processed = protectedCode.restore(processed)
@@ -1262,7 +1266,7 @@ export function MarkdownPreview({
       sources: inlineImages.sources,
       tasks,
     };
-  }, [debouncedContent, onEmbed, themeMode, getSmartEmbed, getUrlPreviewMarkup, comments, pendingComment, activeCommentId, mathVersion]);
+  }, [debouncedContent, withProperties, settings?.propertiesInDocument, onEmbed, themeMode, getSmartEmbed, getUrlPreviewMarkup, comments, pendingComment, activeCommentId, mathVersion]);
 
   useEffect(() => {
     // Plain notes render synchronously. Load the math renderer only when the
@@ -1416,6 +1420,11 @@ export function MarkdownPreview({
         enhancePreviewMedia(previewRef.current);
         enhanceReadingBlocks(previewRef.current);
       }
+    }
+    if (propertyHost && propertyHost.parentElement !== previewRef.current) {
+      const first = previewRef.current.firstElementChild;
+      if (first?.tagName === "H1") first.after(propertyHost);
+      else previewRef.current.prepend(propertyHost);
     }
     if (tasks.length) {
       previewRef.current.querySelectorAll<HTMLInputElement>("input.task-checkbox[data-line]").forEach(input => {
@@ -1831,7 +1840,7 @@ export function MarkdownPreview({
       processorCleanup?.();
       observer?.disconnect();
     };
-  }, [renderedHtml, inlineImageSources, tasks, themeMode, processorVersion, debouncedDocumentId, debouncedContent, documentId, content]);
+  }, [renderedHtml, propertyHost, inlineImageSources, tasks, themeMode, processorVersion, debouncedDocumentId, debouncedContent, documentId, content]);
 
   // Fullscreen Diagram Lightbox Modal State
   const [diagramModal, setDiagramModal] = useState<{ svgHtml: string; rawSource: string } | null>(null);
@@ -1930,6 +1939,7 @@ export function MarkdownPreview({
         } : undefined}
       />
 
+      {propertyHost && createPortal(properties, propertyHost)}
       {/* Fullscreen Interactive Diagram Lightbox Modal */}
       {diagramModal && (
         <div

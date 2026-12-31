@@ -1,0 +1,55 @@
+.inline-properties {
+  --property-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+  margin: 4px 0 14px;
+  color: var(--text-secondary);
+  font: 13px/1.45 var(--font-interface, system-ui);
+  letter-spacing: normal;
+  white-space: normal;
+  container-type: inline-size;
+}
+.inline-properties button, .inline-properties select, .inline-properties input {
+  font: inherit;
+  color: inherit;
+  border-radius: 7px;
+  border: 0;
+  padding: 4px 7px;
+  min-width: 0;
+  background: transparent;
+}
+.inline-properties button, .inline-properties select {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+.inline-properties button:not(:disabled):hover, .inline-properties select:hover { background: var(--bg-hover); color: var(--text-primary); }
+.inline-properties button:disabled { cursor: default; opacity: 1; }
+.inline-properties :is(button, input, select):focus-visible { outline: 2px solid var(--property-accent) !important; outline-offset: -2px; }
+.inline-property-toggle { margin-left: -7px; font-weight: 500; }
+.inline-property-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.inline-property-toggle small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.inline-property-fields { padding-block: 5px; border-bottom: 1px solid var(--border-subtle); }
+.inline-property-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 24%) minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+.inline-property-row > div { display: flex; align-items: center; gap: 3px; color: var(--text-primary); }
+.inline-property-value { flex-wrap: wrap; text-align: left; }
+.inline-property-value span { background: var(--bg-hover); padding: 2px 7px; border-radius: 6px; }
+.inline-properties select { max-width: 100%; }
+.inline-properties select option { color: var(--text-primary); background: var(--bg-elevated); }
+.inline-properties input[type=checkbox] { margin: 6px; width: 16px; height: 16px; accent-color: var(--property-accent); cursor: pointer; }
+.inline-property-form { display: flex; gap: 3px; width: 100%; }
+.inline-property-form input { flex: 1; background: var(--bg-hover); color: var(--text-primary); }
+.inline-property-form button { flex: none; }
+.inline-property-form button[type=submit] { color: var(--property-accent); }
+@container (max-width: 400px) {
+  .inline-property-row { grid-template-columns: minmax(0, 1fr); }
+  .inline-property-form { flex-wrap: wrap; }
+  .inline-property-form input { flex-basis: 50%; }
+}

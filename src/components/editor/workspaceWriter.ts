@@ -13,8 +13,8 @@ export interface WorkspaceProps {
 
 // A reading pane beside its editor must apply changes to that exact editor's
 // undo history. Never send a whole-file reader snapshot over a newer draft.
-export function findWriter({ host, editor, path, generation }: WorkspaceProps) {
-  if (editor.current?.dom.dataset.notePath === path && editor.current.dom.isConnected) return editor.current;
+export function findWriter({ host, editor, path, generation }: Pick<WorkspaceProps, "host" | "editor" | "path" | "generation">) {
+  if (editor.current?.dom.dataset.notePath === path && editor.current.dom.dataset.vaultGeneration === String(generation) && editor.current.dom.isConnected) return editor.current;
   const app = host.current?.closest(".studio-app");
   const peer = Array.from(app?.querySelectorAll<HTMLElement>(".leaf-editor-host .cm-editor") ?? [])
     .find(el => el.dataset.notePath === path && el.dataset.vaultGeneration === String(generation) &&

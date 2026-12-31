@@ -55,6 +55,9 @@ import { cleanInlineAIResponse } from "../../utils/inline-ai-response";
 import { editTable, type TableCommand } from "../../editor/tableCommands";
 import { installTableTools, removeTableTools } from "./tableTools";
 import { TableWorkspace } from "./TableWorkspace";
+import { InlineNoteProperties } from "./InlineNoteProperties";
+import { propertyHeader, propertyLayout } from "./notePropertySource";
+import { propertyExtension, propertyWidget } from "./propertyWidget";
 import { replaceTableCell, splitTableRow, tableLineChange } from "../../utils/markdown-table-boundaries";
 import { Compartment, EditorState, Transaction, StateEffect, StateField, EditorSelection, type Range as CMRange, type Text } from "@codemirror/state";
 import {
@@ -592,13 +595,14 @@ function getEditorKeymapExtensions(settings?: AppSettings) {
   ]);
 }
 
-function getEditorBehaviorExtensions(settings?: AppSettings) {
+function getEditorBehaviorExtensions(settings?: AppSettings, concealYaml = false) {
   return [
     settings?.autoPairBrackets === false && settings?.autoPairMarkdown === false
       ? []
       : closeBrackets(),
     settings?.foldHeading === false ? [] : [headingFold(), foldTheme],
     settings?.defaultEditingMode === "source" ? [] : markdownLivePreviewPlugin(),
+    concealYaml ? propertyExtension : [],
   ];
 }
 
@@ -5559,9 +5563,10 @@ export const Editor = React.memo(function Editor({
     (checkboxIndex: number, checked: boolean) => {
       // Several tasks can be toggled before the debounced content prop catches up.
       const lines = contentRef.current.split("\n");
+      const header = settings?.propertiesInDocument === "source" ? undefined : propertyHeader(contentRef.current);
       let currentCheckbox = 0;
 
-      for (let i = 0; i < lines.length; i++) {
+      for (let i = header ? header.lines.length + 2 : 0; i < lines.length; i++) {
         const match = lines[i].match(/^(\s*[-*+]\s+)\[([ xX])\]/);
         if (match) {
           if (currentCheckbox === checkboxIndex) {
@@ -5578,7 +5583,7 @@ export const Editor = React.memo(function Editor({
         }
       }
     },
-    [onContentChange],
+    [onContentChange, settings?.propertiesInDocument],
   );
 
   const handleEndOfNoteAccept = useCallback(
@@ -5857,6 +5862,16 @@ export const Editor = React.memo(function Editor({
     [isSpecialTab, vaultName, locationPath, activePath],
   );
   const liveNote = Boolean(location) && settings?.defaultEditingMode !== "source";
+  const propertyNote = !isSpecialTab && !!activePath && /\.md$/i.test(activePath) && !activePath.startsWith("__");
+  const concealYaml = propertyNote && settings?.defaultEditingMode !== "source" && settings?.propertiesInDocument !== "source";
+  const properties = propertyNote && activePath && (settings?.propertiesInDocument ?? "visible") === "visible"
+    && propertyHeader(content) ? (
+      <InlineNoteProperties key={vaultGeneration + ":" + activePath} source={content}
+        editor={viewRef} host={containerRef} content={contentRef} path={activePath} generation={vaultGeneration}
+        notes={availableNotes} readOnly={readOnly} onOpen={onOpenNote} onChange={next => onContentChange(next, true, activePath)} />
+    ) : null;
+  const propertyHost = properties && concealYaml && needsEditorView && viewRef.current?.dom.dataset.notePath === activePath
+    ? viewRef.current?.state.field(propertyWidget, false)?.widget.host : undefined;
   const referencePath = location && settings?.coreBacklinks !== false && onOpenNote
     ? locationPath ?? activePath : undefined;
   const referenceView = liveNote && needsEditorView && viewRef.current?.dom.dataset.notePath === activePath
@@ -5969,7 +5984,8 @@ export const Editor = React.memo(function Editor({
     const loaded = reusableState ? { doc: reusableState.doc, extension: [] } : sourceDocument(content);
     const state = reusableState ?? EditorState.create({
       doc: loaded.doc,
-      selection: { anchor: Math.min(initialCursor, loaded.doc.length) },
+      selection: { anchor: Math.max(concealYaml ? propertyLayout(loaded.doc)?.from ?? 0 : 0,
+        Math.min(initialCursor, loaded.doc.length)) },
       extensions: [
         loaded.extension,
         codeMirrorPluginExceptionSink,
@@ -5999,7 +6015,7 @@ export const Editor = React.memo(function Editor({
         syntaxHighlighting(markdownHighlightStyle),
         linkAutocomplete([formatSlashCompletion]),
         linkAutocompleteTheme,
-        editorBehaviorCompartmentRef.current.of(getEditorBehaviorExtensions(settings)),
+        editorBehaviorCompartmentRef.current.of(getEditorBehaviorExtensions(settings, concealYaml)),
         wikiLinkPlugin((linkName, heading) => onLinkClickRef.current(linkName, heading)),
         tagPlugin(),
         // These fields are part of Obsidian's CM6 contract. Community editor
@@ -6975,16 +6991,18 @@ export const Editor = React.memo(function Editor({
   useEffect(() => {
     if (isSpecialTab || !viewRef.current) return;
 
+    const attachProperties = concealYaml && !viewRef.current.state.field(propertyWidget, false);
     viewRef.current.dispatch({
       effects: [
         editorKeymapCompartmentRef.current.reconfigure(
           getEditorKeymapExtensions(settings),
         ),
         editorBehaviorCompartmentRef.current.reconfigure(
-          getEditorBehaviorExtensions(settings),
+          getEditorBehaviorExtensions(settings, concealYaml),
         ),
       ],
     });
+    if (attachProperties) setEditorMountTick(tick => tick + 1);
   }, [
     isSpecialTab,
     settings?.indentUsingTabs,
@@ -6992,6 +7010,7 @@ export const Editor = React.memo(function Editor({
     settings?.autoPairMarkdown,
     settings?.foldHeading,
     settings?.defaultEditingMode,
+    concealYaml,
   ]);
 
   suggestionOptionsRef.current = {
@@ -8568,6 +8587,7 @@ export const Editor = React.memo(function Editor({
                 existing mount tick also updates this portal for cached tabs. */}
             {needsEditorView && liveNote && viewRef.current && viewRef.current.dom.dataset.notePath === activePath &&
               createPortal(breadcrumb, viewRef.current.scrollDOM)}
+            {propertyHost && createPortal(properties, propertyHost)}
             {referencePath && onOpenNote && referenceHost && referenceView &&
               createPortal(<NoteReferences key={referencePath} path={referencePath} onOpen={onOpenNote} view={referenceView} />, referenceHost)}
             <div
@@ -8620,6 +8640,7 @@ export const Editor = React.memo(function Editor({
                 {breadcrumb}
                 <PreviewErrorBoundary documentKey={activePath || activeTabId} onEdit={() => onViewModeChange("editor")}>
                 <MarkdownPreview
+                  properties={properties}
                   content={viewMode === "split" ? deferredContent : content}
                   documentId={activePath}
                   onLinkClick={onLinkClick}
