@@ -37,6 +37,8 @@ import { loadMarkdownMath } from "../../utils/loadMarkdownMath";
 import { separateTableParagraphs, splitTableRow } from "../../utils/markdown-table-boundaries";
 
 import type { ImageGallery } from "./ImageViewer";
+import { enhancePreviewMedia, previewAttachment } from "./mediaControls";
+import { assetKind, assetPath, presentation } from "./mediaSource";
 import { enhanceReadingBlocks } from "./readingBlocks";
 import { initializeInteractiveMermaid } from "../../utils/mermaid-layout-engine";
 
@@ -61,15 +63,23 @@ function buildPreviewImgTag(
   safeAlt: string,
   styleParts: string[],
   title?: string | null,
+  source?: string,
 ): string {
+  const path = source && assetPath(source);
+  if (path && assetKind(path) !== "image") return previewAttachment(path, safeAlt);
+  const { alignment, caption } = presentation(title ?? "");
+  const mediaAttrs = ' data-media-align="' + alignment + '"' +
+    (caption ? ' data-media-caption="' + encodeURIComponent(caption) + '"' : "") +
+    (path ? ' data-media-file="' + encodeURIComponent(path) + '"' : "");
   const safeSrc = String(resolvedSrc).replace(/"/g, "&quot;");
   const warmed = resolvedSrc && !resolvedSrc.startsWith(INLINE_IMAGE_PREFIX)
     ? getWarmedImageSize(resolvedSrc)
     : null;
   const dimAttrs = warmed ? ` width="${warmed.width}" height="${warmed.height}"` : "";
   const decoding = warmed ? "sync" : "async";
+  title = title?.replace(/(?:^|[\s,|])(?:w(?:idth)?|crop|o[xy]|caption|align)=[^\s,|]+/gi, "").trim();
   const titleAttr = title ? ` title="${String(title).replace(/"/g, "&quot;")}"` : "";
-  return `<img src="${safeSrc}" alt="${safeAlt}" loading="eager" decoding="${decoding}"${dimAttrs}${titleAttr} style="${styleParts.join(";")}" />`;
+  return `<img src="${safeSrc}" alt="${safeAlt}" loading="eager" decoding="${decoding}"${dimAttrs}${titleAttr}${mediaAttrs} style="${styleParts.join(";")}" />`;
 }
 
 // Intercept all markdown images (including reference links) to resolve local vault paths
@@ -98,7 +108,7 @@ marked.use({
         styleParts.push("object-fit:cover");
         styleParts.push(`object-position:${imageCoverPosition(offsetX, offsetY)}`);
       }
-      return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title);
+      return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title, href);
     }
   }
 });
@@ -1096,22 +1106,22 @@ export function MarkdownPreview({
       /!\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g,
       (match, noteName, heading, displayText) => {
         const cleanName = (noteName || "").trim();
-        const isImage = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(cleanName);
-        if (isImage) {
-          let width: number | undefined;
-          if (displayText) {
-            const dimMatch = displayText.trim().match(/^(\d+)(?:x\d+)?$/);
-            if (dimMatch) {
-              width = Math.max(80, Math.min(1600, parseInt(dimMatch[1], 10)));
-            }
+        const path = assetPath(cleanName);
+        if (path && assetKind(path) !== "image") return previewAttachment(path, displayText ?? "");
+        if (assetKind(cleanName) === "image") {
+          const parts: string[] = displayText?.split("|").map((value: string) => value.trim()) ?? [];
+          const size = parts.find(value => /^\d{2,4}(?:x\d+)?$/.test(value));
+          const meta = parts.filter(value => /^(align|crop|caption|ox|oy)=/.test(value)).join(" ");
+          const { width, crop, offsetX, offsetY } = parseImageRenderMeta(meta, size);
+          const styleParts = ["max-width:100%", "height:auto", "box-sizing:border-box"];
+          if (width) styleParts.push('width:' + Math.round(width) + 'px');
+          if (crop === "cover") {
+            styleParts.push("aspect-ratio:4 / 3", "object-fit:cover",
+              "object-position:" + imageCoverPosition(offsetX, offsetY));
           }
-          const styleParts: string[] = ["max-width:100%", "height:auto", "box-sizing:border-box"];
-          if (width && width > 0) {
-            styleParts.push(`width:${Math.round(width)}px`);
-          }
-          const resolvedSrc = resolveVaultImageSrc(cleanName);
-          const safeAlt = (displayText || cleanName).replace(/"/g, "&quot;");
-          return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts);
+          const alias = parts.find(value => value !== size && !/^(align|crop|caption|ox|oy)=/.test(value));
+          const safeAlt = (alias || cleanName).replace(/"/g, "&quot;");
+          return buildPreviewImgTag(resolveVaultImageSrc(cleanName), safeAlt, styleParts, meta, cleanName);
         }
         const embedContent = onEmbed ? onEmbed(noteName) : null;
         if (embedContent) {
@@ -1165,7 +1175,7 @@ export function MarkdownPreview({
         }
         const safeAlt = String(alt).replace(/"/g, "&quot;");
         const resolvedSrc = resolveVaultImageSrc(String(src));
-        return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title);
+        return buildPreviewImgTag(resolvedSrc, safeAlt, styleParts, title, String(src));
       },
     );
 
@@ -1396,7 +1406,10 @@ export function MarkdownPreview({
         image.style.cursor = "zoom-in";
       });
       previewRef.current.querySelectorAll<HTMLElement>(".docs-note.callout").forEach(block => presentCallout(block));
-      if (!previewRef.current.closest(".cv")) enhanceReadingBlocks(previewRef.current);
+      if (!previewRef.current.closest(".cv")) {
+        enhancePreviewMedia(previewRef.current);
+        enhanceReadingBlocks(previewRef.current);
+      }
     }
     if (tasks.length) {
       previewRef.current.querySelectorAll<HTMLInputElement>("input.task-checkbox[data-line]").forEach(input => {

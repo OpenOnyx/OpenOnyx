@@ -75,3 +75,18 @@ dialog.note-image-viewer {
 @media (prefers-reduced-motion: reduce) {
   .note-image-stage img { transition: none; }
 }
+.note-image-viewer > header span { margin-right: auto; }
+.note-image-viewer[data-immersive="true"] .note-image-stage { inset: 0; }
+.note-image-viewer[data-immersive="true"] > header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  background: linear-gradient(var(--bg-primary), transparent);
+}
+.note-image-viewer[data-immersive="true"] :is(header, .note-image-controls):not(:hover, :focus-within) {
+  opacity: 0;
+}
+.note-image-viewer button[aria-pressed="true"] { color: var(--accent-primary); }
+.note-image-stage:focus { outline: none; }

@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Expand, Shrink, Maximize, Minus, Plus, X } from "lucide-react";
 import "./ImageViewer.css";
 
 export interface ImageGallery {
@@ -18,10 +18,17 @@ export function ImageViewer({ gallery, onClose }: { gallery: ImageGallery; onClo
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const [index, setIndex] = useState(gallery.index);
   const [failed, setFailed] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const [transform, setTransform] = useState(fit);
   const { scale, x, y } = transform;
   const { items } = gallery;
   const current = items[index];
+
+  function toggleFullScreen() {
+    stage.current?.focus({ preventScroll: true });
+    setImmersive(value => !value);
+    setTransform(fit);
+  }
 
   function navigate(delta: number) {
     if (items.length < 2) return;
@@ -52,7 +59,7 @@ export function ImageViewer({ gallery, onClose }: { gallery: ImageGallery; onClo
     const region = stage.current!;
     const opener = gallery.opener ?? document.activeElement;
     el.showModal();
-    el.querySelector("button")?.focus({ preventScroll: true });
+    el.querySelector<HTMLButtonElement>('[aria-label="Close image preview"]')?.focus({ preventScroll: true });
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const r = region.getBoundingClientRect();
@@ -83,6 +90,9 @@ export function ImageViewer({ gallery, onClose }: { gallery: ImageGallery; onClo
     if (event.ctrlKey || event.metaKey || event.altKey) { event.preventDefault(); return; }
     switch (event.key) {
       case "Escape": onClose(); break;
+      case "f": case "F": if (!event.repeat) toggleFullScreen(); break;
+      case "Home": navigate(-index); break;
+      case "End": navigate(items.length - 1 - index); break;
       case "ArrowLeft": navigate(-1); break;
       case "ArrowRight": navigate(1); break;
       case "+": case "=": zoom(1.25); break;
@@ -94,13 +104,17 @@ export function ImageViewer({ gallery, onClose }: { gallery: ImageGallery; onClo
   }
 
   return (
-    <dialog ref={dialog} className="note-image-viewer" aria-label="Image preview"
+    <dialog ref={dialog} className="note-image-viewer" data-immersive={immersive} aria-label="Image preview"
       onCancel={event => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}>
       <header>
         <span aria-live="polite">{current.alt || "Image"}</span>
+        <button type="button" title="Full screen (F)" aria-label="Full screen"
+          aria-pressed={immersive} onClick={toggleFullScreen}>
+          {immersive ? <Shrink /> : <Expand />}
+        </button>
         <button type="button" title="Close image preview (Esc)" aria-label="Close image preview" onClick={onClose}><X /></button>
       </header>
-      <div className="note-image-stage" ref={stage}
+      <div className="note-image-stage" tabIndex={-1} ref={stage}
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
         {failed ? <p role="status">This image couldn’t be loaded.</p> : (
           <img key={index} src={current.src} alt={current.alt} ref={image} draggable={false}

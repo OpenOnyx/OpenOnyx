@@ -218,7 +218,7 @@ function buildFileTree(): any[] {
       path: filePath,
       absolutePath: `OO-Test-Vault/${filePath}`,
       isDirectory: false,
-      extension: ".md",
+      extension: fileName.lastIndexOf(".") > 0 ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "",
       modifiedAt: Date.now(),
       size: mockFiles[filePath].length,
     };

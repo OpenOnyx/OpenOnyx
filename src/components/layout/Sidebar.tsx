@@ -5,6 +5,7 @@
  * context menus for file operations, and drag-and-drop support.
  */
 
+import { assetKind, assetPath } from "../editor/mediaSource";
 import React, { useState, useLayoutEffect, useRef, useMemo, useEffect } from "react";
 import {
   LayoutList,
@@ -58,6 +59,7 @@ interface SidebarProps {
   activeFilePath: string | null;
   starredNotes: string[];
   onFileSelect: (path: string) => void;
+  onOpenAsset?: (path: string) => void;
   onNewNote: (parentPath?: string) => void;
   onNewFolder: (parentPath: string) => void;
   onDeleteFile: (path: string, isDir: boolean) => void;
@@ -392,7 +394,8 @@ function SidebarComponent({
   showAllFileTypes = false,
   activeFilePath,
   starredNotes,
-  onFileSelect,
+  onFileSelect: selectFile,
+  onOpenAsset,
   onNewNote,
   onNewFolder,
   onDeleteFile,
@@ -491,6 +494,18 @@ function SidebarComponent({
   // even if the scroll target vanishes before the next animation frame.
   const [appliedReveal, setAppliedReveal] = useState<SidebarProps["revealFolderRequest"]>(null);
   const pending = reveal !== appliedReveal ? reveal : null;
+  // A reveal should not change the user's file-type preference. Expose this
+  // one matching attachment until the Library is closed or another reveal wins.
+  const requested = (pending ?? appliedReveal)?.filePath;
+  const revealedAsset = explorerOpen && requested && assetPath(requested) === requested &&
+    assetKind(requested) !== "pdf" ? requested : undefined;
+  useEffect(() => {
+    if (!explorerOpen && appliedReveal?.filePath && assetPath(appliedReveal.filePath)) setAppliedReveal(null);
+  }, [explorerOpen, appliedReveal]);
+  const onFileSelect = (path: string) => {
+    if (onOpenAsset && path === revealedAsset) onOpenAsset(path);
+    else selectFile(path);
+  };
   // Project the restored folder before rendering any cards. Waiting for an
   // effect to change currentFolder could start previews in the vault root.
   const restoredFolder = useMemo(() => {
@@ -583,7 +598,7 @@ function SidebarComponent({
           acc.push({ ...entry, children });
           return acc;
         }
-        if (showAllFileTypes || entry.extension === ".md" || entry.extension === ".canvas" || entry.path.toLowerCase().endsWith(".pdf")) {
+        if (showAllFileTypes || entry.extension === ".md" || entry.extension === ".canvas" || entry.path.toLowerCase().endsWith(".pdf") || (revealedAsset && entry.path === revealedAsset)) {
           acc.push(entry);
         }
         return acc;
@@ -591,7 +606,7 @@ function SidebarComponent({
     const visibleTree = showAllFileTypes ? fileTree : filterSupportedTypes(fileTree);
     const filtered = filterTree(visibleTree, filterQuery);
     return sortEntries(filtered, sortMode);
-  }, [foldersNeeded, fileTree, filterQuery, sortMode, showAllFileTypes]);
+  }, [foldersNeeded, fileTree, filterQuery, sortMode, showAllFileTypes, revealedAsset]);
 
   const { counts, total } = useMemo(() => folderCounts(processedTree), [processedTree]);
   const effectiveExpanded = useMemo(() => {
@@ -646,6 +661,7 @@ function SidebarComponent({
         : element.dataset.sidebarFolderPath === targetPath);
       if (target) {
         target.scrollIntoView({ block: "nearest" });
+        if (filePath && assetPath(filePath)) target.focus({ preventScroll: true });
         onRevealFolderHandled?.();
         return;
       }
@@ -852,7 +868,7 @@ function SidebarComponent({
         if (entry.isDirectory) {
           if (entry.children) collect(entry.children);
         } else {
-          if (showAllFileTypes || entry.extension === ".md" || entry.extension === ".canvas" || entry.path.toLowerCase().endsWith(".pdf")) {
+          if (showAllFileTypes || entry.extension === ".md" || entry.extension === ".canvas" || entry.path.toLowerCase().endsWith(".pdf") || (revealedAsset && entry.path === revealedAsset)) {
             allFiles.push(entry);
           }
         }
@@ -878,7 +894,7 @@ function SidebarComponent({
     }
 
     return sortEntries(filtered, sortMode);
-  }, [notesNeeded, fileTree, selectedFolder, filterQuery, sortMode, starredNotes, showAllFileTypes]);
+  }, [notesNeeded, fileTree, selectedFolder, filterQuery, sortMode, starredNotes, showAllFileTypes, revealedAsset]);
 
   const groupedNotes = useMemo(() => {
     if (!notesList.length) return [];
@@ -943,6 +959,8 @@ function SidebarComponent({
         immediateUpdates[note.path] = completed;
       } else if (note.path.toLowerCase().endsWith(".pdf")) {
         immediateUpdates[note.path] = { text: "PDF Document", modifiedAt: note.modifiedAt, size: note.size };
+      } else if (assetKind(note.path)) {
+        immediateUpdates[note.path] = { text: note.extension.replace(/^\./, "").toUpperCase() + " attachment", modifiedAt: note.modifiedAt, size: note.size };
       } else if (note.extension === ".canvas") {
         immediateUpdates[note.path] = { text: "Canvas Document", modifiedAt: note.modifiedAt, size: note.size };
       } else {

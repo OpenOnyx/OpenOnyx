@@ -339,3 +339,23 @@ it("navigates note actions with the keyboard and returns to the exact tree item"
   key("F2");
   expect(document.activeElement).toBe(button("Rename"));
 });
+
+it("reveals only the requested attachment without reading or editing it as Markdown", () => {
+  const photo = { ...note("Fieldwork/Harbour.png"), extension: ".png" };
+  const other = { ...note("Fieldwork/Island.jpg"), extension: ".jpg" };
+  const onOpenAsset = vi.fn();
+  render({
+    fileTree: [folder("Fieldwork", [photo, other])],
+    revealFolderRequest: { path: "Fieldwork", filePath: photo.path, nonce: 2 },
+    onOpenAsset,
+  });
+  render({ revealFolderRequest: null });
+  expect(paths()).toEqual(["Fieldwork", photo.path]);
+  click(item(photo.path));
+  expect(onOpenAsset).toHaveBeenCalledWith(photo.path);
+  expect(props.onFileSelect).not.toHaveBeenCalled();
+  expect(api.readFile).not.toHaveBeenCalled();
+  render({ isOpen: false });
+  render({ isOpen: true });
+  expect(paths()).toEqual(["Fieldwork"]);
+});

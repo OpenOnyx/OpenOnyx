@@ -5822,6 +5822,7 @@ export default function App() {
                   onExternalDragUnavailable={handleExternalDragUnavailableToast}
                   starredNotes={starredNotes}
                   onFileSelect={openFile}
+                  onOpenAsset={handleOpenNoteInDefaultApp}
                   onNewNote={handleNewNote}
                   onNewFolder={handleCreateFolder}
                   onDeleteFile={handleDeleteFile}

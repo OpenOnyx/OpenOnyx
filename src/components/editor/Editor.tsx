@@ -87,6 +87,9 @@ import { CodeWorkspace } from "./CodeWorkspace";
 import { codeFolding, foldedRanges, syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { Tab, ViewMode } from "../../types";
+import { MediaInspector } from "./MediaInspector";
+import { attachmentCard, mediaActions, captionElement, requestMedia } from "./mediaControls";
+import { assetKind, assetPath, presentation, reviseImage, type ImageAlignment } from "./mediaSource";
 import { ImageViewer, type ImageGallery } from "./ImageViewer";
 import { NoteLocation, noteLocation } from "./NoteLocation";
 import { ReadingGuide } from "./ReadingGuide";
@@ -343,6 +346,9 @@ interface EditorProps {
   onAcceptSuggestion?: (path: string, linkType: LinkType) => void;
   onRejectSuggestion?: (path: string) => void;
   onOpenNote?: (path: string) => void;
+  onOpenOriginal?: (path: string) => void;
+  onRevealMedia?: (path: string) => void;
+  onMediaError?: (message: string, type: "error") => void;
   // Inline annotation
   annotation?: string | null;
   showInsight?: boolean;
@@ -845,6 +851,8 @@ interface MarkdownImageMatch {
   to: number;
   alt: string;
   src: string;
+  alignment: ImageAlignment;
+  caption: string;
   width?: number;
   crop: ImageCropMode;
   offsetX: number;
@@ -910,7 +918,7 @@ function parseMarkdownImage(
         width = Math.max(120, Math.min(1400, Number(cleanAlt.trim())));
       }
     }
-    return { from, to, alt: cleanAlt, src, width, crop, offsetX, offsetY };
+    return { from, to, alt: cleanAlt, src, width, crop, offsetX, offsetY, ...presentation(title) };
   }
 
   // Wiki embed image: ![[filename.png]] or ![[filename.png|400]] or ![[filename.png|400x300]]
@@ -930,7 +938,7 @@ function parseMarkdownImage(
         const numMatch = trimmed.match(/^(\d{2,4})(?:x\d+)?$/);
         if (numMatch) {
           width = Number(numMatch[1]);
-        } else {
+        } else if (!/^(align|caption|crop|ox|oy)=/.test(trimmed)) {
           alt = trimmed;
         }
       }
@@ -941,33 +949,13 @@ function parseMarkdownImage(
       to,
       alt,
       src,
+      ...parseImageMeta(rawOpt?.replace(/\|/g, " ")),
       width: width ? Math.max(120, Math.min(1400, width)) : undefined,
-      crop: "contain",
-      offsetX: 0,
-      offsetY: 0,
+      ...presentation(rawOpt),
     };
   }
 
   return null;
-}
-
-function buildMarkdownImage(
-  alt: string,
-  src: string,
-  width?: number,
-  crop: ImageCropMode = "contain",
-  offsetX = 0,
-  offsetY = 0,
-): string {
-  const attrs: string[] = [];
-  if (width) attrs.push(`w=${Math.round(width)}`);
-  if (crop === "cover") {
-    attrs.push("crop=cover");
-    if (offsetX !== 0) attrs.push(`ox=${Math.round(offsetX)}`);
-    if (offsetY !== 0) attrs.push(`oy=${Math.round(offsetY)}`);
-  }
-  const title = attrs.join(" ");
-  return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
 }
 
 function applyWidgetImageStyles(
@@ -1016,6 +1004,8 @@ class MarkdownImageWidget extends WidgetType {
   eq(other: MarkdownImageWidget): boolean {
     return (
       this.image.alt === other.image.alt &&
+      this.image.alignment === other.image.alignment &&
+      this.image.caption === other.image.caption &&
       this.image.src === other.image.src &&
       this.image.width === other.image.width &&
       this.image.crop === other.image.crop &&
@@ -1032,9 +1022,11 @@ class MarkdownImageWidget extends WidgetType {
     }
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const root = document.createElement("div");
+    const editable = !view.state.readOnly && view.state.facet(EditorView.editable);
     root.className = "cm-image-widget";
+    root.dataset.align = this.image.alignment;
     root.setAttribute("contenteditable", "false");
     if (this.image.width) {
       root.dataset.width = String(this.image.width);
@@ -1103,20 +1095,48 @@ class MarkdownImageWidget extends WidgetType {
     const leftResizeStrip = document.createElement("span");
     leftResizeStrip.className = "cm-image-widget-resize-edge cm-image-widget-resize-edge-left";
     leftResizeStrip.setAttribute("aria-hidden", "true");
-    stage.appendChild(leftResizeStrip);
+    if (editable) stage.appendChild(leftResizeStrip);
 
     const rightResizeStrip = document.createElement("span");
     rightResizeStrip.className = "cm-image-widget-resize-edge cm-image-widget-resize-edge-right";
     rightResizeStrip.setAttribute("aria-hidden", "true");
-    stage.appendChild(rightResizeStrip);
+    if (editable) stage.appendChild(rightResizeStrip);
 
     const resizeHandle = document.createElement("button");
     resizeHandle.className = "cm-image-widget-resize";
     resizeHandle.type = "button";
-    resizeHandle.dataset.resizeEdge = "right";
+    resizeHandle.dataset.resizeEdge = this.image.alignment === "right" ? "left" : "right";
     resizeHandle.title = "Drag to resize image";
     resizeHandle.setAttribute("aria-label", "Resize image. Use left and right arrow keys to adjust width.");
-    stage.appendChild(resizeHandle);
+    if (editable) stage.appendChild(resizeHandle);
+    const actions = mediaActions(this.image.src, editable ? opener => {
+      const before = view.state.doc;
+      const pos = view.posAtDOM(root);
+      const match = new RegExp(MARKDOWN_IMAGE_GLOBAL_REGEX.source).exec(before.sliceString(pos, before.lineAt(pos).to));
+      if (!match || match.index !== 0) return;
+      const source = match[0];
+      const parsed = parseMarkdownImage(source, pos, pos + source.length);
+      if (!parsed || parsed.src !== this.image.src) return;
+      requestMedia({
+        operation: "edit", source: parsed.src, opener, alignment: parsed.alignment, caption: parsed.caption,
+        commit: patch => {
+          if (!root.isConnected || view.state.doc !== before || view.state.readOnly ||
+              !view.state.facet(EditorView.editable)) return false;
+          const insert = reviseImage(source, patch);
+          if (!insert) return false;
+          view.dispatch({ changes: { from: pos, to: pos + source.length, insert },
+            annotations: isolateHistory.of("full"), userEvent: "input.image" });
+          view.focus();
+          return true;
+        },
+      });
+    } : undefined);
+    if (actions.childElementCount) stage.append(actions);
+    if (this.image.caption) {
+      const caption = captionElement(this.image.caption);
+      if (this.image.width) caption.style.maxWidth = "min(100%, " + this.image.width + "px)";
+      root.append(caption);
+    }
 
     try {
       const ro = new ResizeObserver((entries) => {
@@ -1170,7 +1190,8 @@ class MarkdownImageWidget extends WidgetType {
     deleteButton.className = "cm-image-widget-delete";
     deleteButton.type = "button";
     deleteButton.dataset.action = "delete-image";
-    deleteButton.title = "Delete image";
+    deleteButton.title = "Remove image from note";
+    deleteButton.setAttribute("aria-label", "Remove image from note");
     deleteButton.textContent = "Delete";
     metaRow.appendChild(deleteButton);
 
@@ -1179,11 +1200,11 @@ class MarkdownImageWidget extends WidgetType {
       const button = event.target;
       if (button === img && event.key === "Tab") event.stopPropagation();
       if (!(button instanceof HTMLButtonElement)) return;
-      if (event.key === "Tab" || (button.dataset.action === "fit-image" && (event.key === "Enter" || event.key === " "))) {
+      if (event.key === "Tab" || (button.dataset.action && (event.key === "Enter" || event.key === " "))) {
         event.stopPropagation();
       }
     });
-    root.appendChild(metaRow);
+    if (editable) stage.appendChild(metaRow);
 
     return root;
   }
@@ -1193,7 +1214,14 @@ class MarkdownImageWidget extends WidgetType {
   }
 }
 
-function imageDecorationsForLines(doc: Text, firstLine: number, lastLine: number): CMRange<Decoration>[] {
+class AttachmentWidget extends WidgetType {
+  constructor(readonly path: string, readonly title: string) { super(); }
+  eq(other: AttachmentWidget) { return this.path === other.path && this.title === other.title; }
+  toDOM() { return attachmentCard(this.path, this.title); }
+}
+
+function imageDecorationsForLines(state: EditorState, firstLine: number, lastLine: number): CMRange<Decoration>[] {
+  const doc = state.doc;
   const decorations: CMRange<Decoration>[] = [];
   for (let number = firstLine; number <= lastLine; number++) {
     const line = doc.line(number);
@@ -1203,8 +1231,16 @@ function imageDecorationsForLines(doc: Text, firstLine: number, lastLine: number
     while ((match = regex.exec(line.text)) !== null) {
       const from = line.from + match.index;
       const to = from + match[0].length;
+      // Literal examples in fenced or inline code are never actionable assets.
+      let node = syntaxTree(state).resolve(from, 1);
+      while (node.parent && !["FencedCode", "CodeBlock", "InlineCode"].includes(node.name)) node = node.parent;
+      if (node.parent) continue;
       const parsed = parseMarkdownImage(match[0], from, to, match);
-      if (parsed) decorations.push(Decoration.replace({ widget: new MarkdownImageWidget(parsed) }).range(from, to));
+      if (!parsed) continue;
+      const path = assetPath(parsed.src);
+      const widget = path && assetKind(path) !== "image" ? new AttachmentWidget(path, parsed.alt) :
+        new MarkdownImageWidget(parsed);
+      decorations.push(Decoration.replace({ widget }).range(from, to));
     }
   }
   return decorations;
@@ -1214,7 +1250,7 @@ function imageDecorationsForLines(doc: Text, firstLine: number, lastLine: number
 // viewport gaps. View-plugin decorations can miss images longer than a viewport.
 const imageDecorationField = StateField.define<DecorationSet>({
   create(state) {
-    return Decoration.set(imageDecorationsForLines(state.doc, 1, state.doc.lines), true);
+    return Decoration.set(imageDecorationsForLines(state, 1, state.doc.lines), true);
   },
   update(decorations, transaction) {
     if (!transaction.docChanged) return decorations;
@@ -1231,7 +1267,7 @@ const imageDecorationField = StateField.define<DecorationSet>({
       else mergedLines.push({ ...range });
     }
     const affected = mergedLines.map(({ first, last }) => ({ from: doc.line(first).from, to: doc.line(last).to }));
-    const added = mergedLines.flatMap(({ first, last }) => imageDecorationsForLines(doc, first, last));
+    const added = mergedLines.flatMap(({ first, last }) => imageDecorationsForLines(transaction.state, first, last));
     added.sort((a, b) => a.from - b.from);
     return decorations.map(transaction.changes).update({
       filterFrom: affected[0].from,
@@ -1289,7 +1325,7 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
     while ((match = regex.exec(line.text)) !== null) {
       const from = line.from + match.index;
       const to = from + match[0].length;
-      if (pos >= from && pos <= to) {
+      if (pos >= from && pos < to) {
         return { from, to };
       }
     }
@@ -1349,24 +1385,16 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
           const button = target.closest(
             "[data-action]",
           ) as HTMLButtonElement | null;
-          if (button) {
-            const action = button.dataset.action;
-            if (action === "delete-image") {
-              const currentRange = getWidgetRange(view, widget);
-              if (!currentRange) return;
-              view.dispatch({
-                changes: { from: currentRange.from, to: currentRange.to, insert: "" },
-                selection: { anchor: currentRange.from },
-              });
-              return;
-            }
-            return;
-          }
+          if (button) return;
 
           const imageEl = widget.querySelector(
             ".cm-image-widget-image",
           ) as HTMLImageElement | null;
           if (!imageEl) return;
+          if (view.state.readOnly || !view.state.facet(EditorView.editable)) {
+            if (target === imageEl) openImage(view, imageEl, from);
+            return;
+          }
 
           cleanupDrag();
 
@@ -1391,7 +1419,8 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
           const startOx = parsed.offsetX;
           const startOy = parsed.offsetY;
           const maxWidth = getMaxRenderableWidth(view);
-          const resizeDirection = !resizeHandle && nearLeft ? -1 : 1;
+          const resizeDirection = (resizeHandle ? parsed.alignment === "right" : nearLeft) ? -1 : 1;
+          const multiplier = parsed.alignment === "center" ? 2 : 1;
           let moved = false;
 
           const onMove = (event: MouseEvent) => {
@@ -1405,7 +1434,7 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
 
             if (isResizeFromEdge) {
               const nextWidth = clampWidth(
-                startWidth + resizeDirection * dx,
+                startWidth + resizeDirection * dx * multiplier,
                 maxWidth,
               );
               imageEl.style.width = "100%";
@@ -1458,13 +1487,14 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
               return;
             }
 
+            if (!widget.isConnected || view.state.readOnly || !view.state.facet(EditorView.editable)) return;
             const currentRange = getWidgetRange(view, widget);
-            if (!currentRange) return;
+            if (!currentRange || view.state.doc.sliceString(currentRange.from, currentRange.to) !== current) return;
 
             const dx = (event.clientX - startX) / scale;
             const dy = (event.clientY - startY) / scale;
             const nextWidth = isResizeFromEdge
-              ? clampWidth(startWidth + resizeDirection * dx, maxWidth)
+              ? clampWidth(startWidth + resizeDirection * dx * multiplier, maxWidth)
               : parsed.width ?? startWidth;
             const nextCrop = isResizeFromEdge ? parsed.crop : "cover";
             const nextOx = isResizeFromEdge
@@ -1474,14 +1504,10 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
               ? parsed.offsetY
               : Math.max(-1200, Math.min(1200, Math.round(startOy + dy)));
 
-            const replacement = buildMarkdownImage(
-              parsed.alt,
-              parsed.src,
-              nextWidth,
-              nextCrop,
-              nextOx,
-              nextOy,
-            );
+            const replacement = reviseImage(current, isResizeFromEdge
+              ? { width: nextWidth }
+              : { width: nextWidth, crop: nextCrop, ox: nextOx, oy: nextOy });
+            if (!replacement || replacement === current) return;
             view.dispatch({
               changes: { from: currentRange.from, to: currentRange.to, insert: replacement },
               selection: { anchor: currentRange.from + replacement.length },
@@ -1520,10 +1546,15 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
           const currentWidth = parsed.width ?? Math.round(imageEl?.offsetWidth || 420);
           const step = e.shiftKey ? 50 : 10;
           const nextWidth = clampWidth(currentWidth + (e.key === "ArrowRight" ? step : -step), getMaxRenderableWidth(view));
-          const replacement = buildMarkdownImage(parsed.alt, parsed.src, nextWidth, parsed.crop, parsed.offsetX, parsed.offsetY);
+          if (view.state.readOnly || !view.state.facet(EditorView.editable)) return;
+          const replacement = reviseImage(view.state.doc.sliceString(range.from, range.to), { width: nextWidth });
+          if (!replacement) return;
           e.preventDefault();
           e.stopPropagation();
           view.dispatch({ changes: { from: range.from, to: range.to, insert: replacement } });
+          const node = view.domAtPos(range.from).node;
+          const row = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+          row?.querySelector<HTMLButtonElement>(".cm-image-widget-resize")?.focus({ preventScroll: true });
         },
 
         click: (e: MouseEvent, view: EditorView) => {
@@ -1532,15 +1563,14 @@ export function imageWidgetPlugin(onOpenLightbox: (src: string, alt: string, gal
           if (!widget) return;
           e.preventDefault();
           e.stopPropagation();
-          if (!target.closest('[data-action="fit-image"]') || view.state.readOnly) return;
+          if (view.state.readOnly || !view.state.facet(EditorView.editable)) return;
+          const action = target.closest<HTMLElement>("[data-action]")?.dataset.action;
+          if (action !== "fit-image" && action !== "delete-image") return;
           const range = getWidgetRange(view, widget);
           if (!range) return;
-          // Preserve the exact path, alt, size and unrelated title text.
           const current = view.state.doc.sliceString(range.from, range.to);
-          const replacement = current.replace(/\s+"([^"\n]*)"\)$/, (_, title: string) => {
-            const remaining = title.replace(/(^|[\s,])(?:crop=cover|o[xy]=-?\d+)(?=[\s,]|$)/gi, "").replace(/^[\s,]+|[\s,]+$/g, "");
-            return remaining ? ` "${remaining}")` : ")";
-          });
+          const replacement = action === "delete-image" ? "" : reviseImage(current, { crop: "contain" });
+          if (replacement === null) return;
           if (replacement === current) return;
           view.dispatch({
             changes: { ...range, insert: replacement },
@@ -4222,6 +4252,9 @@ export const Editor = React.memo(function Editor({
   onAcceptSuggestion,
   onRejectSuggestion,
   onOpenNote,
+  onOpenOriginal,
+  onRevealMedia,
+  onMediaError,
   annotation,
   showInsight,
   onToggleInsight,
@@ -8573,6 +8606,10 @@ export const Editor = React.memo(function Editor({
         <TableWorkspace key={activePath} host={containerRef} editor={viewRef} content={contentRef}
           path={activePath} generation={vaultGeneration} readOnly={readOnly}
           onChange={next => onContentChange(next, true, activePath)} />
+      )}
+      {!isSpecialTab && activePath && (
+        <MediaInspector key={"media-" + vaultGeneration + ":" + activePath} host={containerRef}
+          onOpen={onOpenOriginal} onOpenPdf={onOpenNote} onReveal={onRevealMedia} onError={onMediaError} />
       )}
       {imageLightbox && (
         <ImageViewer gallery={imageLightbox} onClose={() => setImageLightbox(null)} />
