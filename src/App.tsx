@@ -17,6 +17,7 @@ import React, {
 // Patch HTMLElement.prototype with Obsidian DOM helpers (must be before any plugin code)
 import './lib/obsidian-api/dom-extensions';
 import { requestAdjacentHeading } from "./utils/adjacentHeading";
+import { requestSearchPassage, type SearchTarget } from "./utils/searchPassage";
 import { FocusSession } from "./components/focus/FocusSession";
 import { Toast, type Notification as ToastNotification } from "./components/layout/Toast";
 import { TitleBar } from "./components/layout/TitleBar";
@@ -2920,7 +2921,7 @@ export default function App() {
   }, []);
 
   // ── File Operations ─────────────────────────────────
-  const openFile = async (filePath: string, mode?: ViewMode, existingOnly = false) => {
+  const openFile = async (filePath: string, mode?: ViewMode, existingOnly = false, passage?: SearchTarget) => {
     // Bind the open to the render that supplied the Library handler. A
     // repeated path (even the same vault root) can belong to a new selection.
     // Once an IPC was skipped, a later confirmation cannot revive this open.
@@ -3054,6 +3055,7 @@ export default function App() {
       setPaneTree(newTree);
       setTabs(ungroupedTabs);
       setActiveTabId(targetTab.id);
+      if (passage) requestSearchPassage(targetTab.id, filePath, passage);
       setFocusedLeafId(newTree.id);
 
       if (isCanvasFile(filePath)) {
@@ -3117,6 +3119,7 @@ export default function App() {
     if (existingTab) {
       setTabs(baseTabs); // Apply removal of New Tab if it happened
       setActiveTabId(existingTab.id);
+      if (passage) requestSearchPassage(existingTab.id, filePath, passage);
       const leaf = findLeafWithTab(paneTree, existingTab.id);
       if (leaf) {
         setFocusedLeafId(leaf.id);
@@ -3141,6 +3144,7 @@ export default function App() {
 
     setTabs([...baseTabs, newTab]);
     setActiveTabId(newTab.id);
+    if (passage) requestSearchPassage(newTab.id, filePath, passage);
     setCurrentContent(content);
     setViewMode(targetMode);
     loadBacklinks(filePath);
@@ -4389,7 +4393,7 @@ export default function App() {
   // leaf without replacing it or changing the source tab's reading mode.
   useEffect(() => {
     const openBeside = (event: Event) => {
-      const { path, heading } = (event as CustomEvent<{ path?: string; heading?: string }>).detail ?? {};
+      const { path, heading, passage } = (event as CustomEvent<{ path?: string; heading?: string; passage?: SearchTarget }>).detail ?? {};
       if (!path || !focusedLeafId || activeSelection.current !== selection ||
           !isHostEditableMarkdownPath(path) || !allNoteNames.some(note => note.path === path)) return;
       const existing = tabs.find(tab => tab.path === path);
@@ -4397,7 +4401,8 @@ export default function App() {
         id: existing?.id ?? generateId(), path, name: getNoteName(path),
         isModified: false, groupId: activeGroupId ?? undefined,
       }, "right");
-      if (opened && typeof heading === "string") requestAdjacentHeading(opened, heading);
+      if (opened && passage) requestSearchPassage(opened, path, passage);
+      else if (opened && typeof heading === "string") requestAdjacentHeading(opened, heading);
     };
     document.addEventListener("studio:open-beside", openBeside);
     return () => document.removeEventListener("studio:open-beside", openBeside);
@@ -5782,9 +5787,13 @@ export default function App() {
                     onClose={() => {
                       setShowSearch(false);
                     }}
-                    onSelect={(path) => {
+                    isCurrentVault={() => ownsSelection(selection)}
+                    onSelect={(path, passage) => {
+                      if (!ownsSelection(selection) || !allNoteNames.some(note => note.path === path)) return;
                       setShowSearch(false);
-                      openFile(path);
+                      void openFile(path, undefined, true, passage).catch(() => {
+                        if (ownsSelection(selection)) showToast("Could not open this note.", "error");
+                      });
                     }}
                     recentFiles={recentFiles}
                     starredNotes={starredNotes}

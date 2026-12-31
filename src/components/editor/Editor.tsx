@@ -22,6 +22,7 @@ import { recordFocusEdit } from "../focus/focusActivity";
 import { writingParagraph } from "../focus/writingParagraph";
 import { NoteReferences, noteReferencesField } from "./NoteReferences";
 import { takeAdjacentHeading } from "../../utils/adjacentHeading";
+import { SEARCH_PASSAGE_EVENT, searchPassage, takeSearchPassage } from "../../utils/searchPassage";
 import { LinkPreview } from "../panels/LinkPreview";
 import { formatSlashCompletion } from "../../editor/formatSlashCompletion";
 import { FormattingToolbar } from "../layout/FormattingToolbar";
@@ -7352,6 +7353,39 @@ export const Editor = React.memo(function Editor({
       );
     };
   }, [isSpecialTab, focusedLeaf]);
+
+  useEffect(() => {
+    if (!activeTabId || !activePath || !isFocused || isSpecialTab || !content) return;
+    const reveal = () => {
+      const view = viewRef.current;
+      if (viewMode === "preview" ? !previewEl : !view || view.dom.dataset.notePath !== activePath) return;
+      const target = takeSearchPassage(activeTabId, activePath);
+      if (!target) return;
+      // Resolve against the actual open document, including newer local edits.
+      if (viewMode === "preview" && previewEl) {
+        const match = searchPassage(content, target);
+        if (!match) return;
+        const phrase = match.phrase.toLowerCase();
+        // Wait for MarkdownPreview to replace the previous note's contents
+        // and for ReadingGuide to restore its saved position.
+        requestAnimationFrame(() => {
+          if (!previewEl.isConnected || !isFocusedRef.current || activePathRef.current !== activePath) return;
+          const blocks = previewEl.querySelectorAll<HTMLElement>(".markdown-preview :is(p,li,h1,h2,h3,h4,h5,h6,th,td,pre)");
+          const block = Array.from(blocks).find(node => node.textContent?.toLowerCase().includes(phrase));
+          block?.scrollIntoView?.({ block: "center" });
+        });
+      } else if (view) {
+        const match = searchPassage(view.state.doc.toString(), target);
+        if (!match) return;
+        const anchor = view.state.doc.line(match.line).from;
+        view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+        view.focus();
+      }
+    };
+    reveal();
+    document.addEventListener(SEARCH_PASSAGE_EVENT, reveal);
+    return () => document.removeEventListener(SEARCH_PASSAGE_EVENT, reveal);
+  }, [activeTabId, activePath, isFocused, content, isSpecialTab, viewMode, previewEl, editorMountTick]);
 
   useEffect(() => {
     if (!activeTabId || !isFocused || !content || isSpecialTab) return;

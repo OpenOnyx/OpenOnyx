@@ -17,13 +17,16 @@ import { Search, Clock, FileText, Star, X, ChevronDown, ChevronRight } from "luc
 import { SearchResult, FileEntry } from "../../types";
 import { getNoteName } from "../../utils/helpers";
 import { getAPI } from "../../utils/api";
+import { highlightText, SearchPreview } from "./SearchPreview";
+import { searchTarget, type SearchTarget } from "../../utils/searchPassage";
 import "./SearchModal.css";
 
 interface SearchModalProps {
   vaultName?: string;
   quickSwitcherEnabled?: boolean;
   onClose: () => void;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, target?: SearchTarget) => void;
+  isCurrentVault?: () => boolean;
   recentFiles?: string[];
   starredNotes?: string[];
   fileTree?: FileEntry[];
@@ -36,24 +39,11 @@ interface SearchModalProps {
 
 const api = getAPI();
 const EMPTY_RESULTS: SearchResult[] = [];
+const EMPTY_TREE: FileEntry[] = [];
 
-function highlightText(value: string, query: string): React.ReactNode {
-  const trimmed = query.trim();
-  if (!trimmed) return value;
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = value.split(new RegExp(`(${escaped})`, "ig"));
-  return parts.map((part, index) =>
-    part.toLowerCase() === trimmed.toLowerCase() ? (
-      <mark
-        key={`${part}-${index}`}
-        className="motion-search-highlight"
-      >
-        {part}
-      </mark>
-    ) : (
-      <React.Fragment key={`${part}-${index}`}>{part}</React.Fragment>
-    ),
-  );
+function safeNote(path: string) {
+  return /\.md$/i.test(path) && !/^(?:[a-z][\w+.-]*:|[\\/])|[\\\0]/i.test(path)
+    && !path.split("/").some(part => !part || part === ".." || part === ".");
 }
 
 // Get all notes from file tree
@@ -75,9 +65,10 @@ export function SearchModal({
   quickSwitcherEnabled = true,
   onClose,
   onSelect,
+  isCurrentVault,
   recentFiles = [],
   starredNotes = [],
-  fileTree = [],
+  fileTree = EMPTY_TREE,
   initialQuery = "",
   initialMode = "switcher",
   focusRequest,
@@ -85,6 +76,8 @@ export function SearchModal({
   onModeChange,
 }: SearchModalProps) {
   const listId = useId();
+  const vaultGuard = useRef(isCurrentVault);
+  vaultGuard.current = isCurrentVault;
   const [previews, setPreviews] = useState(true);
   const [query, setQuery] = useState(initialQuery);
   const [searchState, setSearchState] = useState<{
@@ -102,12 +95,12 @@ export function SearchModal({
   const searching = mode === "search" && Boolean(query.trim()) &&
     (searchState.query !== query || searchState.status === "loading");
 
-  // All notes for quick switching
-  const allNotes = useMemo(() => mode === "switcher" ? getAllNotes(fileTree) : [], [fileTree, mode]);
+  const allNotes = useMemo(() => getAllNotes(fileTree), [fileTree]);
+  const knownPaths = useMemo(() => new Set(allNotes.map(note => note.path)), [allNotes]);
 
   // Quick filter for switcher mode (just filename matching, no content search)
   const filteredNotes = useMemo(() => {
-    if (!query.trim()) return [];
+    if (mode !== "switcher" || !query.trim()) return [];
     const q = query.trim().toLowerCase();
     return allNotes
       .filter(
@@ -115,7 +108,7 @@ export function SearchModal({
           n.name.toLowerCase().includes(q) || n.path.toLowerCase().includes(q),
       )
       .slice(0, 20);
-  }, [query, allNotes]);
+  }, [query, allNotes, mode]);
 
   useEffect(() => {
     // The palette can invoke Quick Switcher while this panel is already mounted.
@@ -136,8 +129,9 @@ export function SearchModal({
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
+          if (vaultGuard.current?.() === false) return;
           const results = await api.search(query);
-          if (!cancelled) setSearchState({ query, results, status: "ready" });
+          if (!cancelled && vaultGuard.current?.() !== false) setSearchState({ query, results, status: "ready" });
         } catch {
           if (!cancelled) setSearchState({ query, results: [], status: "error" });
         }
@@ -169,7 +163,7 @@ export function SearchModal({
   // One set of results drives pointer, keyboard and accessibility selection.
   const displayItems = useMemo<Item[]>(() => {
     if (mode === "search") {
-      return results.map(result => ({
+      return results.filter(result => safeNote(result.path) && (!fileTree.length || knownPaths.has(result.path))).map(result => ({
         name: getNoteName(result.name), path: result.path, matches: result.matches,
       }));
     }
@@ -179,7 +173,22 @@ export function SearchModal({
     return [...new Set([...starredNotes, ...recentFiles])]
       .filter(path => paths.has(path)).slice(0, 10)
       .map(path => ({ path, name: getNoteName(path), starred: stars.has(path), recent: !stars.has(path) }));
-  }, [mode, query, results, filteredNotes, recentFiles, starredNotes, allNotes]);
+  }, [mode, query, results, filteredNotes, recentFiles, starredNotes, allNotes, knownPaths, fileTree]);
+
+  const current = displayItems[selectedIndex];
+  const target = useMemo(() => current?.matches ? searchTarget(query, current.matches) : undefined, [current?.matches, query]);
+  function open(item: Item, beside = false) {
+    if (isCurrentVault && !isCurrentVault()) return;
+    if (mode !== "search" || !knownPaths.has(item.path)) {
+      onSelect(item.path);
+      return;
+    }
+    const passage = item === current ? target : searchTarget(query, item.matches ?? []);
+    if (beside) {
+      document.dispatchEvent(new CustomEvent("studio:open-beside", { detail: { path: item.path, passage } }));
+      onClose();
+    } else onSelect(item.path, passage);
+  }
 
   useEffect(() => {
     if (!keyboardSelectionRef.current) return;
@@ -204,7 +213,7 @@ export function SearchModal({
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (displayItems[selectedIndex]) {
-        onSelect(displayItems[selectedIndex].path);
+        open(displayItems[selectedIndex], e.ctrlKey || e.metaKey);
       }
     } else if (e.key === "Escape") {
       onClose();
@@ -271,7 +280,7 @@ export function SearchModal({
             <button key={item.path} id={listId + "-" + index} type="button" role="option" tabIndex={-1}
               className="ns-item" title={item.path} aria-selected={index === selectedIndex}
               data-search-selected={index === selectedIndex ? "true" : undefined}
-              onMouseDown={event => event.preventDefault()} onClick={() => onSelect(item.path)}
+              onMouseDown={event => event.preventDefault()} onClick={event => open(item, event.ctrlKey || event.metaKey)}
               onPointerMove={event => {
                 if (event.pointerType === "mouse" && (event.movementX || event.movementY)) setSelectedIndex(index);
               }}>
@@ -289,6 +298,17 @@ export function SearchModal({
           );
         })}
       </div>
+      {content && previews && current && target && knownPaths.has(current.path) && (
+        <SearchPreview
+          key={current.path}
+          path={current.path}
+          target={target}
+          vaultName={vaultName}
+          anchor={resultsRef}
+          isCurrentVault={isCurrentVault}
+          onOpen={beside => open(current, beside)}
+        />
+      )}
     </div>
   );
 }

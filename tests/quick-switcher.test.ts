@@ -29,6 +29,9 @@ vi.mock("../src/utils/background-queue", async importOriginal => ({
 }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// CodeMirror measures the opened match during the second search debounce.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
 let host: HTMLDivElement;
 let root: Root;
 const fuzzy = vi.fn();
@@ -251,4 +254,29 @@ it("reopens a closed file once and never recreates a deleted note from tab histo
   await press("T", { metaKey: true, shiftKey: true });
   expect(plan()).toBeNull();
   expect(await api.fileExists("Plan.md")).toBe(false);
+});
+
+it("opens a content match at its actual source line, including a new split", async () => {
+  const api = getAPI();
+  const text = "# Plan\n\n" + "Tide notes\n\n".repeat(21) + "Watch the harbour lights.";
+  await api.writeFile("Plan.md", text);
+  await mount();
+  const open = async (beside: boolean) => {
+    await press("F", { ctrlKey: true, shiftKey: true });
+    const input = find('input[placeholder="Search vault..."]')!;
+    type(input, "harbour");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+    expect(find('[data-search-selected="true"]')?.textContent).toContain("Plan");
+    await press("Enter", { ctrlKey: beside }, input);
+  };
+  const matches = () => Array.from(host.querySelectorAll('.cm-editor[data-note-path="Plan.md"] .cm-content')).map(node => {
+    const view = (node as any).cmView.rootView.view;
+    return view.state.doc.lineAt(view.state.selection.main.head).number;
+  });
+  await open(false);
+  expect(matches()).toEqual([45]);
+  await open(true);
+  expect(matches()).toHaveLength(2);
+  expect(matches()[1]).toBe(45);
+  expect(await api.readFile("Plan.md")).toBe(text);
 });
