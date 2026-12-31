@@ -1,4 +1,7 @@
 import React, { useState, useLayoutEffect, useRef } from "react";
+import { Search, X } from "lucide-react";
+import { findPreferences } from "./preferenceSearch";
+import "./preferences.css";
 import type { AppSettings } from "./SettingsPage";
 import type { PluginRegistration, PluginSettingTabRegistration } from "../../types/plugin";
 import type { Command as AppCommand } from "../../types";
@@ -86,20 +89,29 @@ export function SettingsCenter({
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"login" | "signup">("login");
 
-  const sidebarRef = useRef<HTMLDivElement>(null);
-  const [activeTabRect, setActiveTabRect] = useState<{ top: number; height: number } | null>(null);
-
+  const mainRef = useRef<HTMLElement>(null);
+  const [target, setTarget] = useState<{ label: string } | null>(null);
+  const results = searchQuery.trim() ? findPreferences(searchQuery, settings.coreQuickSwitcher !== false) : [];
+  const navigate = (tab: StudioTab, label = "") => {
+    setActiveTab(tab);
+    setSearchQuery("");
+    setTarget({ label });
+  };
   useLayoutEffect(() => {
-    const activeElement = sidebarRef.current?.querySelector(`[data-tab-id="${activeTab}"]`) as HTMLElement;
-    if (activeElement) {
-      setActiveTabRect({
-        top: activeElement.offsetTop,
-        height: activeElement.offsetHeight,
-      });
+    const main = mainRef.current;
+    if (!main || !target) return;
+    const headings = main.querySelectorAll<HTMLElement>("h2, h3, h4, label, .settings-sample");
+    const match = Array.from(headings).find(el => el.textContent === target.label);
+    const row = match?.closest<HTMLElement>(".preference-row") || match;
+    if (row) {
+      row.tabIndex = -1;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView?.({ block: "center" });
     } else {
-      setActiveTabRect(null);
+      main.scrollTop = 0;
+      main.focus({ preventScroll: true });
     }
-  }, [activeTab]);
+  }, [target]);
 
   const updateSetting = <K extends keyof AppSettings>(
     keyOrUpdates: K | Partial<AppSettings>,
@@ -124,38 +136,18 @@ export function SettingsCenter({
     }
   };
 
-  // Natural Language Search Router
   const handleSearchChange = (query: string) => {
     setSearchQuery(query);
-    const q = query.toLowerCase().trim();
-    if (!q) return;
-
-    if (q.includes("font") || q.includes("size") || q.includes("wikilink") || q.includes("line") || q.includes("vim") || q.includes("editor") || q.includes("text")) {
-      setActiveTab("editor");
-    } else if (q.includes("theme") || q.includes("color") || q.includes("dark") || q.includes("light") || q.includes("zoom") || q.includes("ribbon") || q.includes("wallpaper") || q.includes("background")) {
-      setActiveTab("appearance");
-    } else if (
-      q.includes("hotkey") || q.includes("shortcut") || q.includes("keyboard") ||
-      (settings.coreQuickSwitcher !== false && q.includes("quick switcher"))
-    ) {
+    const term = query.trim().toLowerCase();
+    if (term === "keyboard shortcuts" || (settings.coreQuickSwitcher !== false && term === "quick switcher")) {
       setActiveTab("hotkeys");
-    } else if (q.includes("ai") || q.includes("model") || q.includes("openai") || q.includes("openrouter") || q.includes("ollama") || q.includes("claude") || q.includes("key")) {
-      setActiveTab("ai");
-    } else if (q.includes("database") || q.includes("supabase") || q.includes("sql") || q.includes("sync")) {
-      setActiveTab("sync");
-    } else if (q.includes("plugin") || q.includes("extension") || q.includes("canvas")) {
-      setActiveTab("extensions");
-    } else if (q.includes("update") || q.includes("reset") || q.includes("about") || q.includes("account")) {
-      setActiveTab("system");
     }
   };
-
-  const currentStudio = STUDIOS.find((s) => s.id === activeTab) || STUDIOS[0];
+  const currentStudio = STUDIOS.find(s => s.id === activeTab);
 
   return (
     <div className="motion-dialog-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      {/* Compact, Flat, Simple Settings Modal (900px wide x 640px high) */}
-      <div className="motion-dialog relative flex h-[min(95vh,920px)] w-[min(98vw,1360px)] overflow-hidden rounded-xl border border-[var(--border-medium)] bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-xl">
+      <div className="motion-dialog preferences relative flex h-[min(95vh,920px)] w-[min(98vw,1360px)] overflow-hidden rounded-xl border border-[var(--border-medium)] bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-xl">
         
         {/* Plugin Marketplace Overlay Mode */}
         {isBrowsingPlugins ? (
@@ -168,99 +160,53 @@ export function SettingsCenter({
           <>
             {/* Left Sidebar Navigation */}
             <aside className="w-[240px] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-secondary)] flex flex-col">
-              {/* Sidebar Search & Title */}
-              <div className="p-4 border-b border-[var(--border-subtle)] flex flex-col gap-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                  Preferences
-                </div>
-                
-                {/* Search Preferences Input */}
-                <div className="relative flex items-center">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                    placeholder="Search settings..."
-                    className="h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-2.5 text-[11px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-medium)]"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    >
-                      ✕
-                    </button>
-                  )}
+              <div className="preferences-heading">
+                <h1>Settings</h1>
+                <div className="preference-search">
+                  <Search size={15} aria-hidden />
+                  <input aria-label="Search settings" placeholder="Search settings..." value={searchQuery}
+                    onChange={event => handleSearchChange(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === "Escape" && searchQuery) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSearchQuery("");
+                      }
+                      if (event.key === "Enter" && results.length) {
+                        event.preventDefault();
+                        navigate(results[0][0], results[0][1]);
+                      }
+                      if (event.key === "ArrowDown" && results.length) {
+                        event.preventDefault();
+                        event.currentTarget.closest("aside")?.querySelector<HTMLButtonElement>(".preference-results button")?.focus();
+                      }
+                    }} />
+                  {searchQuery && <button type="button" aria-label="Clear settings search"
+                    onClick={event => {
+                      event.currentTarget.parentElement?.querySelector("input")?.focus();
+                      setSearchQuery("");
+                    }}><X size={14}/></button>}
                 </div>
               </div>
-
-              {/* Sidebar Menu Scroll Area */}
-              <div ref={sidebarRef} className="flex-1 overflow-y-auto p-3 flex flex-col gap-0.5 relative">
-                {/* Sliding Background Highlight */}
-                {activeTabRect && (
-                  <div
-                    className="absolute left-3 right-3 rounded-md bg-[var(--bg-elevated)] transition-all duration-200 ease-out pointer-events-none z-0"
-                    style={{
-                      top: `${activeTabRect.top}px`,
-                      height: `${activeTabRect.height}px`,
-                    }}
-                  />
-                )}
-
-                <div className="px-2 pb-1.5 text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] z-10">
-                  Categories
-                </div>
-                {STUDIOS.map((studio) => {
-                  const isActive = activeTab === studio.id;
-                  return (
-                    <button
-                      key={studio.id}
-                      data-tab-id={studio.id}
-                      type="button"
-                      onClick={() => setActiveTab(studio.id)}
-                      className={`relative z-10 flex items-center justify-between rounded-md px-3 py-1.5 text-left transition-colors duration-200 ${
-                        isActive
-                          ? "text-[var(--text-primary)] font-semibold"
-                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      <span className="text-[12px]">{studio.label}</span>
-                    </button>
-                  );
-                })}
-
-                <div className="my-2 border-t border-[var(--border-subtle)] z-10" />
-
-                <div className="px-2 pb-1.5 text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] z-10">
-                  Tooling
-                </div>
-                <button
-                  type="button"
-                  data-tab-id="hotkeys"
-                  onClick={() => setActiveTab("hotkeys")}
-                  className={`relative z-10 flex items-center justify-between rounded-md px-3 py-1.5 text-left transition-colors duration-200 ${
-                    activeTab === "hotkeys"
-                      ? "text-[var(--text-primary)] font-semibold"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <span className="text-[12px]">Shortcuts Registry</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-tab-id="collaboration"
-                  onClick={() => setActiveTab("collaboration")}
-                  className={`relative z-10 flex items-center justify-between rounded-md px-3 py-1.5 text-left transition-colors duration-200 ${
-                    activeTab === "collaboration"
-                      ? "text-[var(--text-primary)] font-semibold"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <span className="text-[12px]">Cloud Workspaces</span>
-                </button>
-              </div>
+              {searchQuery.trim() ? <div className="preference-results">
+                <span role="status">{results.length ? results.length + (results.length === 1 ? " match" : " matches") : "No matching settings"}</span>
+                {results.map(([tab, label]) => (
+                  <button key={label} type="button" onClick={() => navigate(tab, label)}>
+                    {label}
+                    <small>{STUDIOS.find(item => item.id === tab)?.label ?? (tab === "hotkeys" ? "Shortcuts" : "Cloud workspaces")}</small>
+                  </button>
+                ))}
+              </div> : <div className="preference-sections">
+                {[...STUDIOS, { id: "hotkeys" as const, label: "Shortcuts Registry" },
+                  { id: "collaboration" as const, label: "Cloud Workspaces" }].map(studio => (
+                  <button type="button" key={studio.id} data-tab-id={studio.id}
+                    aria-current={activeTab === studio.id ? "page" : undefined}
+                    onClick={() => navigate(studio.id)}>
+                    {studio.label}
+                  </button>
+                ))}
+              </div>}
 
               {/* Sidebar Footer */}
               <div className="p-3 border-t border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)] text-center">
@@ -272,7 +218,7 @@ export function SettingsCenter({
             <div className="flex-1 flex flex-col overflow-hidden bg-[var(--bg-primary)]">
               {/* Content Header Bar */}
               <div className="h-14 shrink-0 flex items-center justify-between px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                <div className="text-[12px] font-bold text-[var(--text-primary)] uppercase tracking-wider">
+                <div className="preferences-title">
                   {activeTab === "hotkeys" ? "Shortcuts Registry" : currentStudio?.label || "Cloud Workspaces"}
                 </div>
                 <button
@@ -285,7 +231,7 @@ export function SettingsCenter({
               </div>
 
               {/* Scrollable Content Body */}
-              <main className="flex-1 overflow-y-auto p-6 bg-[var(--bg-primary)]">
+              <main ref={mainRef} tabIndex={-1} className="flex-1 overflow-y-auto p-6 bg-[var(--bg-primary)]">
                 <div className="mx-auto max-w-[1020px]">
                   
                   {/* 0. Settings Home */}
@@ -293,7 +239,7 @@ export function SettingsCenter({
                     <SettingsHome
                       settings={settings}
                       onUpdateSetting={updateSetting}
-                      onNavigate={(cat) => setActiveTab(cat as StudioTab)}
+                      onNavigate={(cat) => navigate(cat as StudioTab)}
                     />
                   )}
 

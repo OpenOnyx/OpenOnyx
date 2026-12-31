@@ -20,7 +20,7 @@ export function PreferenceCard({
   return (
     <div
       onClick={onClick}
-      className={`flex items-center justify-between gap-6 py-3.5 border-b border-[var(--border-subtle)] last:border-b-0 ${
+      className={`preference-row flex items-center justify-between gap-6 py-3.5 border-b border-[var(--border-subtle)] last:border-b-0 ${
         onClick ? "cursor-pointer hover:bg-[var(--bg-hover)] px-2.5 rounded-lg" : ""
       } ${className}`}
     >

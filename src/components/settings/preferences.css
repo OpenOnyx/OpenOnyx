@@ -1,0 +1,88 @@
+.motion-dialog.preferences {
+  --pref-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+  --pref-active: color-mix(in srgb, var(--pref-accent) 11%, transparent);
+  width: min(1100px, 96%);
+  height: min(840px, 94%);
+  border-radius: 20px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.preferences > aside { width: 248px; min-height: 0; background: var(--bg-tree); }
+.preferences-heading { padding: 24px 16px 12px; }
+.preferences-heading h1 { margin: 0 6px 20px; font-weight: 620; font-size: 20px; letter-spacing: -.04em; }
+.preference-search {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  border: 1px solid var(--border-medium);
+  border-radius: 11px;
+  padding-inline: 11px;
+}
+.preference-search:focus-within { border-color: var(--pref-accent); }
+.preference-search input { flex: 1; min-width: 0; font: inherit; font-size: 13px; outline: 0; background: transparent; color: var(--text-primary); }
+.preferences button { cursor: pointer; }
+.preferences :is(button,input[type="range"],.preference-row,h2,h3,label):focus-visible {
+  outline: 2px solid var(--pref-accent);
+  outline-offset: 2px;
+  border-radius: 9px;
+}
+.preference-sections, .preference-results { overflow-y: auto; flex: 1; padding: 4px 12px 18px; }
+.preferences :is(.preference-sections, .preference-results) button {
+  display: block;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  text-align: left;
+  width: 100%;
+  font-size: 14px;
+}
+.preferences :is(.preference-sections, .preference-results) button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.preference-sections [data-tab-id="hotkeys"] { margin-top: 14px; }
+.preferences .preference-sections button[aria-current] { background: var(--pref-active); color: var(--pref-accent); font-weight: 600; }
+.preference-results small { display: block; font-size: 12px; color: var(--text-secondary); }
+.preference-results [role="status"] { display: block; padding: 6px 12px; color: var(--text-secondary); font-size: 12px; }
+.preferences .preferences-title { font-size: 14px; font-weight: 550; }
+.preferences main { container-type: inline-size; }
+.preferences main:focus { outline: none; }
+.preferences .preference-row h4 { font-size: 14px; }
+.preferences .preference-row p { font-size: 13px; color: var(--text-secondary); }
+.settings-home { max-width: 692px; margin: auto; padding: 6px 0 24px; }
+.settings-home h1 { font-size: 29px; font-weight: 620; line-height: 1.2; letter-spacing: -.045em; }
+.settings-sample { margin: 20px 0 24px; padding: clamp(18px, 5cqi, 38px); border: 1px solid var(--border-medium); border-radius: 17px; background: var(--bg-primary); }
+.settings-sample small { font: 500 13px/1.4 var(--font-ui, system-ui); color: var(--text-secondary); }
+.settings-sample h2 { font-size: 1.94em; line-height: 1.2; font-weight: 650; letter-spacing: -.045em; margin: .45em 0 .32em; }
+.settings-sample p { margin: 0; font: inherit; }
+.settings-sample span { color: var(--pref-accent); text-decoration: underline; text-underline-offset: .15em; }
+.settings-home > h2, .settings-size label { font-size: 15px; font-weight: 600; }
+.settings-swatches { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; margin: 10px 0; }
+.settings-swatches button { border-radius: 13px; border: 1px solid var(--border-medium); padding: 4px 4px 7px; font-size: 13px; color: var(--text-primary); }
+.settings-swatches button:hover { background: var(--bg-hover); }
+.settings-swatches button[aria-pressed="true"] { border-color: var(--pref-accent); background: var(--pref-active); font-weight: 600; }
+.settings-swatches span { border-radius: 9px; display: block; text-align: left; padding: 10px; margin-bottom: 6px; }
+.settings-swatches span::before { content: "Aa"; font-size: 19px; font-weight: 600; letter-spacing: -.05em; }
+.settings-swatches i { display: block; width: 58%; height: 3px; border-radius: 2px; margin-top: 6px; }
+.settings-size { display: flex; gap: 14px; align-items: center; padding: 17px 0 27px; }
+.settings-size input { margin-left: auto; min-width: 0; width: 44%; accent-color: var(--pref-accent); }
+.settings-size output { font-variant-numeric: tabular-nums; }
+.settings-more { border-top: 1px solid var(--border-medium); display: flex; flex-wrap: wrap; gap: 6px 22px; padding-top: 14px; }
+.settings-more button { display: flex; align-items: center; gap: 4px; padding: 8px 0; color: var(--text-secondary); font-size: 13px; }
+.settings-more button:hover { color: var(--pref-accent); }
+@container (max-width: 540px) {
+  .preferences .preference-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .preference-row > div:last-child { justify-content: flex-start; flex-wrap: wrap; }
+  .settings-swatches { gap: 5px; }
+  .settings-swatches button { font-size: 12px; }
+}
+@media (max-width: 720px) {
+  .motion-dialog.preferences { flex-direction: column; }
+  .preferences > aside { width: 100%; border-right: none; flex: none; }
+  .preferences-heading { padding: 12px; }
+  .preferences-heading h1, .preferences > aside > div:last-child { display: none; }
+  .preference-sections { display: flex; padding: 0 10px 6px; gap: 4px; overflow-x: auto; }
+  .preferences .preference-sections button { width: auto; white-space: nowrap; margin: 0; padding: 7px 10px; }
+  .preference-results { flex: auto; max-height: 28vh; }
+  .preferences main { padding: 14px; }
+}
