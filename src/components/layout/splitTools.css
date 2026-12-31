@@ -1,0 +1,14 @@
+.split-grip,.split-actions {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12}
+.split-grip {width:5px;height:42px;background:var(--text-muted);border-radius:12px;opacity:.46}
+.split-edge[data-direction=vertical] .split-grip {height:5px;width:42px}
+.split-edge:is(:hover,:focus-within) .split-grip {background:var(--accent-primary);opacity:1}
+.split-actions,.split-restore {display:flex;align-items:center;background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--border-medium);border-radius:13px;padding:4px;box-shadow:0 5px 18px #0002}
+.split-actions {opacity:0;pointer-events:none;cursor:default;top:calc(50% - 47px)}
+.split-edge[data-direction=vertical] .split-actions {top:calc(50% - 28px)}
+.split-actions:after {content:"";position:absolute;inset:100% 0 -10px}
+.split-edge:is(:hover,:focus-within) .split-actions {opacity:1;pointer-events:auto}
+.split-actions button,.split-restore {width:32px;height:32px;border-radius:9px;display:grid;place-items:center;cursor:pointer}
+.split-actions button:is(:hover,[aria-pressed=true]),.split-restore:hover {color:var(--accent-primary);background:var(--bg-hover)}
+.split-edge :focus-visible,.split-restore:focus-visible {outline:2px solid var(--accent-primary)}
+.split-restore {position:absolute;top:12px;right:20px;z-index:12}
+@media (prefers-reduced-motion:no-preference){.split-actions {transition:opacity 120ms}}

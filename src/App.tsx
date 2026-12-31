@@ -5984,6 +5984,7 @@ export default function App() {
                   <SplitPaneContainer
                     paneTree={paneTree}
                     onPaneTreeChange={handlePaneTreeChange}
+                    onLayoutChange={setPaneTree}
                     renderContent={renderPaneContent}
                     onNewTab={handleNewNote}
                     onTabClose={closeTab}

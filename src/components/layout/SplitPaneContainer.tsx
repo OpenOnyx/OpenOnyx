@@ -15,7 +15,9 @@ import React, {
   useEffect,
   useMemo,
 } from "react";
-import { X, Plus } from "lucide-react";
+import { X, Plus, Link2, ArrowLeftRight, ArrowUpDown, Maximize2, Minimize2, Equal } from "lucide-react";
+import { linkScroll } from "./splitScroll";
+import "./splitTools.css";
 import type {
   Tab,
   PaneNode,
@@ -320,20 +322,47 @@ function DropZoneOverlay({
 
 /* ─────── Split Divider ─────── */
 
+const SplitTools = React.createContext({
+  maximize: (_id: string) => {}, maximized: "",
+});
+
 function SplitDivider({
+  node, focusedLeafId, onSwap,
   splitId,
   direction,
   onRatioChange,
 }: {
+  node: PaneSplit;
+  onSwap: () => void;
+  focusedLeafId: string | null;
   splitId: string;
   direction: "horizontal" | "vertical";
   onRatioChange: (splitId: string, ratio: number) => void;
 }) {
   const dividerRef = useRef<HTMLDivElement>(null);
+  const { maximize } = React.useContext(SplitTools);
+  const [linked, setLinked] = useState("");
+  const [first,second] = node.children;
+  const path = (n: PaneNode) => n.type === "leaf" && n.tabs.find(t => t.id === n.activeTabId)?.path;
+  const file = path(first);
+  const shared = file && file === path(second) && /\.(md|markdown)$/i.test(file) ? file : "";
+  const focused = focusedLeafId && findLeafById(node, focusedLeafId);
+  const target = focused || findLeafWithTab(first, collectAllTabs(first)[0]?.id);
+  const horizontal = direction === "horizontal";
+  const Swap = horizontal ? ArrowLeftRight : ArrowUpDown;
+  useEffect(() => {
+    const parent = dividerRef.current?.parentElement;
+    if (parent && shared && linked === shared) return linkScroll(parent);
+  }, [shared, linked]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
       e.preventDefault();
+      if (e.detail === 2) {
+        onRatioChange(splitId, 0.5);
+        return;
+      }
       const parentEl = dividerRef.current?.parentElement;
       if (!parentEl) return;
 
@@ -352,8 +381,9 @@ function SplitDivider({
         ratio = Math.max(0.15, Math.min(0.85, ratio));
 
         // Direct DOM mutation for performance
-        const firstChild = parentEl.children[0] as HTMLElement;
-        const lastChild = parentEl.children[2] as HTMLElement;
+        const reversed = parentEl.style.flexDirection.endsWith("reverse");
+        const firstChild = parentEl.children[reversed ? 2 : 0] as HTMLElement;
+        const lastChild = parentEl.children[reversed ? 0 : 2] as HTMLElement;
         if (firstChild && lastChild) {
           if (direction === "horizontal") {
             firstChild.style.width = `${ratio * 100}%`;
@@ -371,6 +401,7 @@ function SplitDivider({
         document.body.style.cursor = "default";
         document.body.classList.remove("is-dragging");
 
+        if (ev.clientX === e.clientX && ev.clientY === e.clientY) return;
         // Commit final ratio to React state
         const rect = parentEl.getBoundingClientRect();
         let ratio: number;
@@ -392,9 +423,31 @@ function SplitDivider({
   return (
     <div
       ref={dividerRef}
-      className={`${splitClasses.dividerBase} ${direction === "horizontal" ? splitClasses.dividerHorizontal : splitClasses.dividerVertical}`}
+      data-direction={direction}
+      className={"split-edge " + `${splitClasses.dividerBase} ${direction === "horizontal" ? splitClasses.dividerHorizontal : splitClasses.dividerVertical}`}
       onMouseDown={handleMouseDown}
-    />
+      onDoubleClick={event => {
+        if (!(event.target as Element).closest("button")) onRatioChange(splitId, 0.5);
+      }}
+    >
+      <div className="split-grip" role="separator" tabIndex={0} aria-label="Resize panes"
+        aria-orientation={horizontal ? "vertical" : "horizontal"}
+        aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(node.ratio * 100)}
+        onKeyDown={e => {
+          const keys = horizontal ? ["ArrowLeft","ArrowRight"] : ["ArrowUp","ArrowDown"];
+          if (keys.includes(e.key) || e.key === "Enter") {
+            e.preventDefault();
+            onRatioChange(splitId, e.key === "Enter" ? 0.5 : Math.max(.15, Math.min(.85, node.ratio + (e.key === keys[0] ? -.05 : .05))));
+          }
+        }} />
+      <div className="split-actions" onMouseDown={e => e.preventDefault()} role="group" aria-label="Split controls">
+        {shared && <button type="button" title="Link scrolling" aria-label="Link scrolling" aria-pressed={linked === shared}
+          onClick={() => setLinked(linked === shared ? "" : shared)}><Link2 size={16}/></button>}
+        <button type="button" title="Swap panes" aria-label="Swap panes" onClick={onSwap}><Swap size={15}/></button>
+        <button type="button" title="Equal sizes" aria-label="Equal sizes" onClick={() => onRatioChange(splitId,.5)}><Equal size={16}/></button>
+        {target && <button type="button" title="Maximize active pane" aria-label="Maximize active pane" onClick={() => maximize(target.id)}><Maximize2 size={15}/></button>}
+      </div>
+    </div>
   );
 }
 
@@ -418,6 +471,10 @@ function PaneRenderer({
   focusedLeafId,
   onFocusLeaf,
 }: PaneRendererProps) {
+  const { maximized } = React.useContext(SplitTools);
+  // Keep the live editor DOM in place. Reparenting a focused contenteditable
+  // on swap can reset selection, IME state, and the other pane's mode.
+  const [flipped, setFlipped] = useState<string | null>(null);
   if (node.type === "leaf") {
     const isFocused = node.id === focusedLeafId;
     return (
@@ -436,23 +493,28 @@ function PaneRenderer({
   // Split node
   const isHorizontal = node.direction === "horizontal";
 
+  const reversed = flipped === node.id;
+  const [a,b] = node.children;
+  const ratio = reversed ? 1 - node.ratio : node.ratio;
   return (
     <div
       className={splitClasses.container}
       style={{
-        flexDirection: isHorizontal ? "row" : "column",
+        flexDirection: isHorizontal ? (reversed ? "row-reverse" : "row") : (reversed ? "column-reverse" : "column"),
       }}
     >
       <div
+        key={a.id}
         className={splitClasses.child}
-        style={
-          isHorizontal
-            ? { width: `${node.ratio * 100}%` }
-            : { height: `${node.ratio * 100}%` }
+        style={maximized
+          ? { display: findLeafById(a, maximized) ? "flex" : "none", flex: 1 }
+          : isHorizontal
+            ? { width: `${ratio * 100}%` }
+            : { height: `${ratio * 100}%` }
         }
       >
         <PaneRenderer
-          node={node.children[0]}
+          node={a}
           renderContent={renderContent}
           onDrop={onDrop}
           onRatioChange={onRatioChange}
@@ -460,21 +522,27 @@ function PaneRenderer({
           onFocusLeaf={onFocusLeaf}
         />
       </div>
-      <SplitDivider
+      {!maximized && <SplitDivider
+        key={node.id}
+        node={node}
+        onSwap={() => setFlipped(reversed ? null : node.id)}
+        focusedLeafId={focusedLeafId}
         splitId={node.id}
         direction={node.direction}
         onRatioChange={onRatioChange}
-      />
+      />}
       <div
+        key={b.id}
         className={splitClasses.child}
-        style={
-          isHorizontal
-            ? { width: `${(1 - node.ratio) * 100}%` }
-            : { height: `${(1 - node.ratio) * 100}%` }
+        style={maximized
+          ? { display: findLeafById(b, maximized) ? "flex" : "none", flex: 1 }
+          : isHorizontal
+            ? { width: `${(1 - ratio) * 100}%` }
+            : { height: `${(1 - ratio) * 100}%` }
         }
       >
         <PaneRenderer
-          node={node.children[1]}
+          node={b}
           renderContent={renderContent}
           onDrop={onDrop}
           onRatioChange={onRatioChange}
@@ -492,6 +560,7 @@ function PaneRenderer({
 interface SplitPaneContainerProps {
   paneTree: PaneNode;
   onPaneTreeChange: (tree: PaneNode) => void;
+  onLayoutChange?: (tree: PaneNode) => void;
   renderContent: (leaf: PaneLeaf) => React.ReactNode;
   onNewTab: () => void;
   onTabClose: (tabId: string) => void;
@@ -503,6 +572,7 @@ interface SplitPaneContainerProps {
 export function SplitPaneContainer({
   paneTree,
   onPaneTreeChange,
+  onLayoutChange = onPaneTreeChange,
   renderContent,
   onNewTab,
   onTabClose,
@@ -563,9 +633,9 @@ export function SplitPaneContainer({
 
   const handleRatioChange = useCallback(
     (splitId: string, ratio: number) => {
-      onPaneTreeChange(updateSplitRatio(paneTree, splitId, ratio));
+      onLayoutChange(updateSplitRatio(paneTree, splitId, ratio));
     },
-    [paneTree, onPaneTreeChange],
+    [paneTree, onLayoutChange],
   );
 
   const handleTabReorder = useCallback(
@@ -631,11 +701,24 @@ export function SplitPaneContainer({
     [paneTree, onPaneTreeChange, onTabClose],
   );
 
+  const [expanded, setExpanded] = useState("");
+  const maximized = expanded && expanded === focusedLeafId && paneTree.type === "split" &&
+    findLeafById(paneTree, expanded) ? expanded : "";
+  useEffect(() => {
+    if (!maximized) { setExpanded(""); return; }
+    const restore = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[aria-modal="true"]')) setExpanded("");
+    };
+    document.addEventListener("keydown", restore);
+    return () => document.removeEventListener("keydown", restore);
+  }, [maximized]);
   return (
+    <SplitTools.Provider value={{ maximized, maximize: id => { onFocusLeaf(id); setExpanded(id); } }}>
     <div
-      className={splitClasses.root}
+      className={splitClasses.root + " relative"}
       onDragOver={(e) => e.preventDefault()}
     >
+      {maximized && <button type="button" className="split-restore" aria-label="Restore panes" title="Restore panes (Esc)" onClick={() => setExpanded("")}><Minimize2 size={16}/></button>}
       <PaneRenderer
         node={paneTree}
         renderContent={renderContent}
@@ -645,6 +728,7 @@ export function SplitPaneContainer({
         onFocusLeaf={onFocusLeaf}
       />
     </div>
+    </SplitTools.Provider>
   );
 }
 
