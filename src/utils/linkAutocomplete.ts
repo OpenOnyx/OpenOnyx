@@ -13,6 +13,10 @@ import {
   type CompletionSource,
 } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
+import {
+  createElement, Heading1, Heading2, Heading3, Image, List, ListChecks, ListOrdered,
+  MessageSquareText, Sigma, SquareCode, Table2, TextQuote, Workflow,
+} from "lucide";
 import { filterWikiLinkNotes } from "./wikiLinks";
 
 interface NoteInfo {
@@ -177,10 +181,11 @@ function tagCompletion(context: CompletionContext): CompletionResult | null {
   return null;
 }
 
-const insertGlyphs: Record<string, string> = {
-  "heading-1": "H1", "heading-2": "H2", "heading-3": "H3", "bullet-list": "• ≡",
-  "numbered-list": "1.", "task-list": "☑", blockquote: "❝", callout: "i",
-  table: "▦", image: "▧", "code-block": "</>", equation: "∑", diagram: "↳",
+const insertIcons: Record<string, typeof Heading1> = {
+  "heading-1": Heading1, "heading-2": Heading2, "heading-3": Heading3,
+  "bullet-list": List, "numbered-list": ListOrdered, "task-list": ListChecks,
+  blockquote: TextQuote, callout: MessageSquareText, table: Table2, image: Image,
+  "code-block": SquareCode, equation: Sigma, diagram: Workflow,
 };
 
 // Create the autocomplete extension
@@ -195,10 +200,12 @@ export function linkAutocomplete(extraSources: CompletionSource[] = []) {
       position: 10,
       render(option) {
         if (!option.type?.startsWith("insert-")) return null;
+        const icon = insertIcons[option.type.slice(7)];
+        if (!icon) return null;
         const glyph = document.createElement("span");
         glyph.className = "cm-insert-icon";
         glyph.setAttribute("aria-hidden", "true");
-        glyph.textContent = insertGlyphs[option.type.slice(7)] || "/";
+        glyph.append(createElement(icon, { width: 17, height: 17, "stroke-width": 1.7 }));
         return glyph;
       },
     }],
@@ -233,40 +240,48 @@ export const linkAutocompleteTheme = EditorView.theme({
     cursor: "pointer",
     transition: "background-color 0.1s ease",
   },
-  ".cm-tooltip-autocomplete:has(.cm-insert-icon)": {
-    minWidth: "min(19rem, calc(100vw - 2rem))",
-    maxWidth: "calc(100vw - 2rem)",
+  ".cm-tooltip.cm-tooltip-autocomplete:has(.cm-insert-icon)": {
+    boxSizing: "border-box",
+    width: "min(20rem, calc(100vw - 1.5rem))",
+    minWidth: "0",
     padding: "6px",
     borderRadius: "14px",
-    backgroundColor: "var(--bg-elevated)",
-    boxShadow: "var(--shadow-lg)",
     overflow: "hidden",
-  },
-  ".cm-tooltip-autocomplete:has(.cm-insert-icon) ul": {
-    maxHeight: "min(300px, 40vh)",
-    scrollbarWidth: "thin",
-    fontFamily: "var(--font-interface, system-ui)",
-  },
-  ".cm-tooltip-autocomplete:has(.cm-insert-icon) completion-section": {
-    font: "500 12px/1.5 var(--font-interface, system-ui)",
-    padding: "4px 9px 6px",
-    color: "var(--text-secondary)",
-    border: "none",
-  },
-  ".cm-tooltip-autocomplete li:has(.cm-insert-icon)": {
-    justifyContent: "flex-start",
-    padding: "5px 8px",
-    gap: "9px",
-    borderRadius: "9px",
-    lineHeight: "1.4",
+    // Override CodeMirror's list and section defaults only in the slash picker.
+    "& > ul": {
+      minWidth: "0",
+      maxHeight: "min(280px, 40vh)",
+      scrollbarWidth: "thin",
+      scrollbarGutter: "stable",
+      fontFamily: "var(--font-interface, system-ui)",
+      "& > completion-section": {
+        display: "block",
+        font: "500 12px/18px var(--font-interface, system-ui)",
+        padding: "3px 10px 7px",
+        color: "var(--text-secondary)",
+        opacity: "1",
+        border: "none",
+      },
+      "& > li": {
+        justifyContent: "flex-start",
+        gap: "10px",
+        // Keep labels clear of overlay scrollbars that reserve no layout space.
+        padding: "7px 16px 7px 10px",
+        borderRadius: "8px",
+        lineHeight: "22px",
+        fontSize: "13px",
+      },
+    },
   },
   ".cm-insert-icon": {
-    width: "26px", height: "26px", flexShrink: "0", display: "grid",
-    placeItems: "center", fontSize: "13px", fontWeight: "600",
-    borderRadius: "7px", color: "var(--text-secondary)", background: "var(--bg-tertiary)",
+    width: "20px", flexShrink: "0", display: "grid", placeItems: "center",
+    color: "var(--text-secondary)",
+  },
+  ".cm-tooltip-autocomplete .cm-insert-icon ~ .cm-completionLabel": {
+    flexShrink: "0",
   },
   ".cm-tooltip-autocomplete .cm-insert-icon ~ .cm-completionDetail": {
-    marginLeft: "auto", fontSize: "12px", fontStyle: "normal",
+    marginLeft: "auto", minWidth: "0", fontSize: "12px", fontStyle: "normal",
     color: "var(--text-secondary)", opacity: "1",
   },
   ".cm-tooltip-autocomplete li:has(.cm-insert-icon):hover": {
