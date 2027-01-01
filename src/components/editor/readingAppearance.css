@@ -1,0 +1,63 @@
+.reader-appearance {
+  position: absolute; top: 12px; right: 22px; z-index: 17; font: 14px/1.4 var(--font-interface,system-ui);
+  color: var(--text-primary); -webkit-app-region: no-drag;
+}
+.studio-leaf-outline-host:has(.reader-aa[aria-expanded=true]) > :is(.studio-outline, .studio-outline-preview) {
+  visibility: hidden; pointer-events: none;
+}
+.reader-appearance ~ .read-marker { right: 72px; max-width: min(225px, 50%); }
+.reader-appearance:focus-within ~ .read-marker { opacity: 0; pointer-events: none; }
+.reader-appearance button {
+  border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary); cursor: pointer;
+  min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 7px; font: inherit;
+}
+.reader-appearance .reader-aa { font: 550 16px/1.3 Georgia,serif; letter-spacing: -.02em; width: 39px; height: 34px; }
+.reader-appearance.scrolled:not(.near,:focus-within,:hover) .reader-aa[aria-expanded=false] { opacity: 0; pointer-events: none; }
+.reader-appearance button:hover, .reader-appearance button[aria-expanded=true], .reader-appearance.scrolled .reader-aa {
+  color: var(--text-primary); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--border-medium);
+}
+.reader-appearance :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.reader-appearance section {
+  position: absolute; top: 41px; right: 0; display: flex; flex-direction: column; gap: 17px; padding: 14px;
+  width: min(306px, calc(100cqw - 32px)); max-height: min(435px, 73vh, var(--reader-height,73vh)); overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 17px; border: 1px solid var(--border-medium); background: var(--bg-elevated); box-shadow: var(--shadow-lg);
+}
+.reader-appearance :is(header, [role=group] > div, label) { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.reader-appearance strong { margin-right: auto; font-weight: 600; }
+.reader-appearance [role=group] > div { background: var(--bg-secondary); padding: 3px; border-radius: 11px; }
+.reader-appearance [role=group] > div button { font-size: 13px; min-height: 34px; flex: 1; }
+.reader-appearance [role=group] > div button[aria-pressed=true] { color: var(--accent-primary); background: color-mix(in srgb,var(--accent-primary) 12%, transparent); }
+.reader-appearance label { color: var(--text-secondary); font-size: 13px; }
+.reader-appearance output { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.reader-appearance input[type=range] { flex: 1 1 100%; min-width: 0; height: 16px; accent-color: var(--accent-primary); cursor: pointer; }
+.reader-appearance i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--border-medium); background: var(--bg-primary); }
+.reader-appearance i[data-paper=Warm] { background: #f7f0e1; }
+.reader-appearance i[data-paper=Night] { background: #182024; }
+.studio-app .editor-preview-scroller[data-read-face=Serif] > .markdown-preview { font-family: Georgia, "Noto Serif", serif !important; }
+.studio-app .editor-preview-scroller[data-read-face=Sans] > .markdown-preview { font-family: Inter, Arial, sans-serif !important; }
+.studio-leaf-outline-host:has(.editor-preview-scroller[data-read-paper=Warm]) > .studio-outline,
+.reader-appearance:has(~ .editor-preview-scroller[data-read-paper=Warm]) .reader-aa,
+.editor-preview-scroller[data-read-paper=Warm] {
+  color-scheme: light; --bg-primary:#f7f0e1; --bg-secondary:#efe7d6; --bg-elevated:#fffaf0;
+  --text-primary:#30291d; --text-secondary:#514837; --text-muted:#685e4b; --accent-primary:#216553; --note-accent:#216553;
+  --border-medium:#bdb29d; --border-subtle:#d9ceba;
+}
+.studio-leaf-outline-host:has(.editor-preview-scroller[data-read-paper=Night]) > .studio-outline,
+.reader-appearance:has(~ .editor-preview-scroller[data-read-paper=Night]) .reader-aa,
+.editor-preview-scroller[data-read-paper=Night] {
+  color-scheme: dark; --bg-primary:#182024; --bg-secondary:#212c32; --bg-elevated:#253239;
+  --text-primary:#e7edf0; --text-secondary:#ccd7dc; --text-muted:#afc1cb; --accent-primary:#91d7c3; --note-accent:#91d7c3;
+  --border-medium:#465456; --border-subtle:#384749;
+}
+.studio-leaf-outline-host:has(.editor-preview-scroller:is([data-read-paper=Warm],[data-read-paper=Night])) > .studio-outline {
+  --outline-accent: var(--accent-primary);
+}
+.studio-app .leaf-editor-host .editor-container .editor-preview-scroller:is([data-read-paper=Warm],[data-read-paper=Night]) {
+  background-color: var(--bg-primary) !important; color: var(--text-primary);
+  --h1-color:var(--text-primary); --h2-color:var(--text-primary); --h3-color:var(--text-primary);
+  --h4-color:var(--text-primary); --h5-color:var(--text-primary); --h6-color:var(--text-primary);
+}
+.studio-app .editor-preview-scroller:is([data-read-paper=Warm],[data-read-paper=Night]) .markdown-preview {
+  background: transparent !important; color: var(--text-primary) !important;
+}
+@media (hover:none) { .reader-appearance.scrolled:not(.near,:focus-within,:hover) .reader-aa[aria-expanded=false] { opacity: 1; pointer-events: auto; } }

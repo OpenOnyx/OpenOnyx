@@ -95,6 +95,7 @@ import { attachmentCard, mediaActions, captionElement, requestMedia } from "./me
 import { assetKind, assetPath, presentation, reviseImage, type ImageAlignment } from "./mediaSource";
 import { ImageViewer, type ImageGallery } from "./ImageViewer";
 import { NoteLocation, noteLocation } from "./NoteLocation";
+import { ReadingAppearance } from "./ReadingAppearance";
 import { ReadingGuide } from "./ReadingGuide";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
@@ -8618,9 +8619,12 @@ export const Editor = React.memo(function Editor({
             )}
 
             {viewMode === "preview" && location && activePath && previewEl && (
-              <ReadingGuide key={activePath} scroller={previewEl} content={content}
-                positionKey={JSON.stringify([vaultGeneration,activePath])}
-                initial={getViewStateRef.current?.(activePath)?.scroll} onLinkClick={onLinkClick}/>
+              <>
+                <ReadingAppearance key={activePath + "-appearance"} scroller={previewEl} />
+                <ReadingGuide key={activePath} scroller={previewEl} content={content}
+                  positionKey={JSON.stringify([vaultGeneration,activePath])}
+                  initial={getViewStateRef.current?.(activePath)?.scroll} onLinkClick={onLinkClick} />
+              </>
             )}
             {(viewMode === "preview" || viewMode === "split") && (
               <div
