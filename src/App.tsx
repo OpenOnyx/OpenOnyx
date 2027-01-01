@@ -56,6 +56,7 @@ const CanvasView = React.lazy(() => import("./components/canvas/CanvasView").the
 const SearchModal = React.lazy(() => import("./components/modals/SearchModal").then((m) => ({ default: m.SearchModal })));
 const MovePicker = React.lazy(() => import("./components/modals/MovePicker").then(m => ({ default: m.MovePicker })));
 const BookmarkModal = React.lazy(() => import("./components/modals/BookmarkModal").then((m) => ({ default: m.BookmarkModal })));
+const DailyCalendar = React.lazy(() => import("./components/modals/DailyCalendar").then(m => ({ default: m.DailyCalendar })));
 const QuickCapture = React.lazy(() => import("./components/modals/QuickCapture").then(m => ({ default: m.QuickCapture })));
 const CommandPalette = React.lazy(() => import("./components/modals/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const VaultManager = React.lazy(() => import("./components/settings/VaultManager").then((m) => ({ default: m.VaultManager })));
@@ -473,6 +474,7 @@ export default function App() {
     setAskContext(null);
     setShowQuickCapture(false);
     setQuote(undefined);
+    setShowDailyCalendar(false);
     setStarredNotes([]);
     setBookmarkTarget(null);
     setBookmarkJump(null);
@@ -525,6 +527,7 @@ export default function App() {
   const [quickSwitcherRequest, setQuickSwitcherRequest] = useState(0);
   const [showQuickCapture, setShowQuickCapture] = useState(false);
   const [quote, setQuote] = useState<{ text: string; path?: string }>();
+  const [showDailyCalendar, setShowDailyCalendar] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>(() => {
     const saved = readStudioPreference<unknown>("tools-section", null);
@@ -2815,6 +2818,10 @@ export default function App() {
     skipTabSyncRef,
   });
 
+  const handleCreateDailyNote = useCallback(() => {
+    if (settings.coreDailyNotes !== false && vaultPath) setShowDailyCalendar(true);
+  }, [settings.coreDailyNotes, vaultPath]);
+
   // ── Backlinks ───────────────────────────────────────
   const ownsSelection = useCallback((owner: VaultSelection) =>
     activeSelection.current === owner && matchesSelection(api, owner.path, owner.nativeGeneration), []);
@@ -4196,6 +4203,7 @@ export default function App() {
     tabs,
     settings.coreBacklinks,
     settings.coreCommandPalette,
+    handleCreateDailyNote,
     settings.coreDailyNotes,
     settings.coreQuickSwitcher,
   ]);
@@ -4373,7 +4381,7 @@ export default function App() {
     handleShowNoteInSystemExplorer,
     handleRevealNoteInNavigation,
     handleCreateFolder,
-    handleCreateDailyNote,
+    openDailyDate,
     handleTemplateInsert,
     handleImagePaste,
     getNoteContent,
@@ -6296,6 +6304,14 @@ export default function App() {
         />
       )}
     </div>
+
+      {showDailyCalendar && vaultPath && settings.coreDailyNotes !== false && (
+        <React.Suspense fallback={null}>
+          <DailyCalendar key={selection.generation} settings={settings} notes={allNoteNames}
+            onClose={() => setShowDailyCalendar(false)}
+            onOpen={(day, create) => openDailyDate(day, create, () => ownsSelection(selection))} />
+        </React.Suspense>
+      )}
 
       {showQuickCapture && vaultPath && (
         <React.Suspense fallback={null}>

@@ -178,7 +178,7 @@ export function useAppCommands({
       },
       {
         id: "daily-note",
-        label: "Create Daily Note",
+        label: "Open Daily Notes calendar",
         action: handleCreateDailyNote,
         category: "Notes",
       },

@@ -1,4 +1,4 @@
-import { dailyNoteDetails } from "../utils/dailyNote";
+import { prepareDailyNote } from "../utils/dailyNote";
 import { cancelNoteJobs } from "../utils/background-queue";
 import { useCallback } from "react";
 import type { DraftStatus } from "../context/DraftStatus";
@@ -324,31 +324,22 @@ export function useFileOperations({
     });
   };
 
-  const handleCreateDailyNote = async () => {
-    if (settings.coreDailyNotes === false) {
-      showToast("Daily notes plugin is disabled.", "info");
-      return;
-    }
-
-    const { path: filePath, templatePath, initial } = dailyNoteDetails(settings);
-    let content = initial;
-    if (templatePath) {
-      try {
-        content = (await api.readFile(templatePath)) || content;
-      } catch {
-        showToast("Daily note template was not found. Created a blank daily note.", "info");
-      }
-    }
-
-    if (!(await api.fileExists(filePath))) {
-      await api.createFile(filePath, content);
-      if (collaborationEngine.activeSpaceId) {
-        await collaborationEngine.persistNoteEdit(filePath, content);
+  const openDailyDate = async (day: Date, create: boolean, current: () => boolean) => {
+    const daily = await prepareDailyNote(api, settings, day, create, current);
+    if (!current()) return;
+    if (daily.templateMissing) showToast("Daily note template unavailable. Used the date heading.", "info");
+    if (daily.created && collaborationEngine.activeSpaceId) {
+      // Native create is exclusive but an existing file can also return success.
+      const saved = await api.readFile(daily.path);
+      if (!current()) return;
+      if (saved === daily.created) {
+        await collaborationEngine.persistNoteEdit(daily.path, saved);
+        if (!current()) return;
         syncEngine.triggerPush();
       }
-      await refreshFileTree();
     }
-    await openFile(filePath);
+    if (create) await refreshFileTree();
+    if (current()) await openFile(daily.path);
   };
 
   const handleTemplateInsert = useCallback((templateContent: string) => {
@@ -411,7 +402,7 @@ export function useFileOperations({
     handleShowNoteInSystemExplorer,
     handleRevealNoteInNavigation,
     handleCreateFolder,
-    handleCreateDailyNote,
+    openDailyDate,
     handleTemplateInsert,
     handleImagePaste,
     getNoteContent,
