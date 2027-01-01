@@ -480,6 +480,7 @@ export default function App() {
     setBookmarkTarget(null);
     setBookmarkJump(null);
     setClosedPaths([]);
+    setShowTemplateModal(false);
     setRecentFiles([]);
     setSearchInitialQuery("");
     activeSelection.current = next;
@@ -4404,8 +4405,6 @@ export default function App() {
     setFocusedLeafId,
     activeGroupId,
     groups,
-    getCurrentContent: () => currentContentRef.current,
-    setCurrentContent,
     closeTab,
     refreshFileTree,
     setModal,
@@ -6447,9 +6446,17 @@ export default function App() {
         />
       )}
 
-      {showTemplateModal && (
+      {showTemplateModal && settings.coreTemplates !== false && vaultPath && (
         <React.Suspense fallback={null}>
           <TemplateModal
+            key={selection.generation + ":" + activeTabId}
+            vaultPath={vaultPath}
+            entries={fileTree}
+            path={isHostEditableMarkdownPath(activeTab?.path) ? activeTab.path : undefined}
+            readerSource={() => activeTab && activeTab.path === currentContentPathRef.current
+              ? currentContentRef.current : ""}
+            current={() => ownsSelection(selection) && activeTabIdRef.current === activeTabId}
+            refresh={refreshFileTree}
             onClose={() => setShowTemplateModal(false)}
             onInsert={handleTemplateInsert}
             currentNoteName={activeTab?.name}

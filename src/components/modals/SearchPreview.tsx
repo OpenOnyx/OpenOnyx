@@ -27,7 +27,7 @@ export function highlightText(value: string, query: string): React.ReactNode {
 
 // Tokens are mapped only to inert React elements. Neither raw HTML, link
 // destinations, image sources nor note embeds reach the document as markup.
-function renderTokens(tokens: Token[], query: string, depth = 0): React.ReactNode {
+export function renderTokens(tokens: Token[], query: string, depth = 0): React.ReactNode {
   if (depth > 16) return null;
   const children = (items: Token[]) => renderTokens(items, query, depth + 1);
   return (tokens as MarkedToken[]).map((token, i) => {

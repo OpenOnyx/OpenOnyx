@@ -1,0 +1,109 @@
+dialog.oo-templates {
+  --ink: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 12px;
+  box-sizing: border-box;
+  margin: 0;
+  border: none;
+  background: var(--background-modifier-cover, rgb(0 0 0 / 42%));
+  color: var(--text-primary);
+  font: 400 14px/1.5 var(--font-interface, system-ui);
+  -webkit-app-region: no-drag;
+}
+dialog.oo-templates::backdrop { background: transparent; }
+.oo-templates > section {
+  display: flex;
+  flex-direction: column;
+  width: min(766px, 100%);
+  height: min(514px, 100%);
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--border-medium);
+  border-radius: 18px;
+  box-shadow: var(--studio-lift, var(--shadow-lg));
+  background: var(--studio-panel-surface, var(--bg-elevated));
+  padding: 14px 18px;
+  gap: 12px;
+  overflow: auto;
+}
+.oo-templates :is(header, footer, .tg-filters, .tg-filters label, button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oo-templates header h2 { margin: 0 auto 0 0; font: 600 17px/1.3 var(--font-interface, system-ui); }
+.oo-templates svg { flex: none; }
+.oo-templates :is(button, input, select) {
+  min-width: 0;
+  border: 0;
+  padding: 7px 10px;
+  min-height: 34px;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.oo-templates button { font-weight: 500; font-size: 13px; cursor: pointer; color: var(--text-secondary); }
+.oo-templates button:disabled { opacity: .55; cursor: default; }
+.oo-templates button:enabled:hover { background: var(--bg-hover); color: var(--text-primary); }
+.oo-templates button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--text-primary);
+}
+.oo-templates button[aria-pressed="true"] svg, .oo-templates .ns-link { color: var(--ink); }
+.oo-templates :is(button, input, select, article):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.oo-templates :is(input, select) { background: var(--bg-hover); color: var(--text-primary); caret-color: var(--ink); }
+.oo-templates select { cursor: pointer; text-overflow: ellipsis; }
+.oo-templates option { background: var(--studio-panel-surface, var(--bg-elevated)); }
+.oo-templates .tg-filters label { flex: 1; min-width: 0; position: relative; }
+.oo-templates .tg-filters input { width: 100%; padding-left: 34px; }
+.oo-templates .tg-filters svg:first-child { color: var(--text-secondary); }
+.oo-templates .tg-filters label svg { position: absolute; left: 10px; pointer-events: none; }
+.oo-templates .tg-filters select { max-width: 38%; }
+.oo-templates .tg-body {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 36% minmax(0, 1fr);
+  flex: 1;
+  min-height: 130px;
+  border-block: 1px solid var(--border-subtle);
+}
+.oo-templates .tg-body > * { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 12px 12px 0; }
+.oo-templates .tg-list button { width: 100%; text-align: left; gap: 10px; }
+.oo-templates .tg-list span { flex: 1; color: var(--text-primary); }
+.oo-templates :is(.tg-list span, .tg-list small, footer small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oo-templates small, .oo-templates form label { display: block; color: var(--text-secondary); font-size: 12px; }
+.oo-templates form :is(input, select) { width: 100%; margin: 4px 0 12px; font-size: 14px; }
+.oo-templates .tg-body > article { border-left: 1px solid var(--border-subtle); padding: 18px 20px; line-height: 1.65; }
+.oo-templates :is(article, form, .tg-list p) { overflow-wrap: anywhere; }
+.oo-templates article :is(h2, h3, h4) { font-weight: 600; line-height: 1.28; margin: 1em 0 .45em; }
+.oo-templates article h2 { font-size: 23px; }
+.oo-templates article h3 { font-size: 18px; }
+.oo-templates article :first-child { margin-top: 0; }
+.oo-templates article p { margin-bottom: .8em; }
+.oo-templates article :is(ol, ul) { padding-left: 1.4em; list-style: revert; }
+.oo-templates article blockquote { border-left: 2px solid var(--ink); padding-left: 12px; }
+.oo-templates article :is(code, pre) { font: 13px/1.5 var(--font-monospace, monospace); background: var(--bg-hover); }
+.oo-templates article pre { padding: 10px; overflow: auto; border-radius: 8px; }
+.oo-templates article :is(td, th) { border: 1px solid var(--border-medium); padding: 4px 8px; }
+.oo-templates footer small { flex: 1; }
+.oo-templates footer [role="alert"] { white-space: normal; overflow-wrap: anywhere; color: var(--text-error, var(--text-primary)); }
+.oo-templates footer .tg-primary { color: var(--bg-primary); background: var(--text-primary); }
+.oo-templates footer .tg-primary:enabled:hover { background: var(--text-primary); color: var(--bg-primary); opacity: .88; }
+@media (max-width: 560px) {
+  .oo-templates > section { padding: 10px; gap: 8px; }
+  .oo-templates header { flex-wrap: wrap; gap: 2px; }
+  .oo-templates .tg-body { grid-template: 44% minmax(0, 1fr) / minmax(0, 1fr); }
+  .oo-templates .tg-body > * { padding: 8px 0; }
+  .oo-templates .tg-body > article { border-left: 0; border-top: 1px solid var(--border-subtle); padding: 12px 4px; }
+}
+@media (forced-colors: active) {
+  .oo-templates button[aria-pressed="true"] { border: 1px solid Highlight; }
+}

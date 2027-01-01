@@ -5,6 +5,7 @@ import type { DraftStatus } from "../context/DraftStatus";
 import { Tab, PaneNode, FileEntry } from "../types";
 import { getAPI } from "../utils/api";
 import { persistPastedImage } from "../utils/pastedImage";
+import { insertTemplate } from "../utils/templateGallery";
 import { localDB } from "../lib/localdb";
 import { collaborationEngine } from "../lib/collaborationEngine";
 import { syncEngine } from "../lib/syncEngine";
@@ -38,9 +39,6 @@ interface FileOperationsOptions {
   setFocusedLeafId: (id: string) => void;
   activeGroupId: string | null;
   groups: any[];
-  currentContent?: string;
-  getCurrentContent?: () => string;
-  setCurrentContent: (content: string) => void;
   closeTab: (id: string) => Promise<void>;
   refreshFileTree: () => Promise<void>;
   setModal: (modal: any) => void;
@@ -74,9 +72,6 @@ export function useFileOperations({
   setFocusedLeafId,
   activeGroupId,
   groups,
-  currentContent = "",
-  getCurrentContent,
-  setCurrentContent,
   closeTab,
   refreshFileTree,
   setModal,
@@ -343,17 +338,8 @@ export function useFileOperations({
   };
 
   const handleTemplateInsert = useCallback((templateContent: string) => {
-    if (activeTabId) {
-      const latest = getCurrentContent ? getCurrentContent() : currentContent;
-      const newContent = latest + "\n" + templateContent;
-      setCurrentContent(newContent);
-      setTabs((prev) =>
-        prev.map((t) =>
-          t.id === activeTabId ? { ...t, isModified: true } : t,
-        ),
-      );
-    }
-  }, [activeTabId, currentContent, getCurrentContent, setCurrentContent, setTabs]);
+    insertTemplate(drafts, tabs.find(tab => tab.id === activeTabId)?.path, templateContent);
+  }, [activeTabId, drafts, tabs]);
 
   const handleImagePaste = useCallback(async (file: File): Promise<string | null> => {
     try {
