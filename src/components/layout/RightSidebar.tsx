@@ -151,7 +151,7 @@ function RightSidebarComponent({
               <p className="note-tools-empty">Open a Markdown note to see this section.</p>
             ) : (
               <React.Fragment key={activeFilePath}>
-                {activeTab === "outline" && <OutlinePane content={deferredContent} visible
+                {activeTab === "outline" && <OutlinePane documentPath={activeFilePath} content={liveContent} visible
                   onHeadingClick={line => document.dispatchEvent(new CustomEvent("editor:goto-line", { detail: line }))} />}
                 {activeTab === "properties" && <NoteProperties content={deferredContent} />}
                 {activeTab === "outgoing" && <OutgoingLinksPanel content={deferredContent}

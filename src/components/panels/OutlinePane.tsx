@@ -6,8 +6,10 @@
  */
 
 import React, { useMemo, useState, useEffect, useRef } from "react";
-import { Search, ChevronDown, ChevronRight, ChevronsUpDown, ListCollapse } from "lucide-react";
+import { Search, ChevronDown, ChevronRight, ChevronsUpDown, ListCollapse, GripVertical } from "lucide-react";
 import { extractMarkdownHeadings, headingAtLine, headingIndexAtLine, type MarkdownHeading } from "../../utils/markdownHeadings";
+import { DraftContext } from "../../context/DraftStatus";
+import { moveOutlineSection } from "../../utils/outlineMove";
 import { useLiveNoteContent } from "../../hooks/useLiveNoteContent";
 
 interface HeadingNode {
@@ -71,7 +73,8 @@ export function OutlinePane({
 
   const liveContent = useLiveNoteContent(documentPath, content);
   const deferredContent = React.useDeferredValue(visible && (!compact || hasRoom) ? liveContent : "");
-  const headings = useMemo(() => extractMarkdownHeadings(deferredContent), [deferredContent]);
+  const headings = useMemo(() => extractMarkdownHeadings(compact ? deferredContent :
+    deferredContent.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")), [deferredContent, compact]);
   const headingsRef = useRef(headings);
   headingsRef.current = headings;
   // A long note only needs its lines split once, on the first preview.
@@ -292,6 +295,24 @@ export function OutlinePane({
     setCollapsedIds(new Set());
   };
 
+  const drafts = React.useContext(DraftContext);
+  const treeRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ path: string; source: string; node: HeadingNode } | null>(null);
+  const pendingFocus = useRef<number | null>(null);
+  const [drop, setDrop] = useState<{ line: number; after: boolean } | null>(null);
+  const [notice, setNotice] = useState("");
+  const hintId = React.useId();
+  const endDrag = () => { drag.current = null; setDrop(null); };
+
+  React.useLayoutEffect(() => {
+    if (compact || pendingFocus.current === null) return;
+    const line = pendingFocus.current;
+    pendingFocus.current = null;
+    if (treeRef.current?.contains(document.activeElement) || document.activeElement === document.body) {
+      treeRef.current?.querySelector<HTMLButtonElement>('[data-outline-line="' + line + '"]')?.focus();
+    }
+  }, [compact, deferredContent]);
+
   if (!visible) return null;
   if (compact) {
     const probe = <span ref={probeRef} aria-hidden="true" className="studio-outline-probe" />;
@@ -335,6 +356,36 @@ export function OutlinePane({
   }
 
 
+  const enabled = !!documentPath && !searchQuery && liveContent === deferredContent && headings.length > 1;
+  const move = (node: HeadingNode, target: number, after: boolean) => {
+    if (!enabled || !documentPath) return;
+    const line = moveOutlineSection(drafts, documentPath, deferredContent, node.line, target, after);
+    if (line === null) {
+      setNotice("Move unavailable. Use one editable pane and wait for the outline to update.");
+      return;
+    }
+    pendingFocus.current = line;
+    setActiveLine(line);
+    setCollapsedIds(new Set());
+    setNotice("");
+  };
+
+  function moveByKey(event: React.KeyboardEvent, node: HeadingNode) {
+    if (!enabled || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const down = event.key === "ArrowDown";
+    const index = headings.findIndex(h => h.line === node.line);
+    for (let i = index + (down ? 1 : -1); headings[i]; i += down ? 1 : -1) {
+      if (headings[i].level === node.level) {
+        move(node, headings[i].line, down);
+        return;
+      }
+    }
+    setNotice("No more headings of this level in that direction.");
+  }
+
   // Recursive Tree Node Renderer
   const renderTreeNode = (node: HeadingNode, activeId: string | null) => {
     const hasChildren = node.children.length > 0;
@@ -342,16 +393,53 @@ export function OutlinePane({
     const isActive = activeId === node.id;
 
     return (
-      <div key={node.id}>
-        <div className="note-outline-row" data-current={isActive || undefined}>
+      <div key={node.id} className="note-outline-section"
+        data-place={drop?.line === node.line ? (drop.after ? "after" : "before") : undefined}>
+        <div className="note-outline-row" data-current={isActive || undefined}
+          onDragOver={event => {
+            const start = drag.current;
+            if (!start || !enabled || start.path !== documentPath || start.source !== deferredContent ||
+                start.node.level !== node.level || start.node.line === node.line) {
+              if (start) setDrop(null);
+              return;
+            }
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const after = event.clientY >= bounds.top + bounds.height / 2;
+            if (drop?.line !== node.line || after !== drop.after) setDrop({ line: node.line, after });
+          }}
+          onDrop={event => {
+            const start = drag.current;
+            if (!start) return;
+            event.preventDefault();
+            event.stopPropagation();
+            endDrag();
+            if (drop?.line === node.line && start.source === deferredContent && start.path === documentPath) {
+              move(start.node, node.line, drop.after);
+            }
+          }}>
           {hasChildren ? <button type="button"
             aria-label={(isCollapsed ? "Expand " : "Collapse ") + node.text}
             aria-expanded={!isCollapsed} onClick={() => toggleCollapse(node.id)}>
             {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button> : <span aria-hidden="true" />}
-          <button type="button" title={node.text} aria-current={isActive ? "location" : undefined}
+          <button type="button" title={node.text} data-outline-line={node.line}
+            draggable={enabled} aria-describedby={enabled ? hintId : undefined}
+            aria-keyshortcuts={enabled ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+            onKeyDown={event => moveByKey(event, node)}
+            onDragStart={event => {
+              if (!documentPath || !enabled) { event.preventDefault(); return; }
+              drag.current = { path: documentPath, source: deferredContent, node };
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("application/x-openonyx-section", String(node.line));
+              setNotice("");
+            }}
+            onDragEnd={endDrag}
+            aria-current={isActive ? "location" : undefined}
             ref={isActive ? element => { activeElementRef.current = element; } : undefined}
             onClick={() => { setActiveLine(node.line); onHeadingClick(node.line); }}>
+            {enabled && <GripVertical size={14} className="note-outline-grip" aria-hidden="true" />}
             {node.text}
           </button>
         </div>
@@ -382,7 +470,14 @@ export function OutlinePane({
           <ChevronsUpDown size={16}/>
         </button>
       </div>
-      <div className="note-outline-tree">
+      {enabled && <span id={hintId} className="note-outline-hint">
+        Drag sections of the same level or use Alt + ↑ / ↓
+      </span>}
+      <div role="status" className="note-outline-status">{notice}</div>
+      <div className="note-outline-tree" ref={treeRef}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDrop(null);
+        }}>
         {!filteredTree.length ? <p className="note-tools-empty">
           {searchQuery ? "No headings match this filter." : "Add headings to this note to build an outline."}
         </p> : filteredTree.map(node => renderTreeNode(node, activeNodeId))}

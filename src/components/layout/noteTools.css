@@ -169,3 +169,14 @@
 .note-outline-row button:first-child { justify-content: center; padding: 0; }
 .note-outline-row button:last-child { padding-left: 1px; min-width: 0; }
 .note-outline-children { margin-left: 12px; padding-left: 6px; border-left: 1px solid var(--studio-edge); }
+
+.note-outline-hint, .note-outline-status:not(:empty) {
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0 7px 8px;
+}
+.note-outline-grip { float: right; margin-top: 2px; opacity: .4; }
+.note-outline-row button[draggable=true] { cursor: grab; }
+.note-outline-row button:is(:hover, :focus-visible) .note-outline-grip { opacity: 1; }
+.note-outline-section[data-place=before] { box-shadow: inset 0 2px var(--studio-accent); }
+.note-outline-section[data-place=after] { box-shadow: inset 0 -2px var(--studio-accent); }
