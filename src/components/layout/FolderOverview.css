@@ -41,7 +41,7 @@
   gap: 14px; min-width: 0; font-size: clamp(31px, 4.7cqw, 46px); font-weight: 650;
   line-height: 1.16; letter-spacing: -.046em; overflow-wrap: anywhere;
 }
-.oo-folder-view h1 svg, .oo-folder-view .folder-dirs svg { color: var(--folder-accent); }
+.oo-folder-view h1 svg, .oo-folder-view .folder-link svg { color: var(--folder-accent); }
 .oo-folder-view .folder-actions { flex-wrap: wrap; gap: 4px; }
 .oo-folder-view button.folder-new { color: var(--folder-accent); background: var(--folder-soft); padding: 9px 14px; font-weight: 550; }
 .oo-folder-view button.folder-new:hover { background: color-mix(in srgb, var(--folder-accent) 17%, transparent); }
@@ -65,16 +65,16 @@
 .oo-folder-view .folder-dirs, .oo-folder-view .folder-pages {
   display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(254px,100%),1fr));
 }
-.oo-folder-view .folder-dirs button, .oo-folder-view .folder-page {
+.oo-folder-view .folder-dirs .folder-link, .oo-folder-view .folder-page {
   background: color-mix(in srgb, var(--bg-secondary) 65%, transparent); border: 1px solid var(--folder-line);
   color: var(--text-primary); border-radius: 14px;
 }
-.oo-folder-view .folder-dirs button { padding: 15px 17px; gap: 11px; font-weight: 550; }
+.oo-folder-view .folder-dirs .folder-link { padding: 15px 17px; gap: 11px; font-weight: 550; }
 .oo-folder-view .folder-dirs small { margin-left: auto; }
 .oo-folder-view .folder-page {
   min-width: 0; min-height: 162px; padding: 18px 19px; flex-direction: column; align-items: stretch; justify-content: flex-start;
 }
-.oo-folder-view .folder-page:hover, .oo-folder-view .folder-dirs button:hover {
+.oo-folder-view .folder-page:hover, .oo-folder-view .folder-dirs .folder-link:hover {
   border-color: color-mix(in srgb, var(--folder-accent) 40%, var(--folder-line));
 }
 .oo-folder-view .folder-page strong { font-size: 17px; font-weight: 600; letter-spacing: -.022em; }

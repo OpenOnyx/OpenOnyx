@@ -5,6 +5,7 @@ import { getAPI } from "../../utils/api";
 import { folderTabName } from "../../utils/folderTabs";
 import { readStudioPreference, writeStudioPreference } from "../../utils/studioTools";
 import "./FolderOverview.css";
+import { FolderPins, useFolderPins } from "./FolderPins";
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -86,6 +87,7 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
     const value = readStudioPreference<unknown>(key + ".sort", null);
     return value === "name" || value === "oldest" ? value : "recent";
   });
+  const { pins, save, control } = useFolderPins(key);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(60);
   const data = useMemo(() => folderEntries(entries, path, query, sort), [entries, path, query, sort]);
@@ -93,10 +95,13 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
   const title = folderTabName(path);
   const follow = (e: React.MouseEvent, target: string) => navigate(target, e.metaKey || e.ctrlKey);
   const directory = (folder: FileEntry) => (
-    <button type="button" key={folder.path} title={folder.name} aria-label={folder.name}
-      onClick={e => follow(e, folder.path)} onAuxClick={e => { if (e.button === 1) navigate(folder.path, true); }}>
-      <Folder size={19}/><span>{folder.name}</span><small>{folder.children?.length ?? 0}</small>
-    </button>
+    <div className="folder-item" key={folder.path}>
+      <button type="button" className="folder-link" title={folder.name} aria-label={folder.name}
+        onClick={e => follow(e, folder.path)} onAuxClick={e => { if (e.button === 1) navigate(folder.path, true); }}>
+        <Folder size={19}/><span>{folder.name}</span><small>{folder.children?.length ?? 0}</small>
+      </button>
+      {control(folder)}
+    </div>
   );
   return <section className="oo-folder-view" aria-label="Folder overview">
     <div className="folder-sheet">
@@ -134,6 +139,8 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
               onClick={() => { setList(!!i); writeStudioPreference(key + ".list", !!i); }}><Icon size={16}/></button>)}
           </div>
         </div>
+        {pins.length > 0 && !query.trim() && <FolderPins pins={pins} items={[...data.folders, ...data.notes]} save={save}
+          open={(entry, e) => entry.isDirectory ? follow(e, entry.path) : open(entry.path)} />}
         {!!data.folders.length && <section className="folder-section">
           <h2>Folders <small>{data.folders.length}</small></h2>
           <div className="folder-dirs">{data.folders.map(directory)}</div>
@@ -142,7 +149,10 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
           <h2>Notes <small>{data.notes.length}</small></h2>
           {!data.notes.length && <p role="status">{query.trim() ? "No matching notes here." : "No notes directly in this folder."}</p>}
           <div className={list ? "folder-pages as-list" : "folder-pages"}>{data.notes.slice(0, limit).map(n =>
-            <NotePreview key={n.path} entry={n} open={() => open(n.path)} />)}</div>
+            <div key={n.path} className="folder-item">
+              <NotePreview entry={n} open={() => open(n.path)} />
+              {control(n)}
+            </div>)}</div>
           {data.notes.length > limit && <button type="button" onClick={() => setLimit(limit + 60)}>Show more notes</button>}
         </section>
       </>}
