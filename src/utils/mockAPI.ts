@@ -599,7 +599,7 @@ export function createMockAPI(): DesktopAPI {
       return "";
     },
 
-    exportMarkdownPdf: async (params: { html: string; defaultPath?: string }) => {
+    exportMarkdownPdf: async (params: { html: string; defaultPath?: string; paperSize?: "Letter" | "A4" }) => {
       const preview = window.open("", "_blank");
       if (preview) {
         preview.document.open();

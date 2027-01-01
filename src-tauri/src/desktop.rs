@@ -40,6 +40,7 @@ pub struct SaveDialogResult {
 #[serde(rename_all = "camelCase")]
 pub struct ExportPdfParams {
     pub html: String,
+    pub paper_size: Option<String>,
     pub default_path: Option<String>,
 }
 
@@ -296,7 +297,7 @@ pub async fn export_markdown_pdf(
     let export_result: Result<(), String> = {
         #[cfg(target_os = "linux")]
         {
-            print_html_to_pdf_linux(&app, html_uri, pdf_uri).await
+            print_html_to_pdf_linux(&app, html_uri, pdf_uri, params.paper_size.as_deref() == Some("A4")).await
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -319,6 +320,7 @@ async fn print_html_to_pdf_linux(
     app: &AppHandle,
     html_uri: String,
     pdf_uri: String,
+    a4: bool,
 ) -> Result<(), String> {
     use gtk::prelude::*;
     use std::cell::RefCell;
@@ -330,7 +332,8 @@ async fn print_html_to_pdf_linux(
     app.run_on_main_thread(move || {
         let tx_slot = Rc::new(RefCell::new(Some(tx)));
         let offscreen = gtk::OffscreenWindow::new();
-        offscreen.set_default_size(816, 1056);
+        let (width, height) = if a4 { (794, 1123) } else { (816, 1056) };
+        offscreen.set_default_size(width, height);
         let webview = WebView::new();
         if let Some(settings) = WebViewExt::settings(&webview) {
             settings.set_allow_file_access_from_file_urls(true);
@@ -388,7 +391,8 @@ async fn print_html_to_pdf_linux(
                 op.set_print_settings(&settings);
 
                 let page_setup = gtk::PageSetup::new();
-                page_setup.set_paper_size(&gtk::PaperSize::new(Some("na_letter")));
+                let paper = if a4 { "iso_a4" } else { "na_letter" };
+                page_setup.set_paper_size(&gtk::PaperSize::new(Some(paper)));
                 op.set_page_setup(&page_setup);
 
                 let tx_done = tx_js.clone();

@@ -62,6 +62,7 @@ const QuickCapture = React.lazy(() => import("./components/modals/QuickCapture")
 const CommandPalette = React.lazy(() => import("./components/modals/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const VaultManager = React.lazy(() => import("./components/settings/VaultManager").then((m) => ({ default: m.VaultManager })));
 const SettingsPage = React.lazy(() => import("./components/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const ExportPreview = React.lazy(() => import("./components/modals/ExportPreview").then(m => ({ default:m.ExportPreview })));
 const TemplateModal = React.lazy(() => import("./components/modals/TemplateModal").then((m) => ({ default: m.TemplateModal })));
 const SpacesPage = React.lazy(() => import("./components/spaces/SpacesPage").then((m) => ({ default: m.SpacesPage })));
 const DatabaseView = React.lazy(() => import("./components/settings/DatabaseView").then((m) => ({ default: m.DatabaseView })));
@@ -481,6 +482,7 @@ export default function App() {
     setBookmarkJump(null);
     setClosedPaths([]);
     setShowTemplateModal(false);
+    setExportRequest(undefined);
     setRecentFiles([]);
     setSearchInitialQuery("");
     activeSelection.current = next;
@@ -664,6 +666,7 @@ export default function App() {
     return () => window.removeEventListener("open-settings", handleOpenSettings);
   }, []);
 
+  const [exportRequest, setExportRequest] = useState<import("./components/modals/ExportPreview").ExportRequest>();
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [showUnlinkedMentions, setShowUnlinkedMentions] = useState(false);
   const [showThoughtModel, setShowThoughtModel] = useState(false);
@@ -4662,29 +4665,13 @@ export default function App() {
   const handleActiveTabExportPdf = useCallback(async () => {
     if (!activeTab || !isHostEditableMarkdownPath(activeTab.path)) return;
     try {
-      const { buildMarkdownPdfHtml, getPdfDefaultPath } = await import("./utils/pdfExport");
-      const resolvedVaultPath = await api.getVaultPath();
-      const vaultFiles = resolvedVaultPath ? await api.getFileTree().catch(() => undefined) : undefined;
       const markdown = currentContentPathRef.current === activeTab.path
-        ? currentContentRef.current
-        : await api.readFile(activeTab.path);
-      const html = buildMarkdownPdfHtml({
-        markdown,
-        title: activeTab.name || activeTab.path.replace(/\.md$/i, ""),
-        notePath: activeTab.path,
-        vaultPath: resolvedVaultPath || undefined,
-        vaultFiles,
-      });
-      const result = await api.exportMarkdownPdf({
-        html,
-        defaultPath: getPdfDefaultPath(resolvedVaultPath, activeTab.path),
-      });
-      if (!result.canceled && result.filePath) showToast("PDF exported", "success");
-    } catch (error) {
-      console.error("Failed to export PDF:", error);
-      showToast("Failed to export PDF.", "error");
-    }
-  }, [activeTab, showToast]);
+        ? currentContentRef.current : await api.readFile(activeTab.path);
+      if (ownsSelection(selection) && activeTabIdRef.current === activeTab.id) {
+        setExportRequest({ notePath: activeTab.path, title: activeTab.name, markdown });
+      }
+    } catch { showToast("Could not open this note for export.", "error"); }
+  }, [activeTab, showToast, selection, ownsSelection]);
 
   const runGlobalFileMenuAction = useCallback((action?: () => void) => {
     setGlobalFileMenuPosition(null);
@@ -5427,6 +5414,7 @@ export default function App() {
         vaultName={vaultPath?.split(/[/\\]/).filter(Boolean).pop()}
         vaultGeneration={selection.generation}
         vaultRoot={vaultPath ?? ""}
+        onPrint={setExportRequest}
         onPdfQuote={text => {
           const open = tabsRef.current.filter(tab => isHostEditableMarkdownPath(tab.path));
           setQuote({ text, path: open.length === 1 ? open[0].path : undefined });
@@ -6309,6 +6297,10 @@ export default function App() {
       )}
     </div>
 
+      {exportRequest && vaultPath && <React.Suspense fallback={null}>
+        <ExportPreview {...exportRequest} vaultPath={vaultPath} vaultFiles={fileTree}
+          close={() => setExportRequest(undefined)} saved={() => showToast("PDF exported", "success")} />
+      </React.Suspense>}
       {showDailyCalendar && vaultPath && settings.coreDailyNotes !== false && (
         <React.Suspense fallback={null}>
           <DailyCalendar key={selection.generation} settings={settings} notes={allNoteNames}

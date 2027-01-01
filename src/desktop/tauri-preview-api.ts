@@ -166,7 +166,7 @@ export function createTauriPreviewApi(project = (import.meta.env.VITE_MARKDOWN_P
     openExternal: (url: string) => invoke<void>('open_external', { url }),
     getSystemPath: (name: string) => invoke<string>('system_path', { name }),
     dataFetch: (url: string) => invoke<string>('data_fetch', { url }),
-    exportMarkdownPdf: (params: { html: string; defaultPath?: string }) =>
+    exportMarkdownPdf: (params: { html: string; defaultPath?: string; paperSize?: "Letter" | "A4" }) =>
       invoke<{ canceled: boolean; filePath: string | null }>('export_markdown_pdf', { params }),
     async networkRequest(params: any) {
       const res = await invoke<{

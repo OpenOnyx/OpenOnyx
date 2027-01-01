@@ -107,7 +107,7 @@ export interface DesktopAPI {
 
   writeClipboardText: (text: string) => Promise<void>;
   readClipboardText: () => Promise<string>;
-  exportMarkdownPdf: (params: { html: string; defaultPath?: string }) => Promise<{ canceled: boolean; filePath: string | null }>;
+  exportMarkdownPdf: (params: { html: string; defaultPath?: string; paperSize?: "Letter" | "A4" }) => Promise<{ canceled: boolean; filePath: string | null }>;
   networkRequest: (params: any) => Promise<any>;
   ollamaRequest: (params: { url: string; method?: string; body?: string }) => Promise<{ status: number; text: string }>;
 

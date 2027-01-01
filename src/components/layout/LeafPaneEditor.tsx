@@ -36,6 +36,7 @@ interface LeafPaneEditorProps {
   newTab?: React.ReactNode;
   vaultName?: string;
   vaultRoot?: string;
+  onPrint?: (request: import("../modals/ExportPreview").ExportRequest) => void;
   onPdfQuote?: (text: string) => void;
   locationPath?: string;
   vaultGeneration?: number;
@@ -98,6 +99,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   vaultGeneration,
   vaultName,
   vaultRoot,
+  onPrint,
   locationPath,
   leaf,
   activeTab,
@@ -1409,34 +1411,6 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
     onShowToast?.("File property added", "success");
   }, [activeTab.path, content, handleContentChange, onShowToast, promptForText]);
 
-  const handleExportPdf = useCallback(async () => {
-    if (!activeTab.path || activeTab.path === "__new_tab__") return;
-
-    try {
-      const { buildMarkdownPdfHtml, getPdfDefaultPath } = await import("../../utils/pdfExport");
-      const vaultPath = await api.getVaultPath();
-      const vaultFiles = vaultPath ? await api.getFileTree().catch(() => undefined) : undefined;
-      const markdown = latestContentRef.current || content;
-      const html = buildMarkdownPdfHtml({
-        markdown,
-        title: activeTab.name || activeTab.path.replace(/\.md$/i, ""),
-        notePath: activeTab.path,
-        vaultPath: vaultPath || undefined,
-        vaultFiles,
-      });
-      const result = await api.exportMarkdownPdf({
-        html,
-        defaultPath: getPdfDefaultPath(vaultPath, activeTab.path),
-      });
-      if (!result.canceled && result.filePath) {
-        onShowToast?.("PDF exported", "success");
-      }
-    } catch (error) {
-      console.error("Failed to export PDF:", error);
-      onShowToast?.("Failed to export PDF.", "error");
-    }
-  }, [activeTab.name, activeTab.path, content, onShowToast]);
-
   // ── Render ──────────────────────────────────────────────────────────────────
 
   const currentUser = authManager.getUser();
@@ -1550,7 +1524,8 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         onMoveFile={() => onMoveFileMenu?.(activeTab.path)}
         onBookmark={() => onBookmarkFile?.(activeTab.path)}
         onAddProperty={handleAddFileProperty}
-        onExportPdf={() => void handleExportPdf()}
+        onExportPdf={onPrint && contentPath === activeTab.path && !isLoading && /\.md$/i.test(activeTab.path)
+          ? () => onPrint({ notePath: activeTab.path, title: activeTab.name, markdown: latestContentRef.current }) : undefined}
         onFind={() => document.dispatchEvent(new CustomEvent("editor:open-search"))}
         onReplace={() => document.dispatchEvent(new CustomEvent("editor:open-search", { detail: { replace: true } }))}
         onCopyRelativePath={() => onCopyRelativePath?.(activeTab.path)}
