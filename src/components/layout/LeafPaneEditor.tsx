@@ -33,6 +33,8 @@ const api = getAPI();
 interface LeafPaneEditorProps {
   newTab?: React.ReactNode;
   vaultName?: string;
+  vaultRoot?: string;
+  onPdfQuote?: (text: string) => void;
   locationPath?: string;
   vaultGeneration?: number;
   leaf: PaneLeaf;
@@ -83,7 +85,7 @@ interface LeafPaneEditorProps {
 
 export const LeafPaneEditor = React.memo(function LeafPaneEditor(props: LeafPaneEditorProps) {
   if (props.activeTab.path.toLowerCase().endsWith('.pdf')) {
-    return <PdfDocumentView key={props.activeTab.path} path={props.activeTab.path} title={props.activeTab.name}
+    return <PdfDocumentView vault={props.vaultRoot ?? ""} onQuote={props.onPdfQuote} key={props.activeTab.path} path={props.activeTab.path} title={props.activeTab.name}
       onFocus={() => props.onFocusLeaf?.(props.leaf.id)} />;
   }
   return <MemoMarkdownLeafPaneEditor {...props} />;

@@ -8,6 +8,8 @@ import "./QuickCapture.css";
 
 interface Props extends CaptureContext {
   tree: FileEntry[];
+  initialText?: string;
+  destination?: string;
   onClose(): void;
   onSaved(result: CaptureResult): void;
 }
@@ -32,8 +34,8 @@ export function QuickCapture(props: Props) {
     return { path: pane?.path ?? "", view, state: view?.state, element: document.activeElement };
   });
   const [draft, setDraft] = useState<CaptureDraft>(() => ({
-    mode: "new", text: "", title: "", tags: "", folder: "",
-    path: files.notes.includes(opener.path) ? opener.path : "",
+    mode: props.destination && files.notes.includes(props.destination) ? "append" : "new", text: props.initialText ?? "", title: "", tags: "", folder: "",
+    path: props.destination && files.notes.includes(props.destination) ? props.destination : files.notes.includes(opener.path) ? opener.path : "",
   }));
   const update = (patch: Partial<CaptureDraft>) => {
     setError("");

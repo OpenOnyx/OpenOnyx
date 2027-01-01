@@ -472,6 +472,7 @@ export default function App() {
     const next = { path, generation: activeSelection.current.generation + 1, nativeGeneration: nativeGeneration(api) };
     setAskContext(null);
     setShowQuickCapture(false);
+    setQuote(undefined);
     setStarredNotes([]);
     setBookmarkTarget(null);
     setBookmarkJump(null);
@@ -523,6 +524,7 @@ export default function App() {
   const [searchInitialMode, setSearchInitialMode] = useState<"search" | "switcher">("switcher");
   const [quickSwitcherRequest, setQuickSwitcherRequest] = useState(0);
   const [showQuickCapture, setShowQuickCapture] = useState(false);
+  const [quote, setQuote] = useState<{ text: string; path?: string }>();
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabType>(() => {
     const saved = readStudioPreference<unknown>("tools-section", null);
@@ -4254,6 +4256,14 @@ export default function App() {
 
     const filePath = target?.path;
     if (filePath) {
+      if (vaultPath && /\.pdf$/i.test(filePath) && heading) {
+        const { pageFromLink, requestPage } = await import("./components/documents/pdfStudyState");
+        if (!ownsSelection(selection)) return;
+        const page = pageFromLink(heading);
+        if (page) requestPage(vaultPath, filePath, page);
+        await openFile(filePath, "preview");
+        return;
+      }
       await openFile(filePath, "preview");
       // Scroll to heading if specified
       if (heading) {
@@ -5404,6 +5414,12 @@ export default function App() {
         locationPath={locationPath}
         vaultName={vaultPath?.split(/[/\\]/).filter(Boolean).pop()}
         vaultGeneration={selection.generation}
+        vaultRoot={vaultPath ?? ""}
+        onPdfQuote={text => {
+          const open = tabsRef.current.filter(tab => isHostEditableMarkdownPath(tab.path));
+          setQuote({ text, path: open.length === 1 ? open[0].path : undefined });
+          setShowQuickCapture(true);
+        }}
         key={vaultPath ?? ""}
         leaf={leaf}
         activeTab={leafActiveTab}
@@ -6275,7 +6291,8 @@ export default function App() {
           <QuickCapture
             api={api} tree={fileTree} settings={settings} drafts={drafts}
             tabs={() => tabsRef.current} ownsVault={() => ownsSelection(selection)}
-            onClose={() => setShowQuickCapture(false)}
+            initialText={quote?.text} destination={quote?.path}
+            onClose={() => { setShowQuickCapture(false); setQuote(undefined); }}
             onSaved={({ path, content, templateMissing }) => {
               if (content !== undefined) {
                 rememberTabContent(path, content);

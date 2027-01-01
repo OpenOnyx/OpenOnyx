@@ -1,4 +1,5 @@
 import { createPageControls } from './PageControls';
+import { createPdfStudy, type StudyOptions } from './PdfStudy';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 // Keep the API and worker on the compatibility build for Electron runtimes.
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
@@ -6,6 +7,7 @@ import '../../styles/pdfViewer.css';
 
 export interface PdfViewerOptions {
   title: string;
+  study?: StudyOptions;
   mode?: 'inline' | 'full';
   load: (refresh: boolean) => Promise<Uint8Array>;
 }
@@ -14,7 +16,7 @@ const PDFJS_ASSET_BASE = `${import.meta.env.BASE_URL || './'}pdfjs/`;
 const MAX_RENDER_PIXELS = 12000000;
 const MAX_DEVICE_PIXEL_RATIO = 3;
 
-/** Canvas-only PDF rendering. No PDF scripts, forms, annotations or remote iframe. */
+/** Local PDF rendering. No PDF scripts, forms, annotations or remote iframe. */
 export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
   const full = options.mode === 'full';
   const host = document.createElement('section'); host.className = `pdf-viewer-preview pdf-viewer-${full ? 'document' : 'inline'}`;
@@ -31,6 +33,7 @@ export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
   const viewport = document.createElement('div'); viewport.className = 'pdf-viewer-viewport';
   const canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Page of ${options.title}`); if (!full) viewport.append(canvas, pager); viewport.hidden = true; viewport.tabIndex = 0;
   host.append(toolbar, status, show, viewport);
+  const study = full && options.study ? createPdfStudy(options.study, host, toolbar, viewport) : undefined;
   host.addEventListener('dblclick', event => event.stopPropagation());
   let pdf: PDFDocumentProxy | null = null, task: RenderTask | null = null;
   let loading: { destroy(): Promise<void> } | null = null;
@@ -45,12 +48,12 @@ export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
   type PageSlot = { element: HTMLElement; canvas: HTMLCanvasElement | null; task: RenderTask | null; visible: boolean };
   let slots: PageSlot[] = [], pagesObserver: IntersectionObserver | null = null;
   let layoutId = 0;
-  const clearPages = () => { layoutId++; pagesObserver?.disconnect(); slots.forEach(slot => { slot.task?.cancel(); if (slot.canvas) { slot.canvas.width = 0; slot.canvas.height = 0; } }); slots = []; };
+  const clearPages = () => { layoutId++; study?.clear(); pagesObserver?.disconnect(); slots.forEach(slot => { slot.task?.cancel(); if (slot.canvas) { slot.canvas.width = 0; slot.canvas.height = 0; } }); slots = []; };
   const renderSlot = async (slot: PageSlot, index: number) => {
     if (!pdf || disposed || slot.canvas || !slot.visible) return;
     const document = pdf;
     const current = await document.getPage(index + 1);
-    if (disposed || pdf !== document || !slot.visible || slot.canvas) return;
+    if (disposed || pdf !== document || slots[index] !== slot || !slot.visible || slot.canvas) return;
     const base = current.getViewport({ scale: 1 });
     const width = parseFloat(slot.element.style.width);
     const scale = Math.min(width / base.width * Math.min(devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO), Math.sqrt(MAX_RENDER_PIXELS / (base.width * base.height)));
@@ -59,6 +62,7 @@ export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
     canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
     canvas.setAttribute('aria-label', `${options.title}, page ${index + 1} of ${document.numPages}`);
     slot.canvas = canvas; slot.element.replaceChildren(canvas);
+    void study?.render(slot.element, current, width / base.width).catch(() => {});
     slot.task = current.render({ canvas, viewport: view });
     try { await slot.task.promise; } catch (error) { if ((error as Error).name !== 'RenderingCancelledException' && !disposed) slot.element.setAttribute('aria-label', 'Could not render this page'); }
   };
@@ -79,12 +83,13 @@ export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
       slots.push({ element, canvas: null, task: null, visible: false });
     }
     viewport.scrollTop = oldHeight ? oldTop / oldHeight * viewport.scrollHeight : oldTop;
+    study?.ready(document, slots.map(slot => slot.element));
     pagesObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
       for (const entry of entries) {
         const index = Number((entry.target as HTMLElement).dataset.page) - 1, slot = slots[index];
         if (!slot) continue; slot.visible = entry.isIntersecting;
         if (slot.visible) void renderSlot(slot, index).catch(() => { slot.element.setAttribute('aria-label', 'Preview unavailable'); });
-        else { slot.task?.cancel(); slot.task = null; if (slot.canvas) { slot.canvas.width = 0; slot.canvas.height = 0; slot.canvas.remove(); slot.canvas = null; } }
+        else { study?.remove(slot.element); slot.task?.cancel(); slot.task = null; if (slot.canvas) { slot.canvas.width = 0; slot.canvas.height = 0; slot.canvas.remove(); slot.canvas = null; } }
       }
     }, { root: viewport, rootMargin: '600px 0px' });
     slots.forEach((slot, index) => { if (pagesObserver) pagesObserver.observe(slot.element); else if (index < 3) { slot.visible = true; void renderSlot(slot, index); } });
@@ -93,9 +98,9 @@ export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
     if (!full || !pdf) return;
     const top = viewport.getBoundingClientRect().top;
     const current = slots.findIndex(slot => slot.element.getBoundingClientRect().bottom > top + 20);
-    page = Math.max(1, current + 1); counter.textContent = `${page} / ${pdf.numPages}`;
+    page = Math.max(1, current + 1); study?.track(page); counter.textContent = `${page} / ${pdf.numPages}`;
   });
-  host.addEventListener('pointerdown', event => { if (full && !(event.target as HTMLElement).closest('button')) viewport.focus({ preventScroll: true }); });
+  host.addEventListener('pointerdown', event => { if (full && (event.target as HTMLElement).closest('.pdf-viewer-viewport') && !(event.target as HTMLElement).closest('button,.pdf-text')) viewport.focus({ preventScroll: true }); });
   host.addEventListener('keydown', event => {
     if (full && ['PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
@@ -105,7 +110,7 @@ export function createPdfViewer(options: PdfViewerOptions): HTMLElement {
     if (!full && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && pdf) { event.preventDefault(); page = Math.max(1, Math.min(pdf.numPages, page + (event.key === 'ArrowRight' ? 1 : -1))); void render(); }
   });
   const dispose = () => {
-    disposed = true; clearPages(); renderId++; observer.disconnect(); size.disconnect(); task?.cancel();
+    disposed = true; study?.dispose(); clearPages(); renderId++; observer.disconnect(); size.disconnect(); task?.cancel();
     void loading?.destroy().catch(() => {}); void pending?.destroy().catch(() => {}); loading = null; pending = null; pdf = null;
   };
   const controls = (disabled: boolean) => { navigation.update(page, pdf?.numPages || 1, disabled); refresh.disabled = disabled; show.disabled = disabled; };
