@@ -59,3 +59,11 @@ it("resumes the section at the cached cursor, skipping fenced headings", () => {
   expect(resumeHeading(note, note.length + 1)).toBeUndefined();
   expect(resumeHeading(undefined, 8)).toBeUndefined();
 });
+
+it("keeps the PDF alongside a Markdown pane and validates both paths on restore", () => {
+  const pair = captureWorkspace("Study", { ...tree, children:[leaf("a",tab("Guide.pdf")),leaf("b",tab("B.md"))] }, "b", panels);
+  expect(layoutNotes(pair.layout)).toEqual(["Guide.pdf","B.md"]);
+  expect(() => restoreWorkspace(pair, available, [], () => false)).toThrow(/no longer/);
+  const docs = new Map(available).set("Guide.pdf", true);
+  expect(restoreWorkspace(pair, docs, [], () => false).tabs.map(tab => tab.path)).toEqual(["Guide.pdf","B.md"]);
+});

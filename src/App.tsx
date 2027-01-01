@@ -5277,6 +5277,7 @@ export default function App() {
       getResumeHeading={getResumeHeading}
       workspaces={vaultPath ? {
         vault: vaultPath,
+        files: fileTree,
         capture(name) {
           if (!ownsSelection(selection) || !tree) throw new Error("Wait for the vault to finish opening.");
           return captureWorkspace(name, paneTree, leaf.id, {

@@ -17,7 +17,7 @@ export type WorkspacePanels = {
 
 export type SavedWorkspace = { name: string; layout: Layout; panels: WorkspacePanels };
 
-const safeNote = (path: string) => typeof path === "string" && /\.md$/i.test(path)
+const safeNote = (path: string) => typeof path === "string" && /\.(md|pdf)$/i.test(path)
   && !path.startsWith("__") && !/\.excalidraw\.md$/i.test(path)
   && !/[\\:\u0000-\u001f]/.test(path) && path.split("/").every(part => part && part !== "." && part !== "..");
 
@@ -40,7 +40,7 @@ export function captureWorkspace(
     return { direction: node.direction, ratio: node.ratio, children: [a, b] };
   }
   const layout = capture(tree);
-  if (!layout) throw new Error("Open a Markdown note before saving a workspace.");
+  if (!layout) throw new Error("Open a Markdown note or PDF before saving a workspace.");
   return { name, layout, panels: {
     ...panels, rightSidebarTab: isNoteTool(panels.rightSidebarTab) ? panels.rightSidebarTab : "outline",
   } };

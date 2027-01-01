@@ -1,9 +1,12 @@
 import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { PanelsTopLeft, Plus, Trash2 } from "lucide-react";
+import { WorkspacePreview } from "./WorkspacePreview";
+import type { FileEntry } from "../../types";
+import { Plus, Trash2 } from "lucide-react";
 import { layoutNotes, type SavedWorkspace } from "../../utils/savedWorkspaces";
 
 export type WorkspaceActions = {
   vault: string;
+  files?: FileEntry[];
   capture: (name: string) => SavedWorkspace;
   restore: (workspace: SavedWorkspace, notes: ReadonlyMap<string, unknown>) => void;
 };
@@ -39,6 +42,17 @@ export function SavedWorkspaces({ actions, notes }: {
   const key = "openonyx.studio.workspaces." + actions.vault;
   const raw = useSyncExternalStore(subscribe, () => read(key));
   const entries = useMemo(() => parse(raw), [raw]);
+  const available = useMemo(() => {
+    const all = new Map(notes);
+    const collect = (files: FileEntry[]) => {
+      for (const f of files) {
+        if (f.isDirectory) collect(f.children ?? []);
+        else if (/\.pdf$/i.test(f.path)) all.set(f.path, f);
+      }
+    };
+    collect(actions.files ?? []);
+    return all;
+  },[notes, actions.files]);
   const [name, setName] = useState("");
   const [remove, setRemove] = useState<string>();
   const [error, setError] = useState("");
@@ -74,7 +88,7 @@ export function SavedWorkspaces({ actions, notes }: {
             throw new Error("Choose a different workspace name.");
           }
           const snapshot = actions.capture(title);
-          if (layoutNotes(snapshot.layout).some(path => !notes.has(path))) {
+          if (layoutNotes(snapshot.layout).some(path => !available.has(path))) {
             throw new Error("Wait for all open notes to appear in this vault.");
           }
           write([snapshot, ...items]);
@@ -86,12 +100,19 @@ export function SavedWorkspaces({ actions, notes }: {
         <button type="submit" disabled={!name.trim()}><Plus size={16} />Save</button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {!entries.length && <p>Save open Markdown notes, splits and sidebars for this vault on this device.</p>}
+      {!entries.length && <p>Save open Markdown notes, PDFs, splits and sidebars for this vault on this device.</p>}
       {entries.map(({ item, count }) => (
         <div className="nt-workspace" key={item.name}>
           <button type="button" className="nt-row" title={"Open " + item.name}
-            onClick={() => run(() => actions.restore(item, notes))}>
-            <PanelsTopLeft size={17} /><span>{item.name}</span>
+            onKeyDown={event => {
+              if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+              event.preventDefault();
+              const rows = Array.from(event.currentTarget.closest(".nt-workspaces")!.querySelectorAll<HTMLButtonElement>(".nt-row"));
+              const offset = event.key === "ArrowDown" ? 1 : -1;
+              rows[(rows.indexOf(event.currentTarget) + rows.length + offset) % rows.length]?.focus();
+            }}
+            onClick={() => run(() => actions.restore(item, available))}>
+            <WorkspacePreview item={item}/>
             <span className="nt-folder">{count} {count === 1 ? "tab" : "tabs"}</span>
           </button>
           {remove === item.name ? <>
