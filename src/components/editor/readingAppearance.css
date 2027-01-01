@@ -41,6 +41,7 @@
   color-scheme: light; --bg-primary:#f7f0e1; --bg-secondary:#efe7d6; --bg-elevated:#fffaf0;
   --text-primary:#30291d; --text-secondary:#514837; --text-muted:#685e4b; --accent-primary:#216553; --note-accent:#216553;
   --border-medium:#bdb29d; --border-subtle:#d9ceba;
+  --bg-tertiary:#eae1cf; --bg-hover:#e1d6bf; --editor-code:#7a430f;
 }
 .studio-leaf-outline-host:has(.editor-preview-scroller[data-read-paper=Night]) > .studio-outline,
 .reader-appearance:has(~ .editor-preview-scroller[data-read-paper=Night]) .reader-aa,
@@ -48,12 +49,27 @@
   color-scheme: dark; --bg-primary:#182024; --bg-secondary:#212c32; --bg-elevated:#253239;
   --text-primary:#e7edf0; --text-secondary:#ccd7dc; --text-muted:#afc1cb; --accent-primary:#91d7c3; --note-accent:#91d7c3;
   --border-medium:#465456; --border-subtle:#384749;
+  --bg-tertiary:#2b383e; --bg-hover:#34464d; --editor-code:#f4c98b;
 }
 .studio-leaf-outline-host:has(.editor-preview-scroller:is([data-read-paper=Warm],[data-read-paper=Night])) > .studio-outline {
   --outline-accent: var(--accent-primary);
 }
 .studio-app .leaf-editor-host .editor-container .editor-preview-scroller:is([data-read-paper=Warm],[data-read-paper=Night]) {
   background-color: var(--bg-primary) !important; color: var(--text-primary);
+  /* Resolve the document colors here so they follow the paper independently of the window theme. */
+  --table-header-background: var(--bg-tertiary);
+  --table-header-color: var(--text-primary);
+  --code-background: var(--bg-secondary);
+  --code-normal: var(--editor-code);
+  --code-color: var(--editor-code);
+  --editor-heading-marker: var(--accent-primary);
+  --editor-muted-token: var(--text-muted);
+  --blockquote-background: var(--bg-secondary);
+  --blockquote-border-color: var(--accent-primary);
+  --studio-user-accent: var(--accent-primary);
+  --link-color: var(--accent-primary);
+  --text-link: var(--accent-primary);
+  --accent-color: var(--accent-primary);
   --h1-color:var(--text-primary); --h2-color:var(--text-primary); --h3-color:var(--text-primary);
   --h4-color:var(--text-primary); --h5-color:var(--text-primary); --h6-color:var(--text-primary);
 }
