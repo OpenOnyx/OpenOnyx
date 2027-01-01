@@ -6,6 +6,7 @@
  * components via prop drilling (simple and predictable for this scale).
  */
 
+import { recordRevision } from "./utils/noteHistory";
 import React, {
   useState,
   useEffect,
@@ -3590,6 +3591,7 @@ export default function App() {
     const owner = currentContentOwnerRef.current;
     const saveContent = currentContentRef.current;
     await api.writeFile(tab.path, saveContent);
+    recordRevision(vaultPath, tab.path, saveContent);
     if (drafts.get(tab.id) !== snapshot) return;
     drafts.saved(tab.id, snapshot);
     publishContent(owner, tab.path, saveContent);
@@ -4096,6 +4098,8 @@ export default function App() {
       selectRelativeTab(-1);
     };
 
+    const historyError = () => showToast("Saved the note, but could not keep a local history version.", "error");
+    window.addEventListener("oo:history-error", historyError);
     const onNoteSaved = (event: Event) => {
       const { path, snapshot } = (event as CustomEvent<{ path: string; snapshot?: NoteContent }>).detail ?? {};
       if (!path) return;
@@ -4185,6 +4189,7 @@ export default function App() {
       window.removeEventListener("oo:command-palette", onCommandPalette as EventListener);
       window.removeEventListener("oo:next-tab", onNextTab as EventListener);
       window.removeEventListener("oo:prev-tab", onPrevTab as EventListener);
+      window.removeEventListener("oo:history-error", historyError);
       window.removeEventListener("openonyx:note-saved", onNoteSaved as EventListener);
       window.removeEventListener("openonyx:file-renamed", onFileRenamed as EventListener);
       window.removeEventListener("openonyx:file-deleted", onFileDeleted as EventListener);

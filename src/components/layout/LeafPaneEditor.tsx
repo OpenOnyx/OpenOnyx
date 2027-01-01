@@ -27,6 +27,8 @@ import { yDocManager } from "../../lib/yDocManager";
 import { replaceSource, sourceString } from "../../utils/sourceFormat";
 import { BoundedTextCache, NoteTextRef, type NoteContent } from "../../utils/boundedTextCache";
 
+import { recordRevision } from "../../utils/noteHistory";
+const NoteHistory = React.lazy(() => import("../modals/NoteHistory").then(m => ({ default: m.NoteHistory })));
 const api = getAPI();
 
 
@@ -95,6 +97,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
   newTab,
   vaultGeneration,
   vaultName,
+  vaultRoot,
   locationPath,
   leaf,
   activeTab,
@@ -143,6 +146,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
 }: LeafPaneEditorProps) {
   const drafts = React.useContext(DraftContext);
   const [content, setContent] = useState<string>(() => drafts.get(activeTab.id)?.toString() ?? prefetchedContent ?? "");
+  const [history, setHistory] = useState<{path:string; text:string}>();
   const [contentPath, setContentPath] = useState<string>(activeTab.path);
   const [isLoading, setIsLoading] = useState<boolean>(activeTab.path !== "__new_tab__" && prefetchedContent === undefined);
   const [viewModeState, setViewModeState] = useState<{ path: string; mode: ViewMode }>(() => ({
@@ -365,6 +369,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         // Run disk save immediately
         try {
           await api.writeFile(path, content);
+          recordRevision(vaultRoot, path, content);
           pending.diskSaved = true;
           window.dispatchEvent(
             new CustomEvent("openonyx:note-saved", {
@@ -726,6 +731,7 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
       try {
         lastSelfSaveAtRef.current = { path: pending.path, at: Date.now() };
         await api.writeFile(pending.path, pending.content);
+        recordRevision(vaultRoot, pending.path, pending.content);
         pending.diskSaved = true;
         window.dispatchEvent(
           new CustomEvent("openonyx:note-saved", {
@@ -1525,7 +1531,13 @@ const MemoMarkdownLeafPaneEditor = React.memo(function MarkdownLeafPaneEditor({
         }
       }}
     >
+      {history && vaultRoot && history.path === activeTab.path && <React.Suspense fallback={null}>
+        <NoteHistory vault={vaultRoot} path={history.path} text={history.text}
+          close={() => setHistory(undefined)} open={onOpenNote}/>
+      </React.Suspense>}
       <EditorHeader
+        onOpenVersionHistory={vaultRoot && /\.md$/i.test(activeTab.path) && !isLoading && contentPath === activeTab.path
+          ? () => setHistory({path:activeTab.path, text:latestContentRef.current}) : undefined}
         filePath={activeTab.path}
         viewMode={viewMode}
         onViewModeChange={handleViewModeChange}

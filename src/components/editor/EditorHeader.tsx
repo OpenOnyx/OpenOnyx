@@ -308,6 +308,7 @@ export function EditorHeader({
             {renderItem("Rename...", Pencil, onRename)}
             {renderItem("Move file to...", FolderInput, onMoveFile)}
             {renderItem("Bookmark...", Bookmark, onBookmark)}
+            {onOpenVersionHistory && renderItem("Note history", History, onOpenVersionHistory)}
             {renderItem("Export to PDF...", FileDown, onExportPdf)}
             <div className={menuSeparatorClass} />
             {renderItem("Find...", Search, onFind)}
