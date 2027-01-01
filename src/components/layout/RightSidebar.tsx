@@ -1,4 +1,6 @@
 import React from "react";
+import type { TaskContext } from "../../utils/vaultTasks";
+const VaultTasks = React.lazy(() => import("../panels/VaultTasks").then(m => ({ default: m.VaultTasks })));
 import { BacklinksPanel } from "../panels/BacklinksPanel";
 import { OutgoingLinksPanel } from "../panels/OutgoingLinksPanel";
 import { OutlinePane } from "../panels/OutlinePane";
@@ -69,6 +71,7 @@ function PluginViewHost({ view }: PluginViewHostProps) {
 }
 
 interface RightSidebarProps {
+  tasks?: TaskContext;
   visible: boolean;
   vaultGeneration: number;
   nativeVaultGeneration?: number;
@@ -100,6 +103,7 @@ interface RightSidebarProps {
 }
 
 function RightSidebarComponent({
+  tasks,
   visible,
   vaultGeneration,
   nativeVaultGeneration,
@@ -145,7 +149,10 @@ function RightSidebarComponent({
       <div className="flex-1 overflow-hidden relative">
         {visible && isNoteTool(activeTab) && activeTab !== "ai" && (
           <div className="right-sidebar-view note-tools-body" key={vaultGeneration + ":" + activeTab}>
-            {activeTab === "tags" ? (
+            {activeTab === "tasks" && tasks ? (
+              <React.Suspense fallback={null}><VaultTasks tree={fileTree} context={tasks} live={deferredContent}
+                activePath={activeFilePath} open={navigate} /></React.Suspense>
+            ) : activeTab === "tags" ? (
               <TagPane visible onTagClick={path => void openFile(path)} />
             ) : !note ? (
               <p className="note-tools-empty">Open a Markdown note to see this section.</p>

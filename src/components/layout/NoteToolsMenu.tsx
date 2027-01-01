@@ -1,10 +1,10 @@
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, Hash, ListTree, Puzzle, SlidersHorizontal, Sparkles, Unlink } from "lucide-react";
+import { SquareCheck, ArrowDownLeft, ArrowUpRight, Check, ChevronDown, Hash, ListTree, Puzzle, SlidersHorizontal, Sparkles, Unlink } from "lucide-react";
 import { noteToolNames, type NoteTool } from "../../utils/noteTools";
 import "./noteTools.css";
 
 const icons = {
-  outline: ListTree, backlinks: ArrowDownLeft, outgoing: ArrowUpRight,
+  tasks: SquareCheck, outline: ListTree, backlinks: ArrowDownLeft, outgoing: ArrowUpRight,
   unlinked: Unlink, properties: SlidersHorizontal, tags: Hash, ai: Sparkles,
 };
 

@@ -180,3 +180,15 @@
 .note-outline-row button:is(:hover, :focus-visible) .note-outline-grip { opacity: 1; }
 .note-outline-section[data-place=before] { box-shadow: inset 0 2px var(--studio-accent); }
 .note-outline-section[data-place=after] { box-shadow: inset 0 -2px var(--studio-accent); }
+
+.vault-tasks { overflow-y: auto; min-height: 0; padding: 0 5px 12px; font-size: 14px; }
+.vault-tasks .task-filters, .vault-tasks .task-line { display: flex; align-items: center; gap: 5px; }
+.vault-tasks select { flex: 1; min-width: 0; font: inherit; padding: 7px; border: 1px solid var(--studio-edge); border-radius: 9px; color: var(--text-primary); background: var(--bg-secondary); }
+.vault-tasks .task-states { margin: 10px 0; background: var(--bg-secondary); border-radius: 11px; padding: 3px; }
+.vault-tasks .task-states button { justify-content: center; flex: 1; color: var(--text-secondary); font-size: 13px; }
+.vault-tasks .task-states [aria-pressed=true] { color: var(--studio-accent); background: color-mix(in srgb, var(--studio-accent) 12%, transparent); font-weight: 600; }
+.vault-tasks h3 { font-size: 12px; font-weight: 550; color: var(--text-muted); margin: 17px 5px 4px; overflow-wrap: anywhere; }
+.vault-tasks .task-line { align-items: flex-start; margin: 0 4px; gap: 2px; }
+.vault-tasks .task-line button { flex: 1; line-height: 1.45; overflow-wrap: anywhere; }
+.vault-tasks input[type=checkbox] { margin-top: 9px; accent-color: var(--studio-accent); width: 16px; height: 16px; cursor: pointer; }
+.vault-tasks :checked + button { text-decoration: line-through; color: var(--text-muted); }

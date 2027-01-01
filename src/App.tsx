@@ -6238,6 +6238,17 @@ export default function App() {
             <div className="studio-panel-content">
               {renderRightSidebar && (
                 <RightSidebar
+                  tasks={{ api, drafts, tabs: () => tabsRef.current, ownsVault: () => ownsSelection(selection),
+                    saved: (path, content) => {
+                      handleContentChangeGlobal(path, content, false);
+                      if (collaborationEngine.activeSpaceId) {
+                        void collaborationEngine.persistNoteEdit(path, content).then(() => {
+                          if (ownsSelection(selection)) syncEngine.triggerPush();
+                        }).catch(() => {
+                          if (ownsSelection(selection)) showToast("Saved locally. Could not sync the task.", "error");
+                        });
+                      }
+                    } }}
                   visible={showRightSidebar}
                   vaultGeneration={selection.generation}
                   nativeVaultGeneration={selection.nativeGeneration}

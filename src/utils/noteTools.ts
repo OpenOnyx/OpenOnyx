@@ -4,6 +4,7 @@ export const noteToolNames = {
   outgoing: "Outgoing links",
   unlinked: "Unlinked mentions",
   properties: "Properties",
+  tasks: "Tasks",
   tags: "Tags",
   ai: "Ask Onyx",
 };
