@@ -77,6 +77,23 @@ it("keeps locations local to each pane when switching and returning to a cached 
   expect(change).not.toHaveBeenCalled();
 });
 
+it("keeps reading controls usable without ResizeObserver when a pane is resized", async () => {
+  vi.stubGlobal("ResizeObserver", undefined);
+  try {
+    await act(async () => root.render(pane("a", "Bay/Log.md", { viewMode: "preview" })));
+    const scroller = host.querySelector<HTMLElement>(".editor-preview-scroller")!;
+    const menu = host.querySelector<HTMLElement>(".reader-appearance")!;
+    Object.defineProperty(scroller, "clientHeight", { value: 320 });
+    window.dispatchEvent(new Event("resize"));
+    expect(menu.style.getPropertyValue("--reader-height")).toBe("252px");
+    await act(async () => menu.querySelector("button")!.click());
+    expect(menu.querySelector("section")).not.toBeNull();
+    expect(locations()).toEqual(["Atlas / Bay"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("omits source and non-Markdown locations and never discloses absolute paths", async () => {
   await act(async () => root.render(pane("a", "Field/Log.md", {
     settings: { ...DEFAULT_SETTINGS, defaultEditingMode: "source" },

@@ -42,13 +42,21 @@ export function ReadingAppearance({scroller}:{ scroller: HTMLElement }) {
     };
     const exit = () => el.classList.remove("near");
     position();
-    const resize = new ResizeObserver(() => el.style.setProperty("--reader-height", Math.max(65,scroller.clientHeight - 68)+"px"));
-    resize.observe(scroller);
+    const measure = () => {
+      if (scroller.clientHeight > 0) {
+        el.style.setProperty("--reader-height", Math.max(65, scroller.clientHeight - 68) + "px");
+      }
+    };
+    measure();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (resize) resize.observe(scroller);
+    else window.addEventListener("resize", measure);
     scroller.addEventListener("scroll",position,{passive:true});
     scroller.parentElement?.addEventListener("pointermove",near);
     scroller.parentElement?.addEventListener("pointerleave",exit);
     return () => {
-      resize.disconnect();
+      resize?.disconnect();
+      window.removeEventListener("resize", measure);
       scroller.removeEventListener("scroll",position);
       scroller.parentElement?.removeEventListener("pointermove",near);
       scroller.parentElement?.removeEventListener("pointerleave",exit);
