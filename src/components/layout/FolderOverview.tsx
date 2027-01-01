@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownWideNarrow, ChevronRight, Folder, FolderPlus, Grid2X2, List, Plus, Search } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronRight, Folder, FolderPlus, Grid2X2, List, Plus, Search, SlidersHorizontal, Check } from "lucide-react";
 import type { FileEntry } from "../../types";
 import { getAPI } from "../../utils/api";
 import { folderTabName } from "../../utils/folderTabs";
 import { readStudioPreference, writeStudioPreference } from "../../utils/studioTools";
 import "./FolderOverview.css";
 import { FolderPins, useFolderPins } from "./FolderPins";
+import { accentStyle, FolderDesigner, FolderTitle, parseDesign, type FolderDesign } from "./FolderDesign";
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -36,10 +37,11 @@ export function noteExcerpt(source: string) {
     .replace(/[#*_~\x60]/g, "").replace(/\s*\|\s*/g, " · ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
-function NotePreview({ entry, open }: { entry: FileEntry; open(): void }) {
+function NotePreview({ entry, compact, open }: { entry: FileEntry; compact: boolean; open(): void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [excerpt, setExcerpt] = useState("");
   useEffect(() => {
+    if (compact) return;
     let disposed = false;
     const load = () => {
       void getAPI().readFile(entry.path).then(text => {
@@ -54,11 +56,11 @@ function NotePreview({ entry, open }: { entry: FileEntry; open(): void }) {
     if (observer) observer.observe(ref.current!);
     else load();
     return () => { disposed = true; observer?.disconnect(); };
-  }, [entry.path, entry.modifiedAt]);
+  }, [entry.path, entry.modifiedAt, compact]);
   const name = entry.name.replace(/\.md$/i, "");
   return <button type="button" ref={ref} className="folder-page" onClick={open} aria-label={name} title={name}>
     <strong>{name}</strong>
-    <span>{excerpt}</span>
+    {!compact && <span>{excerpt}</span>}
     <time>{entry.modifiedAt && Number.isFinite(new Date(entry.modifiedAt).valueOf()) ? date.format(entry.modifiedAt) : ""}</time>
   </button>;
 }
@@ -87,6 +89,14 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
     const value = readStudioPreference<unknown>(key + ".sort", null);
     return value === "name" || value === "oldest" ? value : "recent";
   });
+  const [editing, setEditing] = useState(false);
+  const customize = useRef<HTMLButtonElement>(null);
+  const [design, setDesign] = useState(() => parseDesign(readStudioPreference(key + ".design", null)));
+  const update = (patch: Partial<FolderDesign>) => {
+    const next = { ...design, ...patch };
+    setDesign(next);
+    writeStudioPreference(key + ".design", next);
+  };
   const { pins, save, control } = useFolderPins(key);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(60);
@@ -103,22 +113,35 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
       {control(folder)}
     </div>
   );
-  return <section className="oo-folder-view" aria-label="Folder overview">
+  return <section className="oo-folder-view" aria-label="Folder overview" style={accentStyle(design.accent)}
+    data-compact={design.compact} onKeyDown={event => {
+      if (editing && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setEditing(false);
+        customize.current?.focus();
+      }
+    }}>
     <div className="folder-sheet">
-      <nav aria-label="Folder location">
-        {["Library", ...parts].map((name, i) => <React.Fragment key={i}>
-          {i > 0 && <ChevronRight size={13} />}
-          <button type="button" title={name} disabled={i === parts.length} aria-current={i === parts.length ? "page" : undefined}
-            onClick={e => follow(e, parts.slice(0, i).join("/"))}>{name}</button>
-        </React.Fragment>)}
-      </nav>
-      <header className="folder-heading">
-        <h1><Folder size={32} strokeWidth={1.6}/><span>{title}</span></h1>
+      <header className="folder-top">
+        <nav aria-label="Folder location">
+          {["Library", ...parts].map((name, i) => <React.Fragment key={i}>
+            {i > 0 && <ChevronRight size={13} />}
+            <button type="button" title={name} disabled={i === parts.length} aria-current={i === parts.length ? "page" : undefined}
+              onClick={e => follow(e, parts.slice(0, i).join("/"))}>{name}</button>
+          </React.Fragment>)}
+        </nav>
         {data && <div className="folder-actions">
+          <button type="button" className="folder-customize" ref={customize} aria-expanded={editing}
+            onClick={() => setEditing(!editing)}>{editing ? <Check size={16}/> : <SlidersHorizontal size={15}/>}
+            {editing ? "Done" : "Customize"}
+          </button>
           <button type="button" title="New folder" aria-label="New folder" onClick={() => createFolder(path)}><FolderPlus size={18}/></button>
           <button type="button" className="folder-new" onClick={() => create(path)}><Plus size={17}/>New note</button>
         </div>}
       </header>
+      <FolderTitle design={design} title={title} />
+      {data && editing && <FolderDesigner design={design} update={update} />}
       {!data ? <p role="status">This folder is no longer available. <button onClick={() => navigate("")}>Open Library</button></p> : <>
         <div className="folder-tools">
           <label className="folder-search"><Search size={16}/>
@@ -139,22 +162,30 @@ export function FolderOverview({ entries, path, vault, navigate, open, create, c
               onClick={() => { setList(!!i); writeStudioPreference(key + ".list", !!i); }}><Icon size={16}/></button>)}
           </div>
         </div>
-        {pins.length > 0 && !query.trim() && <FolderPins pins={pins} items={[...data.folders, ...data.notes]} save={save}
-          open={(entry, e) => entry.isDirectory ? follow(e, entry.path) : open(entry.path)} />}
-        {!!data.folders.length && <section className="folder-section">
-          <h2>Folders <small>{data.folders.length}</small></h2>
-          <div className="folder-dirs">{data.folders.map(directory)}</div>
-        </section>}
-        <section className="folder-section">
-          <h2>Notes <small>{data.notes.length}</small></h2>
-          {!data.notes.length && <p role="status">{query.trim() ? "No matching notes here." : "No notes directly in this folder."}</p>}
-          <div className={list ? "folder-pages as-list" : "folder-pages"}>{data.notes.slice(0, limit).map(n =>
-            <div key={n.path} className="folder-item">
-              <NotePreview entry={n} open={() => open(n.path)} />
-              {control(n)}
-            </div>)}</div>
-          {data.notes.length > limit && <button type="button" onClick={() => setLimit(limit + 60)}>Show more notes</button>}
-        </section>
+        {design.sections.filter(name => query.trim() || !design.hidden.includes(name)).map(name => {
+          if (name === "Pinned") {
+            if (!pins.length || query.trim()) return null;
+            return <FolderPins key={name} pins={pins} items={[...data.folders, ...data.notes]} save={save}
+              open={(entry, e) => entry.isDirectory ? follow(e, entry.path) : open(entry.path)} />;
+          }
+          if (name === "Folders") return !data.folders.length ? null : <section className="folder-section" key={name}>
+            <h2>Folders <small>{data.folders.length}</small></h2>
+            <div className="folder-dirs">{data.folders.map(directory)}</div>
+          </section>;
+          return <section className="folder-section" key={name}>
+            <h2>Notes <small>{data.notes.length}</small></h2>
+            {!data.notes.length && <p role="status">{query.trim() ? "No matching notes here." : "No notes directly in this folder."}</p>}
+            <div className={list ? "folder-pages as-list" : "folder-pages"}>{data.notes.slice(0, limit).map(n =>
+              <div key={n.path} className="folder-item">
+                <NotePreview entry={n} compact={design.compact} open={() => open(n.path)} />
+                {control(n)}
+              </div>)}</div>
+            {data.notes.length > limit && <button type="button" onClick={() => setLimit(limit + 60)}>Show more notes</button>}
+          </section>;
+        })}
+        {!query.trim() && design.hidden.includes("Notes") && (design.hidden.includes("Folders") || !data.folders.length)
+          && (design.hidden.includes("Pinned") || ![...data.notes, ...data.folders].some(f => pins.includes(f.path))) &&
+          <p role="status">Use Customize to show sections, or search for a note.</p>}
       </>}
     </div>
   </section>;

@@ -1,6 +1,4 @@
 .oo-folder-view {
-  --folder-accent: var(--studio-user-accent, var(--studio-leaf, var(--accent-primary)));
-  --folder-soft: color-mix(in srgb, var(--folder-accent) 10%, transparent);
   --folder-line: var(--studio-edge, var(--border-medium));
   height: 100%; width: 100%; min-width: 0; container-type: inline-size;
   overflow: auto; overscroll-behavior: contain; scroll-padding-block: 24px 116px;
@@ -14,7 +12,7 @@
   margin-inline-start: clamp(var(--pad), (var(--spare) + var(--note-balance, 0px)) / 2, var(--spare) - var(--pad));
   padding: clamp(28px, 5cqw, 72px) 0 140px;
 }
-.oo-folder-view :is(nav,.folder-heading,h1,h2,.folder-actions,.folder-tools,.folder-search,.folder-modes,.folder-sort) {
+.oo-folder-view :is(nav,h1,h2,.folder-actions,.folder-tools,.folder-search,.folder-modes,.folder-sort) {
   display: flex; align-items: center; gap: 8px; margin: 0;
 }
 .oo-folder-view svg { flex: none; }
@@ -36,7 +34,6 @@
   padding: 3px 5px; min-height: 26px; color: inherit;
 }
 .oo-folder-view nav button[aria-current] { color: var(--text-secondary); }
-.oo-folder-view .folder-heading { justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
 .oo-folder-view h1 {
   gap: 14px; min-width: 0; font-size: clamp(31px, 4.7cqw, 46px); font-weight: 650;
   line-height: 1.16; letter-spacing: -.046em; overflow-wrap: anywhere;
