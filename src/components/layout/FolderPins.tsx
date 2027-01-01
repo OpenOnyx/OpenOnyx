@@ -31,10 +31,9 @@ export function useFolderPins(key: string) {
   };
   const control = (entry: FileEntry) => {
     const active = pinned.has(entry.path);
-    const Icon = active ? PinOff : Pin;
     const text = (active ? "Unpin " : "Pin ") + label(entry);
     return <button type="button" className="folder-pin" data-active={active} title={text}
-      aria-label={text} onClick={() => toggle(entry)}><Icon size={15}/></button>;
+      aria-label={text} onClick={() => toggle(entry)}><Pin size={15} fill={active ? "currentColor" : "none"}/></button>;
   };
   return { pins, save, control };
 }
@@ -63,9 +62,9 @@ export function FolderPins({ pins, items, save, open }: Props) {
       setMessage(label(entry) + " moved to position " + (to + 1) + " of " + visible.length);
     }
   };
-  return <section className="folder-section" aria-label="Pinned">
+  return <section className="folder-section folder-collection" aria-label="Pinned">
     <div className="folder-pin-heading">
-      <h2>Pinned <small>{visible.length}</small></h2>
+      <h2>Pinned</h2>
       {visible.length > 1 && <button type="button" aria-pressed={arrange} onClick={() => setArrange(!arrange)}>
         {arrange ? "Done" : "Arrange"}
       </button>}
@@ -102,7 +101,7 @@ export function FolderPins({ pins, items, save, open }: Props) {
               event.preventDefault(); event.stopPropagation();
               move(entry, index + (event.key === "ArrowLeft" ? -1 : 1));
             }}>
-            {arrange && <GripVertical size={14} />}<Icon size={16}/><span>{title}</span>
+            {arrange && <GripVertical size={14} />}<Icon size={17} aria-hidden="true"/><span>{title}</span>
           </button>
           {arrange && <>
             <button type="button" aria-label={"Move " + title + " earlier"} disabled={index === 0}

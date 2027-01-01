@@ -1,31 +1,20 @@
 .oo-folder-view .folder-item { position: relative; min-width: 0; }
-.oo-folder-view .folder-item :is(.folder-page, .folder-link) {
-  width: 100%; height: 100%;
-}
-.oo-folder-view .folder-item .folder-link { padding-right: 42px; }
-.oo-folder-view .folder-page strong { padding-right: 22px; }
-.oo-folder-view .as-list .folder-item .folder-page { padding-right: 44px; }
-.oo-folder-view .as-list .folder-page strong { padding-right: 0; }
+.oo-folder-view .folder-item :is(.folder-page, .folder-link) { width: 100%; height: 100%; }
+.oo-folder-view .folder-item .folder-link, .oo-folder-view .as-list .folder-page { padding-inline-end: 43px; }
+.oo-folder-view .folder-pages:not(.as-list) .folder-page strong { padding-inline-end: 30px; }
 .oo-folder-view button.folder-pin {
-  position: absolute; inset: 12px 9px auto auto; padding: 7px; min-height: 30px; border-radius: 8px;
+  position: absolute; inset: calc(50% - 15px) 3px auto auto; padding: 7px; min-height: 30px;
 }
-.oo-folder-view .folder-dirs button.folder-pin { top: calc(50% - 15px); }
-.oo-folder-view .as-list button.folder-pin { top: 8px; }
-.oo-folder-view button.folder-pin[data-active=true] { color: var(--folder-accent); }
-.oo-folder-view .folder-pin-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.oo-folder-view .folder-pin-heading h2 { margin-bottom: 0; }
-.oo-folder-view .folder-pin-heading button { font-size: 13px; min-height: 30px; padding: 4px 9px; margin-left: auto; }
-.oo-folder-view .folder-shortcuts { display: flex; flex-wrap: wrap; gap: 9px; }
-.oo-folder-view .folder-shortcut {
-  display: flex; align-items: center; min-width: 0; max-width: min(100%, 300px); padding: 3px;
-  background: var(--folder-soft); border-radius: 11px;
-}
+.oo-folder-view .folder-pages:not(.as-list) .folder-pin { top: 8px; }
+.oo-folder-view[data-compact=true] .folder-pages:not(.as-list) .folder-pin { top: 2px; }
+.oo-folder-view button.folder-pin[data-active=true] { color: var(--folder-symbol); }
+.oo-folder-view .folder-pin-heading { display: flex; align-items: center; gap: 8px; }
+.oo-folder-view .folder-pin-heading button { font-size: 13px; min-height: 30px; padding: 4px 8px; }
+.oo-folder-view .folder-shortcut { display: flex; align-items: center; min-width: 0; border-radius: 6px; }
 .oo-folder-view .folder-shortcut[data-target=true] { outline: 2px solid var(--folder-accent); }
-.oo-folder-view .folder-shortcut button { flex: none; padding: 5px 6px; min-height: 30px; border-radius: 8px; }
+.oo-folder-view .folder-shortcut button:not(.folder-quick-open) { flex: none; padding: 6px 7px; min-height: 30px; }
 .oo-folder-view .folder-shortcut button:disabled { opacity: .36; }
-.oo-folder-view .folder-shortcut .folder-quick-open { flex: 1; padding-left: 10px; gap: 8px; color: var(--text-primary); font-weight: 500; }
-.oo-folder-view .folder-quick-open svg { color: var(--folder-accent); }
-.oo-folder-view .folder-quick-open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oo-folder-view .folder-shortcut .folder-quick-open { flex: 1; }
 @media (hover: hover) {
   .oo-folder-view .folder-item:not(:hover,:focus-within) .folder-pin:not([data-active=true]),
   .oo-folder-view [data-arrange=false] .folder-shortcut:not(:hover,:focus-within) .folder-release { opacity: 0; }

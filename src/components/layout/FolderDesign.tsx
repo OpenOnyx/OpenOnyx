@@ -47,7 +47,7 @@ export function FolderTitle({ design, title }: { design: FolderDesign; title: st
         Array.from({ length: 17 }, (_, i) => <ellipse key={i} cx={320 + i*5} cy="86" rx={95 + i*10} ry={45 + i*2}
           transform={"rotate(" + (-46+i*2) + " 335 80)"}/>)}
     </svg>}
-    <h1><Icon size={33} strokeWidth={1.65} /><span>{title}</span></h1>
+    <h1>{design.icon !== "Folder" && <Icon size={32} strokeWidth={1.65} aria-hidden="true" />}<span title={title}>{title}</span></h1>
     {design.description.trim() && <p>{design.description}</p>}
   </div>;
 }
@@ -96,7 +96,7 @@ export function FolderDesigner({ design, update }: {
             <Visibility size={15}/></button>
         </div>;
       })}
-      <label><input type="checkbox" checked={design.compact} onChange={e => update({ compact: e.target.checked })}/>Compact cards</label>
+      <label><input type="checkbox" checked={design.compact} onChange={e => update({ compact: e.target.checked })}/>Compact layout</label>
       <button type="button" onClick={() => update(parseDesign(null))}><RotateCcw size={14}/>Reset design</button>
     </div>
   </section>;
