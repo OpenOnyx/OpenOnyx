@@ -1,10 +1,16 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Folder, Grid2X2, List, Plus, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownWideNarrow, ChevronRight, Folder, FolderPlus, Grid2X2, List, Plus, Search } from "lucide-react";
 import type { FileEntry } from "../../types";
 import { getAPI } from "../../utils/api";
+import { folderTabName } from "../../utils/folderTabs";
+import { readStudioPreference, writeStudioPreference } from "../../utils/studioTools";
 import "./FolderOverview.css";
 
-export function folderEntries(entries: FileEntry[], path: string) {
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+type Sort = "recent" | "name" | "oldest";
+
+export function folderEntries(entries: FileEntry[], path: string, query = "", sort: Sort = "recent") {
   let children = entries;
   let current = "";
   for (const name of path.split("/").filter(Boolean)) {
@@ -13,10 +19,20 @@ export function folderEntries(entries: FileEntry[], path: string) {
     if (!folder) return null;
     children = folder.children ?? [];
   }
-  const folders = children.filter(e => e.isDirectory).sort((a,b) => a.name.localeCompare(b.name));
-  const notes = children.filter(e => !e.isDirectory && /\.md$/i.test(e.name) && !/\.excalidraw\.md$/i.test(e.name))
-    .sort((a,b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
+  const term = query.trim().toLowerCase();
+  const visible = children.filter(entry => entry.name.toLowerCase().includes(term));
+  const folders = visible.filter(e => e.isDirectory).sort((a,b) => byName.compare(a.name, b.name));
+  const notes = visible.filter(e => !e.isDirectory && /\.md$/i.test(e.name) && !/\.excalidraw\.md$/i.test(e.name))
+    .sort((a,b) => (sort === "name" ? 0 : (sort === "oldest" ? 1 : -1) * (a.modifiedAt - b.modifiedAt))
+      || byName.compare(a.name, b.name));
   return { folders, notes };
+}
+
+export function noteExcerpt(source: string) {
+  return source.slice(0, 4096).replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, "")
+    .replace(/^# .*(\r?\n|$)/m, "").replace(/^\s*\|?[\s|:-]+\|[ |:-]*$/gm, "")
+    .replace(/!?\[\[([^\]|]*\|)?([^\]]+)]]/g, "$2").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[#*_~\x60]/g, "").replace(/\s*\|\s*/g, " · ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
 function NotePreview({ entry, open }: { entry: FileEntry; open(): void }) {
@@ -24,68 +40,112 @@ function NotePreview({ entry, open }: { entry: FileEntry; open(): void }) {
   const [excerpt, setExcerpt] = useState("");
   useEffect(() => {
     let disposed = false;
-    const observer = new IntersectionObserver(events => {
-      if (disposed || !events.some(e => e.isIntersecting)) return;
-      observer.disconnect();
+    const load = () => {
       void getAPI().readFile(entry.path).then(text => {
-        if (disposed) return;
-        setExcerpt(text.slice(0,4096).replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, "")
-          .replace(/^# .*(\r?\n|$)/m,"").replace(/[#*_~`]/g,"").replace(/\s+/g," ").trim().slice(0,200) || "Empty note");
+        if (!disposed) setExcerpt(noteExcerpt(text) || "Empty note");
       }).catch(() => { if (!disposed) setExcerpt("Preview unavailable"); });
+    };
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(events => {
+      if (disposed || !events.some(e => e.isIntersecting)) return;
+      observer?.disconnect();
+      load();
     });
-    observer.observe(ref.current!);
-    return () => { disposed = true; observer.disconnect(); };
-  }, [entry.path,entry.modifiedAt]);
-  return <button type="button" ref={ref} className="folder-page" onClick={open}>
-    <strong>{entry.name.replace(/\.md$/i,"")}</strong>
+    if (observer) observer.observe(ref.current!);
+    else load();
+    return () => { disposed = true; observer?.disconnect(); };
+  }, [entry.path, entry.modifiedAt]);
+  const name = entry.name.replace(/\.md$/i, "");
+  return <button type="button" ref={ref} className="folder-page" onClick={open} aria-label={name} title={name}>
+    <strong>{name}</strong>
     <span>{excerpt}</span>
-    <time>{entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : ""}</time>
+    <time>{entry.modifiedAt && Number.isFinite(new Date(entry.modifiedAt).valueOf()) ? date.format(entry.modifiedAt) : ""}</time>
   </button>;
 }
 
 interface Props {
-  entries: FileEntry[]; initial: string;
-  close(): void; open(path: string): void; create(folder: string): void;
+  entries: FileEntry[];
+  path: string;
+  vault: string;
+  navigate(path: string, separate?: boolean): void;
+  open(path: string): void;
+  create(folder: string): void;
+  createFolder(folder: string): void;
 }
-export function FolderOverview({ entries, initial, close, open, create }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [path, setPath] = useState(initial);
-  const [list, setList] = useState(() => localStorage.getItem("openonyx.folder-view") === "list");
-  const data = useMemo(() => folderEntries(entries, path), [entries,path]);
+
+function preferredList(key: string) {
+  const value = readStudioPreference<unknown>(key, null);
+  if (typeof value === "boolean") return value;
+  try { return localStorage.getItem("openonyx.folder-view") === "list"; }
+  catch { return false; }
+}
+
+export function FolderOverview({ entries, path, vault, navigate, open, create, createFolder }: Props) {
+  const key = "folder." + JSON.stringify([vault, path]);
+  const [list, setList] = useState(() => preferredList(key + ".list"));
+  const [sort, setSort] = useState<Sort>(() => {
+    const value = readStudioPreference<unknown>(key + ".sort", null);
+    return value === "name" || value === "oldest" ? value : "recent";
+  });
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(60);
+  const data = useMemo(() => folderEntries(entries, path, query, sort), [entries, path, query, sort]);
   const parts = path.split("/").filter(Boolean);
-  useLayoutEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  useLayoutEffect(() => { ref.current?.querySelector("main")?.scrollTo(0,0); }, [path]);
-  return <dialog className="oo-folder-view motion-dialog" aria-label="Folder overview" ref={ref}
-    onCancel={close} onKeyDown={e => e.stopPropagation()}>
-    <header>
+  const title = folderTabName(path);
+  const follow = (e: React.MouseEvent, target: string) => navigate(target, e.metaKey || e.ctrlKey);
+  const directory = (folder: FileEntry) => (
+    <button type="button" key={folder.path} title={folder.name} aria-label={folder.name}
+      onClick={e => follow(e, folder.path)} onAuxClick={e => { if (e.button === 1) navigate(folder.path, true); }}>
+      <Folder size={19}/><span>{folder.name}</span><small>{folder.children?.length ?? 0}</small>
+    </button>
+  );
+  return <section className="oo-folder-view" aria-label="Folder overview">
+    <div className="folder-sheet">
       <nav aria-label="Folder location">
-        {["Library",...parts].map((name,i) => <React.Fragment key={i}>
-          {i > 0 && <ChevronRight size={14}/>}
-          <button type="button" disabled={i===parts.length} onClick={() => setPath(parts.slice(0,i).join("/"))}>{name}</button>
+        {["Library", ...parts].map((name, i) => <React.Fragment key={i}>
+          {i > 0 && <ChevronRight size={13} />}
+          <button type="button" title={name} disabled={i === parts.length} aria-current={i === parts.length ? "page" : undefined}
+            onClick={e => follow(e, parts.slice(0, i).join("/"))}>{name}</button>
         </React.Fragment>)}
       </nav>
-      <button type="button" aria-label="Close overview" onClick={close}><X size={18}/></button>
-    </header>
-    <main>
-      <div className="folder-heading">
-        <h2>{parts[parts.length-1] || "Library"}</h2>
-        <button type="button" disabled={!data} onClick={() => {close();create(path);}}><Plus size={16}/>New note</button>
-      </div>
-      {!data ? <p>This folder is no longer available.</p> : <>
-        {data.folders.length > 0 && <div className="folder-dirs">{data.folders.map(f =>
-          <button type="button" key={f.path} onClick={() => setPath(f.path)}><Folder size={17}/>{f.name}</button>)}</div>}
-        <div className="folder-modes"><span>{data.notes.length} {data.notes.length === 1 ? "note" : "notes"} · Recently edited</span>
-          {[Grid2X2,List].map((Icon,i) => <button type="button" aria-label={i ? "List view" : "Grid view"} aria-pressed={list === !!i}
-            key={i} onClick={() => {setList(!!i);localStorage.setItem("openonyx.folder-view",i ? "list" : "grid");}}><Icon size={16}/></button>)}
+      <header className="folder-heading">
+        <h1><Folder size={32} strokeWidth={1.6}/><span>{title}</span></h1>
+        {data && <div className="folder-actions">
+          <button type="button" title="New folder" aria-label="New folder" onClick={() => createFolder(path)}><FolderPlus size={18}/></button>
+          <button type="button" className="folder-new" onClick={() => create(path)}><Plus size={17}/>New note</button>
+        </div>}
+      </header>
+      {!data ? <p role="status">This folder is no longer available. <button onClick={() => navigate("")}>Open Library</button></p> : <>
+        <div className="folder-tools">
+          <label className="folder-search"><Search size={16}/>
+            <input type="search" value={query} placeholder="Find in this folder…" aria-label="Find in this folder"
+              onChange={e => { setQuery(e.target.value); setLimit(60); }} />
+          </label>
+          <label className="folder-sort"><ArrowDownWideNarrow size={16}/>
+            <select value={sort} aria-label="Sort notes" onChange={e => {
+              const next = e.target.value as Sort;
+              setSort(next); writeStudioPreference(key + ".sort", next);
+            }}>
+              <option value="recent">Recently edited</option><option value="name">Name</option><option value="oldest">Oldest first</option>
+            </select>
+          </label>
+          <div className="folder-modes" role="group" aria-label="Note layout">
+            {[Grid2X2, List].map((Icon, i) => <button type="button" key={i} aria-label={i ? "List view" : "Grid view"}
+              title={i ? "List view" : "Grid view"} aria-pressed={list === !!i}
+              onClick={() => { setList(!!i); writeStudioPreference(key + ".list", !!i); }}><Icon size={16}/></button>)}
+          </div>
         </div>
-        {!data.notes.length && <p>No notes directly in this folder.</p>}
-        <div className={list ? "folder-pages as-list" : "folder-pages"}>{data.notes.map(n =>
-          <NotePreview key={n.path} entry={n} open={() => { close();open(n.path); }}/>)}</div>
+        {!!data.folders.length && <section className="folder-section">
+          <h2>Folders <small>{data.folders.length}</small></h2>
+          <div className="folder-dirs">{data.folders.map(directory)}</div>
+        </section>}
+        <section className="folder-section">
+          <h2>Notes <small>{data.notes.length}</small></h2>
+          {!data.notes.length && <p role="status">{query.trim() ? "No matching notes here." : "No notes directly in this folder."}</p>}
+          <div className={list ? "folder-pages as-list" : "folder-pages"}>{data.notes.slice(0, limit).map(n =>
+            <NotePreview key={n.path} entry={n} open={() => open(n.path)} />)}</div>
+          {data.notes.length > limit && <button type="button" onClick={() => setLimit(limit + 60)}>Show more notes</button>}
+        </section>
       </>}
-    </main>
-  </dialog>;
+    </div>
+  </section>;
 }

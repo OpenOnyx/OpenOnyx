@@ -1,3 +1,4 @@
+import { folderFromTab, folderTabName } from "./folderTabs";
 import type { PaneLeaf, PaneNode, Tab } from "../types";
 import { isNoteTool } from "./noteTools";
 import { generateId, getNoteName } from "./helpers";
@@ -17,9 +18,9 @@ export type WorkspacePanels = {
 
 export type SavedWorkspace = { name: string; layout: Layout; panels: WorkspacePanels };
 
-const safeNote = (path: string) => typeof path === "string" && /\.(md|pdf)$/i.test(path)
+const safeTab = (path: string) => typeof path === "string" && (folderFromTab(path) !== null || (/\.(md|pdf)$/i.test(path)
   && !path.startsWith("__") && !/\.excalidraw\.md$/i.test(path)
-  && !/[\\:\u0000-\u001f]/.test(path) && path.split("/").every(part => part && part !== "." && part !== "..");
+  && !/[\\:\u0000-\u001f]/.test(path) && path.split("/").every(part => part && part !== "." && part !== "..")));
 
 // Layout groups track live tab IDs and autosave changes. Named workspaces are
 // snapshots of the same split tree, without IDs, editor content or drafts.
@@ -28,7 +29,7 @@ export function captureWorkspace(
 ): SavedWorkspace {
   function capture(node: PaneNode): Layout | null {
     if (node.type === "leaf") {
-      const tabs = node.tabs.filter(tab => safeNote(tab.path));
+      const tabs = node.tabs.filter(tab => safeTab(tab.path));
       if (!tabs.length) return null;
       const active = tabs.findIndex(tab => tab.id === node.activeTabId);
       const previous = tabs.findIndex(tab => tab.path === recent);
@@ -40,7 +41,7 @@ export function captureWorkspace(
     return { direction: node.direction, ratio: node.ratio, children: [a, b] };
   }
   const layout = capture(tree);
-  if (!layout) throw new Error("Open a Markdown note or PDF before saving a workspace.");
+  if (!layout) throw new Error("Open a Markdown note, PDF or folder before saving a workspace.");
   return { name, layout, panels: {
     ...panels, rightSidebarTab: isNoteTool(panels.rightSidebarTab) ? panels.rightSidebarTab : "outline",
   } };
@@ -50,7 +51,7 @@ export function layoutNotes(layout: Layout, depth = 0): string[] {
   const invalid = new Error("This workspace is unavailable.");
   if (!layout || typeof layout !== "object" || depth > 32) throw invalid;
   if ("notes" in layout) {
-    if (!Array.isArray(layout.notes) || !layout.notes.length || !layout.notes.every(safeNote)
+    if (!Array.isArray(layout.notes) || !layout.notes.length || !layout.notes.every(safeTab)
       || !Number.isInteger(layout.active) || !layout.notes[layout.active]) throw invalid;
     return layout.notes;
   }
@@ -79,9 +80,10 @@ export function restoreWorkspace(
   function restore(layout: Layout): PaneNode {
     if ("notes" in layout) {
       const tabs = layout.notes.map(path => {
+        const folder = folderFromTab(path);
         const existing = remaining.findIndex(tab => tab.path === path && !tab.groupId);
         return existing >= 0 ? remaining.splice(existing, 1)[0]
-          : { id: generateId(), path, name: getNoteName(path), isModified: false };
+          : { id: generateId(), path, name: folder === null ? getNoteName(path) : folderTabName(folder), isModified: false };
       });
       const leaf: PaneLeaf = { type: "leaf", id: generateId(), tabs, activeTabId: tabs[layout.active].id };
       leaves.push(leaf);

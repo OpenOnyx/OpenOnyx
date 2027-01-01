@@ -1,10 +1,16 @@
 import React from "react";
+import { folderFromTab, folderTabName } from "../../utils/folderTabs";
 import { type SavedWorkspace } from "../../utils/savedWorkspaces";
 import { isNoteTool, noteToolNames } from "../../utils/noteTools";
 
 type Layout = SavedWorkspace["layout"];
 export function workspaceLabel(layout: Layout): string {
-  if ("notes" in layout) return layout.notes[layout.active].split("/").pop()!.replace(/\.md$/i,"");
+  if ("notes" in layout) {
+    const path = layout.notes[layout.active];
+    const folder = folderFromTab(path);
+    if (folder !== null) return folderTabName(folder);
+    return path.split("/").pop()!.replace(/\.md$/i,"");
+  }
   return layout.children.map(workspaceLabel).join(layout.direction === "horizontal" ? " · " : " / ");
 }
 

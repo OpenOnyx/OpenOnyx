@@ -51,6 +51,8 @@ import type { AppSettings } from "./types/settings";
 import { resolveStudioAccent, resolveThemeSetting } from "./styles/themePresets";
 import { DEFAULT_SETTINGS, normalizeFontFamily } from "./types/settings";
 
+import { folderFromTab, folderTabName, folderTabPath, replaceFolderTab } from "./utils/folderTabs";
+const FolderOverview = React.lazy(() => import("./components/layout/FolderOverview").then(m => ({ default: m.FolderOverview })));
 const GraphView = React.lazy(() => import("./components/graph/GraphView").then((m) => ({ default: m.GraphView })));
 const AIKnowledgeGraph = React.lazy(() => import("./components/graph/AIKnowledgeGraph").then((m) => ({ default: m.AIKnowledgeGraph })));
 const CanvasView = React.lazy(() => import("./components/canvas/CanvasView").then((m) => ({ default: m.CanvasView })));
@@ -5036,6 +5038,7 @@ export default function App() {
       && path !== '__new_tab__'
       && path !== GRAPH_TAB_PATH
       && path !== SPACES_TAB_PATH
+      && folderFromTab(path) === null
       && !path.startsWith('__plugin__.'),
     );
     const file = isFile ? app.vault.getFileByPath(path!) : null;
@@ -5320,8 +5323,47 @@ export default function App() {
     handleFocusLeaf, settings.coreQuickSwitcher, handleCreateNamedNote, ownsSelection, openFile]);
 
   // Helper to render regular active tabs (canvas, database, plugin, editor)
+  const openFolderOverview = useCallback((folder: string, source?: Tab) => {
+    if (!ownsSelection(selection)) return;
+    const path = folderTabPath(folder);
+    if (folderFromTab(path) === null) return;
+    const current = collectAllTabs(paneTree);
+    const existing = current.find(tab => tab.path === path);
+    const replace = source ?? current.find(tab => tab.id === activeTabId && tab.path === "__new_tab__");
+    const target = existing ?? {
+      id: replace?.id ?? generateId(), name: folderTabName(folder), path,
+      groupId: replace ? replace.groupId : activeGroupId, isModified: false,
+    };
+    const leaf = findLeafWithTab(paneTree, target.id);
+    if (leaf) setFocusedLeafId(leaf.id);
+    if (existing && leaf) {
+      setPaneTree(prev => setActiveTabInLeaf(prev, leaf.id, target.id));
+    } else if (replace && leaf) {
+      setTabs(prev => prev.map(tab => tab.id === target.id ? target : tab));
+      setPaneTree(prev => replaceFolderTab(prev, target));
+    } else {
+      setTabs(prev => [...prev, target]);
+    }
+    setActiveTabId(target.id);
+    setShowGraph(false);
+    setShowCanvas(false);
+    setCurrentContent("");
+    setBacklinks([]);
+    if (!libraryPinned) setShowSidebar(false);
+  }, [selection, ownsSelection, paneTree, activeTabId, activeGroupId, libraryPinned]);
+
   const renderActiveTabContent = useCallback((leafActiveTab: Tab, leaf: PaneLeaf): React.ReactNode => {
     const isThisFocused = leaf.id === focusedLeafId;
+    const folder = folderFromTab(leafActiveTab.path);
+    if (folder !== null && vaultPath) {
+      return <React.Suspense fallback={null}>
+        <FolderOverview key={JSON.stringify([selection.generation, leafActiveTab.id, folder])}
+          entries={fileTree} path={folder} vault={vaultPath}
+          navigate={(path, separate) => openFolderOverview(path, separate ? undefined : leafActiveTab)}
+          open={path => { void openFile(path, undefined, true); }}
+          create={handleNewNote} createFolder={handleCreateFolder} />
+      </React.Suspense>;
+    }
     const tabIsCanvas = isCanvasFile(leafActiveTab.path);
     const tabIsPlugin = leafActiveTab.path.startsWith('__plugin__.');
 
@@ -5471,6 +5513,7 @@ export default function App() {
     focusedLeafId, theme, vaultPath, fileTree, viewMode, selection, handleContentChangeGlobal,
     inlineSuggestions, nextStepSuggestions, inlineSuggestionsByPath, nextStepSuggestionsByPath,
     activeTabId, tabs, inlineAnnotationByPath, showInlineInsightByTab,
+    openFolderOverview, openFile, handleNewNote, handleCreateFolder,
     renderNewTab, mainPluginViews, recentCanvasFiles, allNoteNames, handlePaneTabSelect, handleFocusLeaf, activeUsers,
     getViewState, handleScrollAndCursorChange, handleGenerateInsight,
     generatingInsightPaths, handleNoteMenuToggleBacklinks, handleSplitNotePane,
@@ -5923,6 +5966,7 @@ export default function App() {
                   onExternalDragUnavailable={handleExternalDragUnavailableToast}
                   starredNotes={starredNotes}
                   onFileSelect={openFile}
+                  onFolderOverview={openFolderOverview}
                   onOpenAsset={handleOpenNoteInDefaultApp}
                   onNewNote={handleNewNote}
                   onNewFolder={handleCreateFolder}
@@ -6280,7 +6324,7 @@ export default function App() {
           </div>
         </div>
 
-      {!isFTUXZeroState && !activeTabIsSpaces && (
+      {!isFTUXZeroState && !activeTabIsSpaces && folderFromTab(activeTab?.path ?? "") === null && (
         <StatusBar
           activeTab={activeTab || null}
           content={activeTab?.path && currentContentPathRef.current === activeTab.path ? currentContentRef.current : currentContent}

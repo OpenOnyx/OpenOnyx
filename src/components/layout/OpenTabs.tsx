@@ -1,11 +1,12 @@
 import "./OpenTabs.css";
+import { folderFromTab } from "../../utils/folderTabs";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Calendar, Check, ChevronDown, FileText, PanelsTopLeft, Pin, PinOff, Search, Waypoints, X } from "lucide-react";
+import { Calendar, Check, ChevronDown, FileText, Folder, PanelsTopLeft, Pin, PinOff, Search, Waypoints, X } from "lucide-react";
 import type { Tab } from "../../types";
 import { matchesTab, type TabLabel } from "../../utils/tab-labels";
 
 export function TabIcon({ tab, day, size = 14 }: { tab: Tab; day: boolean; size?: number }) {
-  const Icon = day ? Calendar : tab.path === "__graph__.view" ? Waypoints
+  const Icon = folderFromTab(tab.path) !== null ? Folder : day ? Calendar : tab.path === "__graph__.view" ? Waypoints
     : tab.path.endsWith(".canvas") ? PanelsTopLeft : FileText;
   return <Icon size={size} strokeWidth={1.6} aria-hidden="true" />;
 }

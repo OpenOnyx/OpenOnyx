@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { folderTabPath } from "../../utils/folderTabs";
 import { WorkspacePreview } from "./WorkspacePreview";
 import type { FileEntry } from "../../types";
 import { Plus, Trash2 } from "lucide-react";
@@ -44,9 +45,13 @@ export function SavedWorkspaces({ actions, notes }: {
   const entries = useMemo(() => parse(raw), [raw]);
   const available = useMemo(() => {
     const all = new Map(notes);
+    all.set(folderTabPath(""), true);
     const collect = (files: FileEntry[]) => {
       for (const f of files) {
-        if (f.isDirectory) collect(f.children ?? []);
+        if (f.isDirectory) {
+          all.set(folderTabPath(f.path), f);
+          collect(f.children ?? []);
+        }
         else if (/\.pdf$/i.test(f.path)) all.set(f.path, f);
       }
     };
@@ -100,7 +105,7 @@ export function SavedWorkspaces({ actions, notes }: {
         <button type="submit" disabled={!name.trim()}><Plus size={16} />Save</button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {!entries.length && <p>Save open Markdown notes, PDFs, splits and sidebars for this vault on this device.</p>}
+      {!entries.length && <p>Save open Markdown notes, PDFs, folder dashboards, splits and sidebars for this vault on this device.</p>}
       {entries.map(({ item, count }) => (
         <div className="nt-workspace" key={item.name}>
           <button type="button" className="nt-row" title={"Open " + item.name}

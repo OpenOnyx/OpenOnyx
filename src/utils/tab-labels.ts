@@ -1,3 +1,4 @@
+import { folderFromTab } from "./folderTabs";
 import type { Tab } from "../types";
 
 export interface TabLabel {
@@ -25,10 +26,12 @@ function dailyNote(filename: string) {
 export function getTabLabels(tabs: readonly Tab[]): Map<string, TabLabel> {
   const years = new Map<string, Set<string>>();
   const entries = tabs.map(tab => {
-    const path = VIRTUAL_TABS.has(tab.path) ? tab.name : tab.path.replace(/\\/g, "/");
+    const folder = folderFromTab(tab.path);
+    const path = folder !== null ? (folder ? "Library/" + folder : "Library")
+      : VIRTUAL_TABS.has(tab.path) ? tab.name : tab.path.replace(/\\/g, "/");
     const parents = path.split("/");
     const filename = parents.pop()!;
-    const date = tab.path.startsWith("__database__.") ? undefined : dailyNote(filename);
+    const date = folder !== null || tab.path.startsWith("__database__.") ? undefined : dailyNote(filename);
     if (date) {
       if (!years.has(date.brief)) years.set(date.brief, new Set());
       years.get(date.brief)!.add(date.year);
