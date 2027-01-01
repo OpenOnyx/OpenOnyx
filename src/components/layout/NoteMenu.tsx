@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowUpRight, BookmarkPlus, ChevronRight, FilePenLine, FolderInput, FolderPlus,
-  Layers, Plus, Star, StarOff, Trash2, type LucideIcon } from "lucide-react";
+  Layers, LayoutGrid, Plus, Star, StarOff, Trash2, type LucideIcon } from "lucide-react";
 import "./noteMenu.css";
 
 interface Props {
@@ -19,6 +19,7 @@ interface Props {
   group: (id?: string) => void;
   rename: () => void;
   move: () => void;
+  overview?: () => void;
   subfolder: () => void;
   remove: () => void;
 }
@@ -100,6 +101,7 @@ export function NoteMenu(props: Props) {
           {item("Add bookmark", BookmarkPlus, props.bookmark)}
           {item("Add to group", Layers, props.group, undefined, true)}
         </> : <>
+          {props.overview && item("Folder overview", LayoutGrid, props.overview)}
           {item("New Subfolder", FolderPlus, props.subfolder)}
           {item("Bookmark folder", BookmarkPlus, props.bookmark)}
           {item("Create group from folder", Layers, props.group)}

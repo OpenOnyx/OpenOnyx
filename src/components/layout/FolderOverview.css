@@ -1,0 +1,36 @@
+dialog.oo-folder-view {
+  position: fixed; inset: 0; margin: auto; padding: 0; width: min(904px, 94vw); height: min(690px, 87vh);
+  border: 1px solid var(--studio-edge); border-radius: 20px; background: var(--bg-primary); color: var(--text-primary);
+  box-shadow: var(--shadow-lg); font: 14px/1.5 var(--font-interface, system-ui); -webkit-app-region: no-drag;
+}
+.oo-folder-view[open] { display: flex; flex-direction: column; }
+.oo-folder-view::backdrop { background: rgb(0 0 0 / .42); }
+.oo-folder-view :is(header, nav, .folder-modes, .folder-heading, .folder-dirs) { display: flex; align-items: center; gap: 6px; }
+.oo-folder-view header { justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--studio-edge); }
+.oo-folder-view nav { overflow: auto; color: var(--text-muted); font-size: 13px; }
+.oo-folder-view nav > * { flex: none; }
+.oo-folder-view main { padding: clamp(16px,4vw,36px); overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.oo-folder-view button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 9px; border: none; border-radius: 9px;
+  font: inherit; background: transparent; color: var(--text-secondary); cursor: pointer; overflow-wrap: anywhere;
+}
+.oo-folder-view button:disabled { cursor: default; color: var(--text-primary); }
+.oo-folder-view button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+.oo-folder-view button:enabled:hover, .oo-folder-view button[aria-pressed=true] { background: var(--bg-hover); color: var(--text-primary); }
+.oo-folder-view .folder-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 20px; }
+.oo-folder-view .folder-heading h2 { font-size: clamp(23px, 3vw, 32px); font-weight: 650; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.oo-folder-view .folder-heading button, .oo-folder-view .folder-dirs svg { color: var(--studio-accent); flex: none; }
+.oo-folder-view .folder-dirs { flex-wrap: wrap; gap: 8px; }
+.oo-folder-view .folder-dirs button { padding: 9px 14px; background: var(--bg-secondary); }
+.oo-folder-view .folder-modes { margin: 22px 0 12px; font-size: 13px; color: var(--text-muted); }
+.oo-folder-view .folder-modes span { margin-right: auto; }
+.oo-folder-view .folder-pages { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(235px,100%),1fr)); gap: 12px; }
+.oo-folder-view .folder-page { padding: 18px; min-width: 0; height: 166px; border-radius: 14px; flex-direction: column; align-items: stretch;
+  text-align: left; background: var(--bg-secondary); border: 1px solid var(--studio-edge); }
+.oo-folder-view .folder-page strong { font-size: 16px; letter-spacing: -.02em; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oo-folder-view .folder-page span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.oo-folder-view .folder-page time { color: var(--text-muted); margin-top: auto; font-size: 12px; }
+.oo-folder-view .as-list { grid-template-columns: minmax(0,1fr); gap: 2px; }
+.oo-folder-view .as-list button { display: grid; height: auto; grid-template-columns: minmax(0,1fr) auto; padding: 10px 14px; gap: 4px; background: transparent; border-color: transparent; }
+.oo-folder-view .as-list time { grid-column: 2; grid-row: 1; }
+.oo-folder-view .as-list span { grid-column: 1/-1; -webkit-line-clamp: 1; }

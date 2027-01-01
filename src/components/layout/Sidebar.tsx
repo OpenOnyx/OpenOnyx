@@ -39,6 +39,7 @@ import {
   GripVertical,
 } from "lucide-react";
 import { NoteMenu } from "./NoteMenu";
+import { FolderOverview } from "./FolderOverview";
 import { LibraryTree, folderCounts, parentFolder } from "./LibraryTree";
 import { readStudioPreference, writeStudioPreference } from "../../utils/studioTools";
 import { createPortal } from "react-dom";
@@ -449,6 +450,7 @@ function SidebarComponent({
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [collapsingDirs, setCollapsingDirs] = useState<Set<string>>(new Set());
   const collapseTimersRef = useRef<Map<string, number>>(new Map());
+  const [overview, setOverview] = useState<string | null>(null);
   const [currentFolder, setCurrentFolder] = useState<string | null>("");
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [{ previews, invalidation }, setPreviewState] = useState({
@@ -1528,6 +1530,7 @@ function SidebarComponent({
                       <LocateFixed size={14} className="mr-2" />Reveal current note
                     </button>
                   )}
+                  <button type="button" role="menuitem" className={sidebarSortMenuItemClass} onClick={() => { setShowSortMenu(false); sortButtonRef.current?.focus(); setOverview(destination); }}><Folder size={14} className="mr-2" />Folder overview</button>
                   <button type="button" role="menuitem" className={sidebarSortMenuItemClass} onClick={() => { setShowSortMenu(false); sortButtonRef.current?.focus(); onRefresh(); }}><RefreshCw size={14} className="mr-2" />Refresh Library</button>
                 </div>
               )}
@@ -1755,6 +1758,8 @@ function SidebarComponent({
         )}
       </div>
 
+      {overview !== null && <FolderOverview entries={fileTree} initial={overview} close={() => setOverview(null)}
+        open={onFileSelect} create={onNewNote} />}
       {/* Context Menu */}
       {contextMenu && <NoteMenu {...contextMenu}
         starred={starredNotes.includes(contextMenu.path)}
@@ -1774,6 +1779,7 @@ function SidebarComponent({
         }}
         rename={() => startRename(contextMenu.path)}
         move={() => onPickDestination?.(contextMenu.path)}
+        overview={() => setOverview(contextMenu.path)}
         subfolder={() => onNewFolder(contextMenu.path)}
         remove={() => onDeleteFile(contextMenu.path, contextMenu.isDir)}
       />}
